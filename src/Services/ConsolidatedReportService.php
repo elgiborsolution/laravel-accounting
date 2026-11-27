@@ -9,6 +9,7 @@ use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
+use ESolution\LaravelAccounting\Support\CashFlowCalculator;
 use ESolution\LaravelAccounting\Support\CentralReportContext;
 use ESolution\LaravelAccounting\Support\ProfitLossSummaryCalculator;
 use ESolution\LaravelAccounting\Support\TenantReportRunner;
@@ -513,6 +514,176 @@ class ConsolidatedReportService
         return $result;
     }
 
+    /**
+     * Consolidated direct-method cash flow: every selected tenant's flows summed by AK line and
+     * account (tenant-local accounts stay separate), plus combined opening/closing cash and checks.
+     * Options: format summary (default) | detail, include_zero. read_source = central reads the
+     * reporting copies; an unready tenant rejects the request.
+     */
+    public function cashFlowStatement(array $range, array $tenantIds, array $options = []): array
+    {
+        [$period, $options, $sources] = $this->cashFlowSources($range, $tenantIds, $options);
+        $calculator = app(CashFlowCalculator::class);
+
+        return ['tenant_ids' => array_column($sources, 'tenant_id'), 'period' => $period]
+            + $calculator->statement($sources, $options)
+            + $calculator->status($sources);
+    }
+
+    /** One statement per tenant plus the consolidated statement of the same run (per-tenant columns). */
+    public function cashFlowStatementByTenant(array $range, array $tenantIds, array $options = []): array
+    {
+        [$period, $options, $sources] = $this->cashFlowSources($range, $tenantIds, $options);
+        $calculator = app(CashFlowCalculator::class);
+
+        return [
+            'tenant_ids' => array_column($sources, 'tenant_id'),
+            'period' => $period,
+            'reports' => array_map(fn (array $source) => [
+                'tenant_id' => $source['tenant_id'],
+                'report' => $calculator->statement([$source], $options) + $calculator->status([$source]),
+            ], $sources),
+            'consolidated' => $calculator->statement($sources, $options) + $calculator->status($sources),
+        ];
+    }
+
+    /** Consolidated opening cash, activity totals, net movement and closing cash. */
+    public function cashFlowSummary(array $range, array $tenantIds): array
+    {
+        [$period, , $sources] = $this->cashFlowSources($range, $tenantIds, []);
+        $calculator = app(CashFlowCalculator::class);
+
+        return ['tenant_ids' => array_column($sources, 'tenant_id'), 'period' => $period]
+            + $calculator->summary($sources)
+            + $calculator->status($sources);
+    }
+
+    /** One summary row per tenant (in request order) plus the consolidated row. */
+    public function cashFlowSummaryByTenant(array $range, array $tenantIds): array
+    {
+        [$period, , $sources] = $this->cashFlowSources($range, $tenantIds, []);
+        $calculator = app(CashFlowCalculator::class);
+
+        return [
+            'tenant_ids' => array_column($sources, 'tenant_id'),
+            'period' => $period,
+            'summaries' => array_map(fn (array $source) => ['tenant_id' => $source['tenant_id']]
+                + $calculator->summary([$source]) + $calculator->status([$source]), $sources),
+            'consolidated' => $calculator->summary($sources) + $calculator->status($sources),
+        ];
+    }
+
+    /**
+     * Consolidated cash-account reconciliation: cash accounts of the selected tenants combined by
+     * code (tenant-local accounts stay separate).
+     */
+    public function cashFlowReconciliation(array $range, array $tenantIds): array
+    {
+        [$period, , $sources] = $this->cashFlowSources($range, $tenantIds, []);
+        $calculator = app(CashFlowCalculator::class);
+
+        return ['tenant_ids' => array_column($sources, 'tenant_id'), 'period' => $period]
+            + $calculator->cashAccounts($sources)
+            + $calculator->status($sources);
+    }
+
+    /** Cash-account reconciliation per tenant plus the consolidated panel of the same run. */
+    public function cashFlowReconciliationByTenant(array $range, array $tenantIds): array
+    {
+        [$period, , $sources] = $this->cashFlowSources($range, $tenantIds, []);
+        $calculator = app(CashFlowCalculator::class);
+
+        return [
+            'tenant_ids' => array_column($sources, 'tenant_id'),
+            'period' => $period,
+            'reconciliations' => array_map(fn (array $source) => ['tenant_id' => $source['tenant_id']]
+                + $calculator->cashAccounts([$source]) + $calculator->status([$source]), $sources),
+            'consolidated' => $calculator->cashAccounts($sources) + $calculator->status($sources),
+        ];
+    }
+    /**
+     * Paginated cash-touching journals behind one account's consolidated figure; rows carry their
+     * tenant_id. Tenants that cannot reach the account contribute no rows; the call fails only when
+     * none can. Options: page, per_page (max 100), line. total_cash_effect covers all pages.
+     */
+    public function cashFlowAccountJournals(array $range, string $accountCode, array $tenantIds, array $options = []): array
+    {
+        [$period, $options, $sources, $account] = $this->cashFlowEntrySources($range, $accountCode, $tenantIds, $options);
+        $rows = [];
+        foreach ($sources as $source) {
+            foreach ($source['report']['rows'] ?? [] as $row) {
+                $rows[] = ['tenant_id' => $source['tenant_id']] + $row;
+            }
+        }
+
+        return ['tenant_ids' => array_column($sources, 'tenant_id')]
+            + $this->reports->paginateCashFlowEntries($account, $period, $options, $rows);
+    }
+
+    /**
+     * The same drill-down paginated per tenant (account_found false where the tenant cannot reach the
+     * account), plus consolidated totals: total_cash_effect and the row count across tenants.
+     */
+    public function cashFlowAccountJournalsByTenant(array $range, string $accountCode, array $tenantIds, array $options = []): array
+    {
+        [$period, $options, $sources, $account] = $this->cashFlowEntrySources($range, $accountCode, $tenantIds, $options);
+        $calculator = app(CashFlowCalculator::class);
+        $reports = [];
+        $cents = 0;
+        $count = 0;
+        foreach ($sources as $source) {
+            $rows = array_map(fn (array $row) => ['tenant_id' => $source['tenant_id']] + $row, $source['report']['rows'] ?? []);
+            $cents += array_sum(array_column($rows, 'cents'));
+            $count += count($rows);
+            $reports[] = [
+                'tenant_id' => $source['tenant_id'],
+                'account_found' => ! isset($source['report']['error']),
+                'report' => $this->reports->paginateCashFlowEntries($source['report']['account'] ?? $account, $period, $options, $rows),
+            ];
+        }
+
+        return [
+            'tenant_ids' => array_column($sources, 'tenant_id'),
+            'account' => $account,
+            'period' => $period,
+            'line' => $options['line'],
+            'reports' => $reports,
+            'consolidated' => ['total_cash_effect' => $calculator->amount($cents), 'total' => $count],
+        ];
+    }
+
+    /** Validate before any tenant runs, collect each tenant's rows once, and require the account somewhere. */
+    protected function cashFlowEntrySources(array $range, string $accountCode, array $tenantIds, array $options): array
+    {
+        $calculator = app(CashFlowCalculator::class);
+        $period = $calculator->period($range);
+        $options = $calculator->options($options);
+        $this->reports->profitLossDetailMarkers();
+        $calculator->cashAccountRules();
+        $sources = $this->tenants->runReports($tenantIds, fn () => $this->reports->cashFlowAccountEntries($period, $accountCode, $options['line'], true));
+
+        $account = null;
+        foreach ($sources as $source) {
+            $account ??= $source['report']['account'] ?? null;
+        }
+        if ($account === null) {
+            throw ValidationException::withMessages([
+                'account_code' => ['Account ['.$accountCode.'] was not found in the selected tenants.'],
+            ]);
+        }
+
+        return [$period, $options, $sources, $account];
+    }
+
+    /** Validate range and options, then build each selected tenant's source once (ReportService::cashFlowTenantSources()). */
+    protected function cashFlowSources(array $range, array $tenantIds, array $options): array
+    {
+        $calculator = app(CashFlowCalculator::class);
+        $period = $calculator->period($range);
+        $options = $calculator->options($options);
+
+        return [$period, $options, $this->reports->cashFlowTenantSources($period, $tenantIds)];
+    }
     /**
      * Merge the visible chart before category filters and pagination are applied.
      */

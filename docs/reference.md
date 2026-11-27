@@ -768,7 +768,12 @@ Dependencies: `AccountCategoryTreeService`, `AccountCategoryRepository`, `Accoun
 | `balanceSheet($year, $month, ?array $tenantIds = null)` | Year/month required; nullable tenant list defaults to `null` | `array` | Returns asset/liability/equity trees and totals for the current context, or a list of separate `{tenant_id, report}` entries for selected tenants. It never consolidates tenants. |
 | `profitLossDetail($year, $month, ?array $tenantIds = null)` | Year/month required; nullable tenant list as for `balanceSheet()` | `array` | `{prior_months_profit_loss, current_month_profit_loss}` for the active context, or runner output `[{tenant_id, report}]` when tenant IDs are supplied. Same exclusions as the consolidated profit detail methods. |
 | `profitLossDetailMarkers(): array` | None | `array` | Validated `{closing_service_codes, closing_source_types}` from `accounting.profit_loss_detail`, falling back to the defaults per missing key. |
-| `cashFlow($year, $month)` | Year/month required | `array` | Operating/investing/financing tree data and net cash flow. |
+| `cashFlow($year, $month)` | Year/month required | `array` | Operating/investing/financing tree data and net cash flow. Unchanged legacy category grouping of snapshot balances; not a cash-movement report (use `cashFlowStatement()`). |
+| `cashFlowStatement(array $range, array $options = [], ?array $tenantIds = null): array` | `{start_date, end_date}` (Y-m-d, inclusive, at most 366 days); options `format` (`summary` default, `detail`), `include_zero`; optional tenant list | `array` | Without `$tenantIds`: the active context, `{period, format, sections, summary, reconciliation, period_status, coverage, warnings}`. With `$tenantIds`: `{tenant_ids, period, reports: [{tenant_id, report}]}`, one separate statement per tenant through `TenantReportRunner` (never combined; use `ConsolidatedReportService::cashFlowStatement()` to consolidate). See [Direct-method cash flow](#direct-method-cash-flow). |
+| `cashFlowReconciliation(array $range): array` | Same range | `array` | Active-context cash-account panel: `{period, accounts: [{code, name, is_local, tenant_id, opening_balance, external_movement, internal_transfer, excluded_movement, closing_balance}], totals, reconciliation, period_status, coverage, warnings}`. |
+| `cashFlowAccountJournals(array $range, string $accountCode, array $options = []): array` | Same range; counter-account code; options `page`, `per_page` (1..100, default 50), `line` (AK code) | `array` | Active-context drill-down: `{account, period, line, total_cash_effect, data: [journal rows], current_page, per_page, total, last_page}`. `total_cash_effect` covers all pages and equals the statement figure. Cash accounts are rejected. |
+| `cashFlowSource(array $period): array` / `cashFlowTenantSources(array $period, array $tenantIds): array` | Validated period; tenant list | `array` | Building blocks: one context's calculation input in integer cents, or one per selected tenant through the runner (closing markers and `accounting.cash_flow` validated first). Not report payloads. |
+| `cashFlowAccountEntries(array $period, string $accountCode, ?string $line, bool $allowMissing = false): array` / `paginateCashFlowEntries(array $account, array $period, array $options, array $rows): array` | Validated period | `array` | Building blocks for the drill-down methods; `$allowMissing` returns `{error: missing_account}` instead of throwing (tenant lists). |
 
 Report rules:
 
@@ -776,7 +781,7 @@ Report rules:
 - Monthly financial reports read the requested month's stored `MonthlyBalance` rows on the resolved transaction connection and master accounts/categories through repositories. Missing snapshots contribute zero; these reports do not use the live fallback in `AccountBalanceService` or generate closing snapshots.
 - Category balances include direct account balances plus descendant subtotals. Profit/loss groups root `REVENUE` and `EXPENSE` nodes and subtracts expense totals from revenue totals. Balance sheet groups root `ASSET`, `LIABILITY`, and `EQUITY` nodes.
 - The legacy General Ledger returns account/category path and opening balance only. It adjusts opening balance by posted movements from month start to a non-first-day start date; it does not return detail rows.
-- `trialBalance()` and `cashFlow()` remain current-context reports and do not accept a tenant list. Trial balance returns `data` and asset/liability/equity totals; cash flow returns operating/investing/financing groups and `net_cash_flow`.
+- `trialBalance()` and `cashFlow()` remain current-context reports and do not accept a tenant list. Trial balance returns `data` and asset/liability/equity totals; cash flow returns operating/investing/financing groups and `net_cash_flow`. The `cashFlow*` direct-method methods are separate additions; tenant lists use the `ConsolidatedReportService::cashFlow*` methods.
 
 Tenant-list behavior (also reused by consolidated reports and summaries):
 
@@ -845,7 +850,7 @@ The example's `period` is:
 
 File: [`src/Services/ConsolidatedReportService.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Services/ConsolidatedReportService.php)
 
-Purpose: arithmetic consolidation of monthly and month-range profit/loss reports/summaries, compact profit/loss summaries grouped by tenant, balance-sheet reports, and category charts for service retrieval.
+Purpose: arithmetic consolidation of monthly and month-range profit/loss reports/summaries, compact profit/loss summaries grouped by tenant, balance-sheet reports, category charts for service retrieval, and direct-method cash-flow statements, summaries, reconciliation and drill-down for tenant lists.
 
 Dependencies: constructor-injected `ReportService`, `TenantReportRunner`, `AccountCategoryRepository`, and `AccountRepository`; consolidated summary methods resolve `ProfitLossSummaryCalculator`, grouped summary methods resolve `ProfitLossSummaryService`, and `categoryTree()` and `categoryBalanceTree()` resolve `AccountBalanceService` from the Laravel container (`categoryBalanceTree()` also resolves `ProfitLossSummaryCalculator` for period validation and classifies snapshots like the balance-sheet summaries). Balance-sheet summaries also read `FiscalPeriod`, `MonthlyBalance` and `JournalEntry` on each tenant's transaction connection to classify snapshots, read `Account` with the category repository to detect legacy-signed snapshots, call `ReportService::profitLossRange()` for current-year profit/loss, and read `accounting.balance_sheet_summary` and `accounting.fiscal.start_month`. Profit detail methods call `ReportService::profitLossDetailMarkers()` and `profitLossDetail()`. The existing four-argument constructor is unchanged.
 
@@ -866,6 +871,14 @@ Dependencies: constructor-injected `ReportService`, `TenantReportRunner`, `Accou
 | `balanceSheetProfitDetailByMonth(array $range, array $tenantIds): array` | Complete inclusive range and nonempty valid tenant list required | `array` | Returns `{tenant_ids, period, summaries: [{period: {year, month}, summary}, ...]}`, one consolidated entry per month in chronological order. `period` is the six-field range period. |
 | `categoryTree(array $tenantIds, ?int $year = null, ?int $month = null, bool $withBalance = false): array` | Required nonempty valid tenant list; optional balance period and inclusion flag | `array` | Returns `{tenant_ids, data: [category nodes], category_aliases: {source_uuid: [category_codes]}}`. Merges full visible charts before `AccountCategoryTreeService::index()` applies filters and pagination. Defaults to metadata only; balance periods default through `AccountBalanceService`. |
 | `categoryBalanceTree(int $year, int $month, array $tenantIds): array` | All required; year >= 1, month 1..12, nonempty valid tenant list | `array` | Hierarchical account report. Returns `{tenant_ids, period: {year, month}, status, snapshots: [{tenant_id, status, reason}], data: [category nodes]}` where every category and account carries `normal_balance`, `opening_balance`, `total_debit`, `total_credit` and `ending_balance`, consolidated by stable codes. All amounts are `null` when any tenant's month is `stale`. See [Category balance tree](#category-balance-tree). |
+| `cashFlowStatement(array $range, array $tenantIds, array $options = []): array` | `{start_date, end_date}` (at most 366 days), nonempty valid tenant list, options `format` (`summary` default, `detail`), `include_zero` | `array` | Consolidated direct-method statement: `{tenant_ids, period, format, sections, summary, reconciliation, period_status, coverage, warnings}`. Flows are summed by AK line and account code; tenant-local accounts stay separate. |
+| `cashFlowStatementByTenant(array $range, array $tenantIds, array $options = []): array` | Same | `array` | `{tenant_ids, period, reports: [{tenant_id, report}], consolidated}`: one statement per tenant plus the consolidated statement of the same run (per-tenant columns with a combined column). |
+| `cashFlowSummary(array $range, array $tenantIds): array` | Range and tenant list | `array` | `{tenant_ids, period, summary: {opening_cash, operating, investing, financing, net_cash_flow, closing_cash, cash_change_percent}, reconciliation, period_status, coverage, warnings}`. |
+| `cashFlowSummaryByTenant(array $range, array $tenantIds): array` | Same | `array` | `{tenant_ids, period, summaries: [{tenant_id, summary, reconciliation, period_status, coverage, warnings}], consolidated}`. Rows keep request order; callers sort. |
+| `cashFlowReconciliation(array $range, array $tenantIds): array` | Range and tenant list | `array` | Consolidated cash-account panel: `{tenant_ids, period, accounts, totals, reconciliation, period_status, coverage, warnings}`; cash accounts of the selected tenants combined by code (tenant-local accounts separate). |
+| `cashFlowReconciliationByTenant(array $range, array $tenantIds): array` | Range and tenant list | `array` | `{tenant_ids, period, reconciliations: [{tenant_id, accounts, totals, ...}], consolidated}`; consolidated cash accounts are combined by code. |
+| `cashFlowAccountJournals(array $range, string $accountCode, array $tenantIds, array $options = []): array` | Range, counter-account code, tenant list; options `page`, `per_page`, `line` | `array` | Drill-down across tenants: `{tenant_ids, account, period, line, total_cash_effect, data, current_page, per_page, total, last_page}`; rows carry `tenant_id`; `total_cash_effect` equals the consolidated statement figure for that account (and line). Tenants that cannot reach the account (for example another tenant's local account) contribute no rows; `ValidationException` under `account_code` only when no selected tenant can. |
+| `cashFlowAccountJournalsByTenant(array $range, string $accountCode, array $tenantIds, array $options = []): array` | Same | `array` | `{tenant_ids, account, period, line, reports: [{tenant_id, account_found, report: <paginated drill-down>}], consolidated: {total_cash_effect, total}}`. Each tenant is paginated separately; the consolidated totals equal `cashFlowAccountJournals()`. |
 
 Tenant-grouped summary rules:
 
@@ -1191,6 +1204,175 @@ The output follows `categoryTree()`'s conventions: database UUIDs are omitted, a
 
 See [consolidated report structures and examples](./consolidated-reports.md).
 
+#### Direct-method cash flow
+
+`ReportService::cashFlowStatement|cashFlowReconciliation|cashFlowAccountJournals` (active context) and `ConsolidatedReportService::cashFlowStatement|cashFlowStatementByTenant|cashFlowSummary|cashFlowSummaryByTenant|cashFlowReconciliation|cashFlowReconciliationByTenant|cashFlowAccountJournals|cashFlowAccountJournalsByTenant` (tenant lists) implement the direct-method cash-flow statement of PRD Laporan Arus Kas (PRD-LAP-AK). The calculation lives in `ESolution\LaravelAccounting\Support\CashFlowCalculator`. The legacy `cashFlow($year, $month)` and `GET reports/cash-flow` are unchanged; no route, controller, migration, cache or synchronization pipeline is added.
+
+```php
+use ESolution\LaravelAccounting\Services\ConsolidatedReportService;
+use ESolution\LaravelAccounting\Services\ReportService;
+
+$range = ['start_date' => '2026-10-01', 'end_date' => '2026-10-26'];
+
+// Active tenant/application context (live). Summary is the default format.
+$summary = app(ReportService::class)->cashFlowStatement($range);
+$statement = app(ReportService::class)->cashFlowStatement($range, [
+    'format' => 'detail',                 // summary (default) | detail
+    'include_zero' => false,              // true lists every line and visible account
+]);
+// Another period is simply another call.
+$september = app(ReportService::class)->cashFlowStatement(['start_date' => '2026-09-01', 'end_date' => '2026-09-26']);
+
+// One tenant or several tenants, each as a separate statement (live or central read source).
+$one = app(ReportService::class)->cashFlowStatement($range, [], ['tenant-a']);
+$separate = app(ReportService::class)->cashFlowStatement($range, ['format' => 'detail'], ['tenant-a', 'tenant-b']);
+// $separate['reports'][0]['report'] is tenant-a only; nothing is combined.
+$panel = app(ReportService::class)->cashFlowReconciliation($range);
+$journals = app(ReportService::class)->cashFlowAccountJournals($range, '5110', ['line' => 'AK-10', 'page' => 1, 'per_page' => 50]);
+
+// Tenant lists (live or accounting.reporting.read_source = central).
+$reports = app(ConsolidatedReportService::class);
+$combined = $reports->cashFlowStatement($range, ['tenant-a', 'tenant-b'], ['format' => 'summary']);
+$columns = $reports->cashFlowStatementByTenant($range, ['tenant-a', 'tenant-b']);
+$totals = $reports->cashFlowSummary($range, ['tenant-a', 'tenant-b']);
+$rows = $reports->cashFlowSummaryByTenant($range, ['tenant-a', 'tenant-b']);
+$cash = $reports->cashFlowReconciliation($range, ['tenant-a', 'tenant-b']);
+$cashRows = $reports->cashFlowReconciliationByTenant($range, ['tenant-a', 'tenant-b']);
+$drill = $reports->cashFlowAccountJournals($range, '4001', ['tenant-a', 'tenant-b'], ['per_page' => 20]);
+$drillRows = $reports->cashFlowAccountJournalsByTenant($range, '4001', ['tenant-a', 'tenant-b'], ['line' => 'AK-01']);
+```
+
+**Date range and tenant filters.** Every method takes the same inclusive `['start_date' => 'Y-m-d', 'end_date' => 'Y-m-d']`; opening cash (before `start_date`), closing cash (through `end_date`) and drill-down rows all use it. Tenant-list methods take the same `array $tenantIds`, validated and resolved by `TenantReportRunner` (primary key or route key) before any tenant runs:
+
+```php
+$range = ['start_date' => '2026-06-01', 'end_date' => '2026-07-31'];
+
+// 'alpha' is tenant-a's route key and tenant-a is repeated: two tenants, each counted once, in first-seen order.
+$combined = $reports->cashFlowStatement($range, ['tenant-a', 'alpha', 'tenant-b', 'tenant-a']);
+$combined['tenant_ids'];                       // ['tenant-a', 'tenant-b']
+
+// Per-tenant results and the consolidated result of the same run.
+$split = $reports->cashFlowStatementByTenant($range, ['tenant-a', 'tenant-b']);
+$split['reports'][1]['report']['summary'];      // tenant-b only
+$split['consolidated']['summary'];               // tenant-a + tenant-b
+
+// A subset never includes other tenants.
+$onlyB = $reports->cashFlowSummary($range, ['tenant-b']);
+```
+
+- Consolidated results contain only the selected tenants. Each tenant runs once (aliases and repeats are deduplicated), and its amounts are added once: `opening_cash`, the operating/investing/financing totals, `net_cash_flow`, `closing_cash`, every line and account, reconciliation totals and drill-down totals all equal the sum of the matching per-tenant results.
+- `ByTenant` methods return the per-tenant results together with the consolidated result computed from the same tenant runs, so the two always agree.
+- `accounting.cash_flow`, account visibility and readiness apply per tenant exactly as in the single-tenant methods.
+
+**Inputs.**
+- `$range` is `{start_date, end_date}` in `Y-m-d`, inclusive, `end_date >= start_date`, at most 366 days (`ValidationException` on `end_date`). This matches `GeneralLedgerService::getAccountBreakdown()`. Presets such as "this month" or a future-date cut-off are the caller's choice; the service does not truncate the range.
+- There is no comparison option: to compare periods, call the method once per range and compare the results.
+- `format`: `summary` (default) returns lines without accounts; `detail` adds each line's `accounts`. Both formats come from the same calculation, so summary, section and line amounts are identical, and in detail each line equals the sum of its account rows.
+- Range, options, closing markers (`accounting.profit_loss_detail`), cash-account rules (`accounting.cash_flow`) and the tenant list are validated before any tenant is initialized.
+
+**Cash-account configuration** (`config/accounting.php`):
+
+```php
+'cash_flow' => [
+    'account_codes' => [],                          // stable account codes, e.g. ['1000', '1010']
+    'category_codes' => ['CASH_CASH_EQUIVALENT'],   // stable category codes; descendants included
+],
+```
+
+- An account is cash when its **code** is listed in `account_codes` **or** its category, or any ancestor category (by `parent_id`, any depth), is listed in `category_codes`. Codes are matched exactly; database ids are never used, so the same configuration works in every tenant and in central reads.
+- A missing `cash_flow` block (older published configs), a `null` block or a missing key keeps the default shown above. An explicit `[]` disables that list; both lists empty means **no cash accounts**: all cash figures are zero and every report carries the `cash_accounts_missing` warning.
+- Values must be lists of non-empty strings or integers (integers are compared as strings). Anything else throws `ValidationException` under `cash_flow` before any tenant runs.
+- Account `status` and `is_postable` are not consulted, so historical postings on deactivated cash accounts still count in opening cash, closing cash and the reconciliation panel. Accounts created later under a listed category are included on the next call (nothing is cached).
+- The rule applies to every `cashFlow*` direct-method entry point (statements, summaries, reconciliation, opening/closing cash, drill-down) in live and central modes. The legacy `cashFlow($year, $month)` and `GET reports/cash-flow` ignore it.
+- Tenant isolation is unchanged: listing another tenant's local account code does not make it visible; that tenant's journals never reference it, and invisible accounts without activity are not listed.
+
+```php
+// Only selected bank accounts are cash (no category rule).
+config(['accounting.cash_flow' => ['account_codes' => ['1010', '1011'], 'category_codes' => []]]);
+
+// A cash subcategory plus one extra account outside it.
+config(['accounting.cash_flow' => ['account_codes' => ['1150'], 'category_codes' => ['BANK_ACCOUNTS']]]);
+```
+
+When an account that would otherwise be cash is not covered by the rules (for example the parent category's own account when only a child category is listed), it is treated as a counter account and classified by the AK rules below (typically AK-23 for an asset category).
+
+**Cash accounts and journals.**
+- Cash accounts follow `accounting.cash_flow` (above); by default, the accounts in category `CASH_CASH_EQUIVALENT` or any descendant category.
+- Only `posted` journals count, open months included; drafts never count. The package never sets `status = reversed`: `JournalService::reverse()` keeps the original posted and posts a separate reversal (`is_reversal = true`, opposite signs) dated when the reversal is made, so a reversal appears in the period of its own date.
+- Each journal dated in the range that has at least one cash line is attributed once:
+  - journals with source type `OPENING_BALANCE` or `ACCOUNT_OPENING_BALANCE` (both package markers, including reversals carrying them) go to opening cash, never to the flows;
+  - journals matching the closing markers (`closing_service_codes` / `closing_source_types`, default `MONTH_END_CLOSING` and `YEAR_END_CLOSING`) are excluded from the flows; their cash lines appear as `excluded_movement` and make RC-01 fail, so they are never hidden;
+  - journals whose lines are all cash accounts are internal transfers: no flow, kept as `internal_transfer` in the reconciliation;
+  - other journals are external: each non-cash account's cash effect is `credit − debit` (positive = cash in). The journal's effects sum to its cash change.
+- NC-1: when a journal's `COST_OF_GOODS_SOLD` effect and `INVENTORY` effect have opposite signs, `min(|E_hpp|, |E_inventory|)` is removed from both (from same-signed accounts in code order), so sales with cost of sales show only the sale.
+- Journals without a cash line (credit sales, depreciation, accruals) never appear.
+
+**Line classification** (first match wins; fixed, no override):
+
+| Order | Rule | Line |
+| --- | --- | --- |
+| 1 | Journal service code `ASSET_PURCHASE` / `ASSET_DISPOSAL` (every counter line of that journal) | AK-21 / AK-22 |
+| 2 | Account mapped by `sales_discount_discount_d` or `sales_return_sales_return_d` (active `service_accounts`) | AK-03 |
+| 3–7 | Central (non tenant-local) accounts `4040`, `5300`, `5210`, `1601`, `2040` | AK-33, AK-34, AK-12, AK-06, AK-32 |
+| 8 | Nearest category in the account's path: `SALES_REVENUE` AK-01, `SERVICE_REVENUE` AK-02, `ACCOUNT_RECEIVABLE` AK-04, `INVENTORY` AK-05, `PREPAID_EXPENSE` AK-06, `CURRENT_LIABILITY` AK-07, `OTHER_REVENUE` AK-08, `COST_OF_GOODS_SOLD` AK-09, `OPERATING_EXPENSE` AK-10, `OTHER_EXPENSE` AK-11, `FIXED_ASSET`/`OTHER_ASSET` AK-23, `EQUITY` AK-31, `LONG_TERM_LIABILITY` AK-32 | as listed |
+| 9 | Root type: `REVENUE` AK-08, `EXPENSE` AK-11, `ASSET` AK-23, `LIABILITY` AK-07, `EQUITY` AK-31 | as listed |
+
+Sections: operating AK-01…AK-12, investing AK-21…AK-23, financing AK-31…AK-34. Line labels come from `lang/{en,id}/cash_flow.php`; lines AK-01, 02, 04, 05, 07–11 use the chart's `category_name` when that category exists. Tenant-local accounts (`acc_accounts.tenant_id` set) are classified by category only and returned with `is_local: true` and their `tenant_id`; consolidation never merges them with another tenant's accounts.
+
+**Amounts.**
+- `opening_cash` = posted cash lines dated before `start_date` + cash lines of opening-balance journals dated in the range. `closing_cash` = `opening_cash + net_cash_flow`; `net_cash_flow` = operating + investing + financing.
+- Amounts are calculated in integer cents and returned as floats rounded to two decimals, like the other reports. Statement lines, account rows, drill-down rows and totals therefore agree exactly.
+- Without `include_zero`, lines and accounts whose amount is zero are omitted. With it, all 19 lines are returned and, in detail format, every non-cash account visible to the tenant (central accounts plus its own) is listed under its category-based line.
+
+**Reconciliation** (`reconciliation: {balanced, ledger_closing_cash, checks}`):
+
+| Check | Rule |
+| --- | --- |
+| `RC-01` | `closing_cash` equals the ledger: posted debit − credit of every cash account through `end_date` (`difference = closing − ledger`). |
+| `RC-02` | Net flows equal the cash change of the external journals. |
+| `RC-03` | Internal transfers net to zero. |
+| `RC-05` | When `end_date` is the last day of a closed month: ledger cash equals the sum of that month's cash snapshot `ending_balance`. `status` is `matched`, `mismatched` or `not_applicable` (`passed: null`). |
+
+Failed checks also produce a `reconciliation_failed` warning. `cashFlowReconciliation()` lists each cash account with `opening_balance + external_movement + internal_transfer + excluded_movement = closing_balance`; cash accounts not visible to the tenant are listed only when they have activity.
+
+**Period status, coverage and warnings.**
+- `period_status.months[]` gives each month in the range as `closed`, `open`, or `reopened` (not closed but still holding snapshot rows). Tenant-list results add per-tenant `tenants[]`. `period_status.status` is `final` (all closed), `reopened` (any reopened) or `provisional`.
+- `coverage[]` is one row per tenant: `{tenant_id, read_source, as_of, lag_seconds}`. Live rows give the calculation time; central rows give the tenant's `synced_through` and lag.
+- `warnings[]` are `{code, level, tenant_id, message}` with translated messages: `provisional_period`, `reopened_period`, `partial_closing` (a month closed in some selected tenants only), `reconciliation_failed`, `transit_balance` (account `1002` not zero at `end_date`), `negative_closing_cash`, `opening_balance_journal`, `excluded_closing_journals`, `cash_accounts_missing` (no account matches `accounting.cash_flow`), `no_cash_activity`.
+
+**Tenants and read source.**
+- Active-context methods read the current connection and stay live (no tenant list). Tenant-list methods use `TenantReportRunner::runReports()`: `live` initializes each tenant, restores the caller's tenant and default connection, and keeps explicit connection overrides; `central` reads the existing reporting copies (journals, fiscal periods, snapshots) and the shared master tables without initializing tenancy.
+- PRD "partial" tenants are not silently excluded. Central readiness is unchanged: any selected tenant that is not backfilled, failed, drifted or beyond `max_lag_seconds` rejects the whole call under `reporting_sync`. To report healthy tenants only, select them explicitly.
+- Account visibility uses `AccountRepository::visibleOrdered()` for the reporting tenant (the central tenant, or the tenant the runner initialized). A drill-down account must be visible to that tenant or used by its own journals in the range; another tenant's local account is rejected with `ValidationException` under `account_code`.
+
+**Drill-down rows**: `{journal_id, journal_no, trx_date, description, service_code, source_type, is_reversal, reversal_of_id, line, section, cash_effect}` plus `tenant_id` for tenant lists, ordered by date, journal number, tenant and journal id. Only journals that touch cash are listed, so the list differs from the General Ledger of the account.
+
+Response example (`cashFlowStatement`, summary format, trimmed):
+
+```json
+{
+  "period": {"start_date": "2026-10-01", "end_date": "2026-10-26"},
+  "format": "summary",
+  "sections": [
+    {"key": "operating", "label": "Operating Activities", "amount": 12042000.0,
+     "lines": [{"code": "AK-01", "label": "Pendapatan Penjualan", "amount": 125874000.0}, "..."]},
+    {"key": "investing", "label": "Investing Activities", "amount": -6500000.0, "lines": ["..."]},
+    {"key": "financing", "label": "Financing Activities", "amount": -7320000.0, "lines": ["..."]}
+  ],
+  "summary": {"opening_cash": 101038000.0, "operating": 12042000.0, "investing": -6500000.0,
+              "financing": -7320000.0, "net_cash_flow": -1778000.0, "closing_cash": 99260000.0},
+  "reconciliation": {"balanced": true, "ledger_closing_cash": 99260000.0, "checks": {
+    "RC-01": {"passed": true, "difference": 0.0}, "RC-02": {"passed": true, "difference": 0.0},
+    "RC-03": {"passed": true, "difference": 0.0}, "RC-05": {"status": "not_applicable", "passed": null, "difference": null}}},
+  "period_status": {"status": "provisional", "months": [{"year": 2026, "month": 10, "status": "open"}]},
+  "coverage": [{"tenant_id": null, "read_source": "live", "as_of": "2026-10-26 09:15:00", "lag_seconds": null}],
+  "warnings": [{"code": "provisional_period", "level": "warning", "tenant_id": null,
+                "message": "The period includes months that are not closed. Figures are provisional and may change."}]
+}
+```
+
+PRD items that stay with the application: presets and today/`coverage_until` truncation, the six-outlet limit of the per-outlet view, sorting summary rows, permissions, exports/PDF and audit logs.
+
 ### `ProfitLossSummaryService`
 
 File: [`src/Services/ProfitLossSummaryService.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Services/ProfitLossSummaryService.php)
@@ -1343,18 +1525,20 @@ The setting applies to every tenant-list call:
 - the `ConsolidatedReportService` profit/loss, balance-sheet, summary, range, by-tenant, by-month and profit-detail methods;
 - `ProfitLossSummaryService::summarize` and `summarizeRange`;
 - `ConsolidatedReportService::categoryTree()`, `categoryBalanceTree()` (including its snapshot statuses) and `AccountCategoryTreeService::index()` with tenant lists, including balances; `AccountBalanceService` reads central snapshots, journal totals and the earliest journal date while a central report runs;
+- the `ConsolidatedReportService::cashFlow*` methods (journals, fiscal periods and snapshots from the central copies; drill-down journal headers from the copied payloads);
 - `GeneralLedgerService::getAccountBreakdown()`;
 - the `tenant_ids` HTTP report endpoints.
 
 Before any data is read, the configuration is validated as above (`RuntimeException` when unsupported). Then every selected tenant must be backfilled, not failed or drifted, and have `synced_through` within `accounting.reporting.max_lag_seconds`. Otherwise the call throws `ValidationException` under `reporting_sync`, naming each tenant and the reason. Master data is read from the master tables in the same central read transaction, so master edits are visible without a sync.
 
-There is no fallback to tenant queries in central mode. Calls without a tenant list keep their existing behaviour. Methods without a tenant filter (`ReportService::generalLedger|trialBalance|cashFlow`, `GeneralLedgerService` ledger/detail methods) and closing operations remain live.
+There is no fallback to tenant queries in central mode. Calls without a tenant list keep their existing behaviour. Methods without a tenant filter (`ReportService::generalLedger|trialBalance|cashFlow`, the active-context `ReportService::cashFlowStatement|cashFlowReconciliation|cashFlowAccountJournals`, `GeneralLedgerService` ledger/detail methods) and closing operations remain live.
 
 `TenantReportRunner` gains three methods:
 - `runReports(array $tenantIds, callable $report): array` selects live or central;
 - `readSource(): string` returns the resolved `live` or `central` value, using the rules above;
 - `resolveTenants(array $tenantIds): array` validates and resolves a list without initializing tenancy.
 - `allTenantIds(): array` (2026-11-09) returns every canonical tenant id of `tenancy.tenant_model`, ordered by key, without initializing tenancy (used by global monthly closing).
+- `initializedTenantId(): ?string` (2026-11-27) returns the key of the tenant the host tenancy currently has initialized, or `null` without an integration or tenant; it never initializes (used for cash-flow account visibility).
 
 `run()` is unchanged.
 

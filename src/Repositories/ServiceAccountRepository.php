@@ -20,6 +20,20 @@ class ServiceAccountRepository
             ->first();
     }
 
+    /** Account ids of the active mappings with these keys. */
+    public function accountIdsForKeys(array $keys): array
+    {
+        return ServiceAccount::query()
+            ->whereIn('mapping_key', $keys)
+            ->active()
+            ->whereNotNull('account_id')
+            ->pluck('account_id')
+            ->map(fn ($id) => (string) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function forServiceId(string $serviceId): Collection
     {
         return ServiceAccount::query()

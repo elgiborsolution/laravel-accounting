@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'sections' => [
+        'operating' => 'Operating Activities',
+        'investing' => 'Investing Activities',
+        'financing' => 'Financing Activities',
+    ],
+    'lines' => [
+        'AK-01' => 'Sales Revenue',
+        'AK-02' => 'Service Revenue',
+        'AK-03' => 'Sales Discounts & Returns',
+        'AK-04' => 'Accounts Receivable',
+        'AK-05' => 'Inventory',
+        'AK-06' => 'Prepaid Expenses & Input VAT',
+        'AK-07' => 'Current Liabilities',
+        'AK-08' => 'Other Revenue',
+        'AK-09' => 'Cost of Goods Sold',
+        'AK-10' => 'Operating Expenses',
+        'AK-11' => 'Other Expenses',
+        'AK-12' => 'Income Tax',
+        'AK-21' => 'Acquisition of Fixed Assets',
+        'AK-22' => 'Disposal of Fixed Assets',
+        'AK-23' => 'Fixed & Other Assets (Other Journals)',
+        'AK-31' => 'Capital & Equity',
+        'AK-32' => 'Loans & Long-Term Liabilities',
+        'AK-33' => 'Non-Operating Income (Interest)',
+        'AK-34' => 'Non-Operating Expenses (Interest)',
+    ],
+    'warnings' => [
+        'provisional_period' => 'The period includes months that are not closed. Figures are provisional and may change.',
+        'reopened_period' => 'The period includes a reopened month. Figures are provisional and may change.',
+        'partial_closing' => 'Closing for :month has not completed in :count tenant(s): :tenants. Figures for that month are provisional.',
+        'reconciliation_failed' => 'Reconciliation difference of :amount on check :check. Do not use these figures before reviewing them.',
+        'transit_balance' => 'Transit cash account :code has a balance of :amount on :date. A transfer between accounts is not fully journaled; closing cash includes this balance.',
+        'negative_closing_cash' => 'Closing cash is negative (:amount). Review cash and bank postings and incomplete journals.',
+        'opening_balance_journal' => 'The opening balance journal dated :date is included in opening cash, not in the period cash flow.',
+        'excluded_closing_journals' => ':count closing journal(s) that touch cash were excluded from the cash flow; see the reconciliation checks.',
+        'cash_accounts_missing' => 'No account matches the configured cash accounts (accounting.cash_flow account_codes or category_codes); cash figures are zero.',
+        'no_cash_activity' => 'There are no cash transactions in this period. Opening and closing cash are still shown.',
+    ],
+];

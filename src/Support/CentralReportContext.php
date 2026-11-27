@@ -98,4 +98,25 @@ class CentralReportContext
     {
         return $this->active() ? $this->central->movementQuery($this->current['tenant_id']) : null;
     }
+
+    /** Copied journal headers (exact source attributes) keyed by id; null when inactive. */
+    public function journalHeaders(array $ids): ?\Illuminate\Support\Collection
+    {
+        return $this->active() ? $this->central->journalHeaders($this->current['tenant_id'], $ids) : null;
+    }
+
+    /** Sync coverage of the tenant being read: synced_through and lag (readiness already passed). */
+    public function coverage(): ?array
+    {
+        if (! $this->active()) {
+            return null;
+        }
+        $readiness = $this->central->readiness($source = $this->central->source($this->current['tenant_id']));
+
+        return [
+            'read_source' => 'central',
+            'as_of' => $source?->synced_through === null ? null : \Illuminate\Support\Carbon::parse($source->synced_through)->toDateTimeString(),
+            'lag_seconds' => $readiness['lag_seconds'],
+        ];
+    }
 }

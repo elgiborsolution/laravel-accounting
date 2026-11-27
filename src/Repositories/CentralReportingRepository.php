@@ -474,6 +474,19 @@ class CentralReportingRepository
         return [$query, $details, $journals, $db->getQueryGrammar()];
     }
 
+    /** Copied journal headers of one tenant keyed by id, decoded from their verbatim payloads. */
+    public function journalHeaders(string $tenantId, array $ids): Collection
+    {
+        $headers = collect();
+        foreach (array_chunk(array_values(array_unique(array_map('strval', $ids))), 500) as $chunk) {
+            $this->db()->table($this->table('journal_entries'))->where('tenant_id', $tenantId)->whereIn('id', $chunk)
+                ->get(['id', 'payload'])
+                ->each(fn ($row) => $headers->put((string) $row->id, $this->decode($row->payload)));
+        }
+
+        return $headers;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     public static function monthOf(mixed $date): ?string

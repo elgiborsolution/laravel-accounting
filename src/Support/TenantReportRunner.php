@@ -101,6 +101,22 @@ class TenantReportRunner
         return $this->resolveValidatedTenants($tenantIds);
     }
 
+    /**
+     * Key of the tenant the host tenancy integration currently has initialized (for example by
+     * run()), or null without a tenancy integration or initialized tenant. Never initializes.
+     */
+    public function initializedTenantId(): ?string
+    {
+        try {
+            $tenancy = $this->tenancy();
+        } catch (ValidationException) {
+            return null;
+        }
+        $tenant = ($tenancy->initialized ?? false) ? ($tenancy->tenant ?? null) : null;
+
+        return $tenant instanceof Model ? (string) $tenant->getKey() : null;
+    }
+
     protected function validateTenantList(array $tenantIds): void
     {
         validator(['tenant_ids' => $tenantIds], [

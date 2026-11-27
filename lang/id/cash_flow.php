@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'sections' => [
+        'operating' => 'Aktivitas Operasi',
+        'investing' => 'Aktivitas Investasi',
+        'financing' => 'Aktivitas Pendanaan',
+    ],
+    'lines' => [
+        'AK-01' => 'Pendapatan Penjualan',
+        'AK-02' => 'Pendapatan Jasa',
+        'AK-03' => 'Potongan & Retur Penjualan',
+        'AK-04' => 'Piutang Usaha',
+        'AK-05' => 'Persediaan',
+        'AK-06' => 'Beban Dibayar Dimuka & PPN Masukan',
+        'AK-07' => 'Kewajiban Lancar',
+        'AK-08' => 'Pendapatan Lainnya',
+        'AK-09' => 'Harga Pokok Penjualan',
+        'AK-10' => 'Beban Operasional',
+        'AK-11' => 'Beban Lainnya',
+        'AK-12' => 'Pajak Penghasilan',
+        'AK-21' => 'Perolehan Aset Tetap',
+        'AK-22' => 'Pelepasan Aset Tetap',
+        'AK-23' => 'Aset Tetap & Aset Lainnya (Jurnal Lain)',
+        'AK-31' => 'Modal & Ekuitas',
+        'AK-32' => 'Pinjaman & Kewajiban Jangka Panjang',
+        'AK-33' => 'Pendapatan Luar Usaha (Bunga)',
+        'AK-34' => 'Pengeluaran Luar Usaha (Bunga)',
+    ],
+    'warnings' => [
+        'provisional_period' => 'Periode ini mencakup bulan yang belum ditutup. Angka bersifat sementara dan dapat berubah.',
+        'reopened_period' => 'Periode ini mencakup bulan yang dibuka kembali. Angka bersifat sementara dan dapat berubah.',
+        'partial_closing' => 'Tutup buku :month belum berhasil di :count tenant: :tenants. Angka bulan tersebut masih sementara.',
+        'reconciliation_failed' => 'Terdeteksi selisih rekonsiliasi :amount pada kontrol :check. Jangan gunakan angka ini sebelum diperiksa.',
+        'transit_balance' => 'Saldo akun kas transit :code per :date sebesar :amount belum nol. Ada transfer antar rekening yang belum selesai dijurnal; Saldo Akhir tetap memuat saldo ini.',
+        'negative_closing_cash' => 'Saldo Akhir bernilai negatif (:amount). Periksa pencatatan kas dan bank, serta jurnal yang belum lengkap.',
+        'opening_balance_journal' => 'Jurnal saldo awal bertanggal :date dimasukkan ke Saldo Awal, bukan ke arus kas periode ini.',
+        'excluded_closing_journals' => ':count jurnal penutup yang menyentuh kas dikecualikan dari arus kas; lihat kontrol rekonsiliasi.',
+        'cash_accounts_missing' => 'Tidak ada akun yang cocok dengan konfigurasi akun kas (accounting.cash_flow account_codes atau category_codes); angka kas bernilai nol.',
+        'no_cash_activity' => 'Tidak ada transaksi kas pada periode ini. Saldo Awal dan Saldo Akhir tetap ditampilkan.',
+    ],
+];

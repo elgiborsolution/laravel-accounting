@@ -78,6 +78,15 @@ return [
         'closing_source_types' => ['MONTH_END_CLOSING', 'YEAR_END_CLOSING'],
     ],
 
+    // Cash and cash equivalents for the direct-method cash-flow methods (ReportService::cashFlow*,
+    // ConsolidatedReportService::cashFlow*; not the legacy cashFlow()). An account is cash when its
+    // code is listed OR its category, or any ancestor category, is listed. Stable codes, not ids.
+    // A missing key keeps its default; [] disables that list; both empty means no cash accounts.
+    'cash_flow' => [
+        'account_codes' => [],
+        'category_codes' => ['CASH_CASH_EQUIVALENT'],
+    ],
+
     // Balance-sheet dashboard classification: stable code => 'current' | 'non_current' for
     // ASSET/LIABILITY accounts (current ratio). Account overrides win over the nearest mapped
     // ancestor category; unmapped accounts are non-current. Merged over these defaults.
