@@ -215,6 +215,44 @@ class LedgerIntegrityTest extends TestCase
         $this->assertEquals(0.30, (float) JournalEntryDetail::where('journal_entry_id', $journal->id)->sum('debit'));
     }
 
+    public function test_non_uuid_source_id_posts(): void
+    {
+        $this->seedSaleService();
+
+        $journal = app(JournalService::class)->journalByMapping([
+            'service_code' => 'TEST_SALE',
+            'trx_date' => '2026-07-10',
+            'source_type' => 'inventory_movement',
+            'source_id' => '1',
+            'items' => [
+                ['mapping_key' => 'sale_cash_d', 'amount' => 10],
+                ['mapping_key' => 'sale_revenue_k', 'amount' => 10],
+            ],
+        ]);
+
+        $this->assertSame('1', (string) DB::table('acc_journal_entries')->where('id', $journal->id)->value('source_id'));
+        $this->assertTrue(collect(\Illuminate\Support\Facades\Schema::getIndexes('acc_journal_entries'))
+            ->contains(fn ($index) => $index['columns'] === ['source_type', 'source_id']));
+    }
+
+    public function test_source_id_column_is_a_string_on_postgres(): void
+    {
+        config()->set('database.connections.pg_pretend', [
+            'driver' => 'pgsql', 'host' => '127.0.0.1', 'port' => 1, 'database' => 'x', 'username' => 'x', 'password' => '', 'prefix' => '',
+        ]);
+        $migration = require __DIR__.'/../../database/migrations/accounting/2026_12_25_000015_change_acc_journal_entries_source_id_to_string.php';
+
+        $default = DB::getDefaultConnection();
+        DB::setDefaultConnection('pg_pretend');
+        try {
+            $sql = collect(DB::connection('pg_pretend')->pretend(fn () => $migration->up()))->pluck('query')->implode("\n");
+        } finally {
+            DB::setDefaultConnection($default);
+        }
+
+        $this->assertMatchesRegularExpression('/alter column "source_id" type varchar\(64\)/i', $sql);
+    }
+
     // 6. Money math is exact (bcmath).
 
     public function test_unbalanced_journal_hidden_by_float_rounding_is_rejected(): void

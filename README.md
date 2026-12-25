@@ -1006,6 +1006,7 @@ Breaking changes:
    - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
    - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
    - `2026_12_25_000014_create_acc_fiscal_year_closings_table`: year-end close records.
+   - `2026_12_25_000015_change_acc_journal_entries_source_id_to_string`: `source_id` becomes `string(64)` so integer document ids (e.g. from laravel-inventory) work on Postgres.
 4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
 5. Posted journals/lines throw `JournalImmutableException` on update or delete (the old guard never fired).
 6. `JournalService::journalByMapping()` throws `InvalidJournalLineException` / `UnbalancedJournalException` (both extend `AccountingException`, which extends `Exception`) for invalid input, including negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals; zero-amount lines are skipped. Signatures are unchanged. Reversal errors throw `JournalAlreadyReversedException` / `JournalNotReversibleException`; API responses use 409/422 with a stable `code` instead of 500.

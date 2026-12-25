@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on
 - Money math uses bcmath instead of float in journals, balances, closing and reports.
 - Fiscal period row is locked while posting/closing; reversals check the reversal date's period.
 - `posted_by` / `closed_by` columns accept integer user ids (Postgres).
+- `acc_journal_entries.source_id` is `string(64)` instead of uuid, so integer source document ids post on Postgres.
 - Cache works on stores without tag support (falls back to no caching).
 - `ClosingService` queries use the accounting transaction connection; normal-balance detection is case-insensitive.
 - Reports include open (unclosed) months; P&L covers the requested period; balance sheet includes retained and current-year earnings; general-ledger opening balance no longer requires a closed month.
