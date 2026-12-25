@@ -23,15 +23,19 @@ class JournalEntryDetail extends TransactionDataModel
 
     protected static function booted(): void
     {
+        // Note: query-builder mass updates/deletes (JournalEntryDetail::query()->update(...)) bypass model events.
         $guard = function (self $detail) {
-            $headerId = $detail->getOriginal('journal_entry_id') ?? $detail->journal_entry_id;
-            $header = $headerId ? JournalEntry::query()->find($headerId) : null;
+            // Old parent (update/delete) and new parent (create, or moving a line on update).
+            $headerIds = array_unique(array_filter([$detail->getOriginal('journal_entry_id'), $detail->journal_entry_id]));
 
-            if ($header?->wasPostedOriginally()) {
-                throw new JournalImmutableException;
+            foreach ($headerIds as $headerId) {
+                if (JournalEntry::query()->find($headerId)?->wasPostedOriginally()) {
+                    throw new JournalImmutableException;
+                }
             }
         };
 
+        static::creating($guard);
         static::updating($guard);
         static::deleting($guard);
     }

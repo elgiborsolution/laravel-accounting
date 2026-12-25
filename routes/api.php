@@ -19,7 +19,8 @@ $can = function (string $key): array {
 
     $ability = config("accounting.permissions.{$key}");
 
-    return is_string($ability) && $ability !== '' ? ['can:'.$ability] : [];
+    // Fail closed: a missing/empty permission name must not leave the route unguarded.
+    return ['can:'.(is_string($ability) && $ability !== '' ? $ability : 'accounting-unconfigured-permission')];
 };
 
 $defineRoutes = function (bool $tenant) use ($can) {

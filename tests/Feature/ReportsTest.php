@@ -4,6 +4,8 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Tests\Support\SeedsLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
+use ESolution\LaravelAccounting\Models\MonthlyBalance;
+use ESolution\LaravelAccounting\Services\ClosingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 class ReportsTest extends TestCase
@@ -82,6 +84,28 @@ class ReportsTest extends TestCase
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
             ->assertJsonPath('data.total_assets', 1650)
             ->assertJsonPath('data.total_liabilities_and_equity', 1650);
+    }
+
+    public function test_closing_a_month_without_earlier_closes_uses_posted_lines_for_opening(): void
+    {
+        app(ClosingService::class)->closeMonth(2026, 2);
+
+        $cash = MonthlyBalance::where(['fiscal_year' => 2026, 'fiscal_month' => 2, 'account_id' => $this->acc['cash']->id])->firstOrFail();
+        $this->assertEquals(1700, (float) $cash->opening_balance);
+        $this->assertEquals(1650, (float) $cash->ending_balance);
+    }
+
+    public function test_reopened_month_reports_postings_made_after_reopen(): void
+    {
+        $closing = app(ClosingService::class);
+        $closing->closeMonth(2026, 1);
+        $closing->reopenMonth(2026, 1);
+
+        $this->postJournal('2026-01-20', 'cash', 'revenue', 25);
+
+        $this->assertSame(0, MonthlyBalance::where(['fiscal_year' => 2026, 'fiscal_month' => 1])->count());
+        $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=1')
+            ->assertJsonPath('data.total_assets', 1725);
     }
 
     public function test_cash_flow_is_reported_as_not_supported(): void

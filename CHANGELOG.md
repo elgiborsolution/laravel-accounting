@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format is based on
 - `ClosingService` queries use the accounting transaction connection; normal-balance detection is case-insensitive.
 - Reports include open (unclosed) months; P&L covers the requested period; balance sheet includes retained and current-year earnings; general-ledger opening balance no longer requires a closed month.
 
+- Journal lines cannot be created in or moved into a posted journal; journals are posted after their lines are written.
+- Reopening a month deletes stale monthly snapshots (that month and later) so later postings appear in reports; closing computes opening balances from posted lines when the previous month has no snapshot.
+- A route whose permission is missing from config is denied instead of unguarded.
+- General ledger lines filter by date consistently and are ordered by transaction date.
+
 ### Changed
 - Cash-flow report is marked not supported (HTTP 501, `LogicException`) instead of returning incorrect figures.
 - Profit & loss accepts `start_date`/`end_date`.

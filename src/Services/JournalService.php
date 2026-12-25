@@ -175,7 +175,7 @@ class JournalService
             }
 
             if (config('accounting.journal.auto_post', true)) {
-                $this->post($journal->id);
+                $journal = $this->post($journal->id);
             }
 
             $this->clearCache();
@@ -306,14 +306,19 @@ class JournalService
                 'source_id' => null,
                 'reference_no' => $referenceNo !== '' ? $referenceNo : $journalNo,
                 'description' => $data['description'] ?? null,
+                'status' => JournalStatus::DRAFT,
+            ]);
+
+            // Lines first, then post: lines cannot be added to a posted journal.
+            foreach ($journalDetails as $detail) {
+                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            }
+
+            $journal->update([
                 'status' => JournalStatus::POSTED,
                 'posted_at' => now(),
                 'posted_by' => $this->currentUserKey(),
             ]);
-
-            foreach ($journalDetails as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
-            }
 
             $this->clearCache();
 
@@ -351,9 +356,7 @@ class JournalService
                 'source_id' => $journal->source_id,
                 'reference_no' => $journal->reference_no,
                 'description' => $this->buildReversalDescription($journal, $reason),
-                'status' => JournalStatus::POSTED,
-                'posted_at' => $trxDate,
-                'posted_by' => $this->currentUserKey(),
+                'status' => JournalStatus::DRAFT,
                 'reversal_of_id' => $journal->id,
                 'reversal_reason' => $reason,
                 'reversed_at' => $trxDate,
@@ -369,6 +372,12 @@ class JournalService
                     'description' => $detail->description,
                 ]);
             }
+
+            $reversal->update([
+                'status' => JournalStatus::POSTED,
+                'posted_at' => $trxDate,
+                'posted_by' => $this->currentUserKey(),
+            ]);
 
             $this->clearCache();
 

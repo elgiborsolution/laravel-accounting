@@ -45,7 +45,7 @@ class TestCase extends BaseTestCase
 
         FakeTenancy::reset();
 
-        Gate::before(fn ($user = null, string $ability = '') => $this->grantAllAbilities && ! str_starts_with($ability, 'accounting-tenant') ? true : null);
+        Gate::before(fn ($user = null, string $ability = '') => $this->grantAllAbilities && ! str_starts_with($ability, 'accounting-') ? true : null);
         Gate::define('accounting-tenant-access', fn ($user, $tenant) => true);
 
         $this->actingAs($this->makeUser(1), 'api');

@@ -178,11 +178,13 @@ return [
 - `fiscal.start_month` is present for fiscal-year configuration.
 - `route.enabled` set to `false` to skip the package routes and register your own.
 - `route.prefix` and `route.middleware` control package API routing. The default middleware is `['api', 'auth:api']`.
-- `route.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)).
+- `route.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)). A permission missing from the config fails closed (`can:accounting-unconfigured-permission`, denied).
 - `permissions` maps each route to a `Module.Resource.Action` ability; rename to fit your app.
 - `tenancy.gate` / `tenancy.require_gate` control tenant access checks (see [Security](#security)).
 - `money.scale` is the number of decimals used for bcmath money math; keep it equal to the `decimal(18,2)` columns.
 - `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
+
+In shared master mode the chart of accounts, categories and service mappings live in one database: edits (create, rename, deactivate, delete) affect **all tenants**. Grant the `Edit`/`Delete` permissions accordingly.
 
 Shared master mode does not change the public API. When it is disabled, the package keeps using the active application or tenant connection exactly as before.
 
@@ -303,6 +305,8 @@ use ESolution\LaravelAccounting\Services\ClosingService;
 
 $closedPeriods = app(ClosingService::class)->closeThroughCurrentMonth(auth()->id());
 ```
+
+Closing computes opening balances from the previous snapshot plus posted lines, so earlier months need not be closed first. Reopening a month deletes the monthly snapshots of that month and later months; balances are then computed from posted lines until it is closed again.
 
 If a fiscal period does not exist yet, the package now creates it automatically from the earliest journal date through the current month before closing.
 
@@ -552,7 +556,8 @@ Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting
 
   Without the gate, tenant-scoped requests are denied unless `tenancy.require_gate` is `false` (only do that when
   tenancy is already initialized and verified by your own middleware).
-- **Ledger integrity.** Posted journals and their lines cannot be updated or deleted (model guards); corrections are made by reversal.
+- **Ledger integrity.** Posted journals and their lines cannot be updated or deleted, and lines cannot be added to or moved into a posted journal (Eloquent model guards); corrections are made by reversal.
+  The guards run on model events only: query-builder mass `update()`/`delete()` (e.g. `JournalEntry::query()->update(...)`, `DB::table(...)`) bypasses them, so do not write to the ledger tables that way.
   Journal lines reference accounts with `ON DELETE RESTRICT`. With a shared master database there is no cross-database FK,
   so only the current tenant's ledger is checked before an account is deleted.
 - Money is computed with bcmath (`ext-bcmath` is required), never float.

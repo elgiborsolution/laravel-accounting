@@ -100,17 +100,11 @@ class ClosingService
             $accounts = Account::query()->get();
             $categoryTypes = $this->categories->allOrdered()->pluck('type', 'id');
 
-            // 4. Get opening balances from previous month
-            $prevMonth = $month - 1;
-            $prevYear = $year;
-            if ($prevMonth == 0) {
-                $prevMonth = 12;
-                $prevYear = $year - 1;
-            }
-
-            $prevBalances = MonthlyBalance::where('fiscal_year', $prevYear)
-                ->where('fiscal_month', $prevMonth)
-                ->pluck('ending_balance', 'account_id');
+            // 4. Opening balances: previous snapshot plus any posted lines since it
+            //    (correct even when the previous month was never closed).
+            $prevBalances = app(AccountBalanceService::class)
+                ->getExactBalances($accounts->pluck('id')->map(fn ($id) => (string) $id)->all(), (int) $year, (int) $month)
+                ->map(fn (array $balance) => $balance['opening_balance']);
 
             // 5. Get current month activity grouped by account
             $activities = $db->table($journalTable)
@@ -240,6 +234,15 @@ class ClosingService
                 'closed_at' => null,
                 'closed_by' => null,
             ]);
+
+            // Snapshots of this and later months are stale once postings are allowed again;
+            // balances fall back to posted lines until the month is closed again.
+            MonthlyBalance::query()
+                ->where(function ($query) use ($year, $month) {
+                    $query->where('fiscal_year', '>', $year)
+                        ->orWhere(fn ($q) => $q->where('fiscal_year', $year)->where('fiscal_month', '>=', $month));
+                })
+                ->delete();
 
             $this->clearCache();
 

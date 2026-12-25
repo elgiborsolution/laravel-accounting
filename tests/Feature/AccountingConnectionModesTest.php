@@ -262,7 +262,7 @@ class AccountingConnectionModesTest extends TestCase
             'trx_date' => '2026-07-10',
             'service_id' => null,
             'description' => 'General ledger test',
-            'status' => JournalStatus::POSTED,
+            'status' => JournalStatus::DRAFT,
         ]);
 
         JournalEntryDetail::create([
@@ -272,6 +272,7 @@ class AccountingConnectionModesTest extends TestCase
             'credit' => 0,
             'description' => 'Cash receipt',
         ]);
+        $journal->update(['status' => JournalStatus::POSTED]); // lines first, then post
 
         $response = $this->getJson("/api/accounting/reports/general-ledger?account_id={$account->id}&start_date=2026-07-15&end_date=2026-07-31");
 

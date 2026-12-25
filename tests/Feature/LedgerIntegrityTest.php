@@ -104,6 +104,27 @@ class LedgerIntegrityTest extends TestCase
         $line->delete();
     }
 
+    public function test_lines_cannot_be_added_to_or_moved_into_a_posted_journal(): void
+    {
+        $posted = $this->postJournal('2026-07-10', 'cash', 'capital', 100);
+        $draft = JournalEntry::create(['journal_no' => 'DRAFT-2', 'trx_date' => '2026-07-10', 'status' => JournalStatus::DRAFT]);
+        $line = JournalEntryDetail::create(['journal_entry_id' => $draft->id, 'account_id' => $this->acc['cash']->id, 'debit' => 5, 'credit' => 0]);
+
+        try {
+            JournalEntryDetail::create(['journal_entry_id' => $posted->id, 'account_id' => $this->acc['cash']->id, 'debit' => 5, 'credit' => 0]);
+            $this->fail('Line added to a posted journal.');
+        } catch (JournalImmutableException) {
+        }
+
+        try {
+            $line->update(['journal_entry_id' => $posted->id]);
+            $this->fail('Line moved into a posted journal.');
+        } catch (JournalImmutableException) {
+        }
+
+        $this->assertSame(2, JournalEntryDetail::where('journal_entry_id', $posted->id)->count());
+    }
+
     public function test_draft_journal_can_still_be_edited(): void
     {
         $draft = JournalEntry::create(['journal_no' => 'DRAFT-1', 'trx_date' => '2026-07-10', 'status' => JournalStatus::DRAFT]);
