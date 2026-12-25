@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Support;
 
+use ESolution\LaravelAccounting\Exceptions\AccountingException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,7 +24,23 @@ class AccountingExceptionResponder
             return null;
         }
 
+        if ($e instanceof AccountingException) {
+            return $this->domainResponse($e);
+        }
+
         return $this->toJsonResponse($request, $e);
+    }
+
+    /** Domain errors: their message is user-safe; status + stable code come from the exception class. */
+    public function domainResponse(AccountingException $e): JsonResponse
+    {
+        return response()->json([
+            'status' => $e->status(),
+            'message' => $e->getMessage(),
+            'code' => $e->errorCode(),
+            'errors' => null,
+            'data' => null,
+        ], $e->status());
     }
 
     public function shouldPassThrough(Throwable $e): bool

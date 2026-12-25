@@ -2,7 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
-use ESolution\LaravelAccounting\Exceptions\ImmutableJournalException;
+use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
 
 class JournalEntryDetail extends TransactionDataModel
 {
@@ -28,7 +28,7 @@ class JournalEntryDetail extends TransactionDataModel
             $header = $headerId ? JournalEntry::query()->find($headerId) : null;
 
             if ($header?->wasPostedOriginally()) {
-                throw new ImmutableJournalException;
+                throw new JournalImmutableException;
             }
         };
 

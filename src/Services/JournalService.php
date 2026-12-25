@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Services;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -19,6 +20,11 @@ use ESolution\LaravelAccounting\Support\ServiceCatalog;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\Money;
 use Exception;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
+use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
+use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use InvalidArgumentException;
 use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\AccountingCache;
@@ -48,7 +54,7 @@ class JournalService
             // 1. Validate service_code exists
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
-                throw new Exception('service_code is required for journal mapping');
+                throw new InvalidJournalLineException('service_code is required for journal mapping');
             }
 
             $serviceCode = $this->normalizeServiceCode($serviceCode);
@@ -56,7 +62,7 @@ class JournalService
             $service = $this->services->findByCode($serviceCode);
 
             if (! $service || ! $service->is_active) {
-                throw new Exception("Service code not found or inactive: {$serviceCode}");
+                throw new InvalidJournalLineException("Service code not found or inactive: {$serviceCode}");
             }
 
             // 2. Load active mappings for this service
@@ -70,17 +76,17 @@ class JournalService
             $providedItems = collect($data['items'] ?? []);
 
             if ($providedItems->isEmpty()) {
-                throw new Exception('Journal items cannot be empty');
+                throw new InvalidJournalLineException('Journal items cannot be empty');
             }
 
             foreach ($providedItems as $item) {
                 $mappingKey = $item['mapping_key'] ?? null;
                 if (! $mappingKey) {
-                    throw new Exception('mapping_key is required for each item');
+                    throw new InvalidJournalLineException('mapping_key is required for each item');
                 }
 
                 if (! $serviceMappings->has($mappingKey)) {
-                    throw new Exception("Mapping key '{$mappingKey}' is not associated with service '{$serviceCode}'");
+                    throw new InvalidJournalLineException("Mapping key '{$mappingKey}' is not associated with service '{$serviceCode}'");
                 }
 
                 $mapping = $serviceMappings->get($mappingKey);
@@ -89,17 +95,17 @@ class JournalService
                 $isCredit = $mapping->position === 'K';
 
                 if (! $isDebit && ! $isCredit) {
-                    throw new InvalidArgumentException("Mapping key '{$mappingKey}' has an invalid position");
+                    throw new InvalidJournalLineException("Mapping key '{$mappingKey}' has an invalid position");
                 }
 
                 try {
                     $amount = Money::of($item['amount'] ?? null);
                 } catch (InvalidArgumentException) {
-                    throw new InvalidArgumentException("Amount for mapping key '{$mappingKey}' must be numeric");
+                    throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' must be numeric");
                 }
 
                 if (Money::cmp($amount, '0') < 0) {
-                    throw new InvalidArgumentException("Amount for mapping key '{$mappingKey}' cannot be negative");
+                    throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' cannot be negative");
                 }
 
                 // Zero lines carry no ledger effect; callers may send them for optional mappings.
@@ -112,7 +118,7 @@ class JournalService
                     : $mapping->account_id;
 
                 if (! $accountId) {
-                    throw new Exception("Account mapping required but account_id not provided for dynamic key: {$mappingKey}");
+                    throw new InvalidJournalLineException("Account mapping required but account_id not provided for dynamic key: {$mappingKey}");
                 }
 
                 $this->assertPostableAccount((string) $accountId, $mappingKey);
@@ -132,7 +138,7 @@ class JournalService
             }
 
             if ($details === [] || Money::isZero($totalDebit)) {
-                throw new InvalidArgumentException('Journal total must be greater than zero');
+                throw new InvalidJournalLineException('Journal total must be greater than zero');
             }
 
             // 4. Validate all required mappings for the service are provided
@@ -140,7 +146,7 @@ class JournalService
                 if ($mapping->is_required) {
                     $provided = $providedItems->firstWhere('mapping_key', $key);
                     if (! $provided) {
-                        throw new Exception("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
+                        throw new InvalidJournalLineException("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
                     }
                 }
             }
@@ -150,7 +156,7 @@ class JournalService
             $this->checkPeriodLocked($trxDate);
 
             if (Money::cmp($totalDebit, $totalCredit) !== 0) {
-                throw new Exception("Journal is not balanced. Total Debit: $totalDebit, Total Credit: $totalCredit");
+                throw new UnbalancedJournalException("Journal is not balanced. Total debit: {$totalDebit}, total credit: {$totalCredit}.");
             }
 
             $journal = JournalEntry::create([
@@ -200,7 +206,7 @@ class JournalService
 
             try {
                 $this->checkPeriodLocked($trxDate);
-            } catch (AccountingPeriodLockedException $e) {
+            } catch (PeriodLockedException $e) {
                 throw ValidationException::withMessages([
                     'trx_date' => [$e->getMessage()],
                 ]);
@@ -324,7 +330,7 @@ class JournalService
             $journal = $this->journals->findWithDetails($journalId);
 
             if (! $journal) {
-                throw new Exception('Journal not found');
+                throw (new ModelNotFoundException)->setModel(JournalEntry::class, [$journalId]);
             }
 
             // Serialize concurrent reversals of the same journal.
@@ -437,15 +443,15 @@ class JournalService
     protected function validateReversal(JournalEntry $journal): void
     {
         if ($journal->status !== JournalStatus::POSTED) {
-            throw new Exception('Only posted journals can be reversed');
+            throw new JournalNotReversibleException('Only posted journals can be reversed.');
         }
 
         if ($journal->is_reversal) {
-            throw new Exception('A reversal journal cannot be reversed');
+            throw new JournalNotReversibleException('A reversal journal cannot be reversed.');
         }
 
         if (JournalEntry::where('reversal_of_id', $journal->id)->lockForUpdate()->exists()) {
-            throw new Exception('This journal has already been reversed');
+            throw new JournalAlreadyReversedException;
         }
     }
 
@@ -454,15 +460,15 @@ class JournalService
         $account = $this->accounts->findById($accountId);
 
         if (! $account) {
-            throw new InvalidArgumentException("Account not found for mapping key '{$mappingKey}': {$accountId}");
+            throw new InvalidJournalLineException("Account not found for mapping key '{$mappingKey}': {$accountId}");
         }
 
         if (! $account->status) {
-            throw new InvalidArgumentException("Account is inactive for mapping key '{$mappingKey}': {$account->code}");
+            throw new InvalidJournalLineException("Account is inactive for mapping key '{$mappingKey}': {$account->code}");
         }
 
         if (! $account->is_postable) {
-            throw new InvalidArgumentException("Account is not postable for mapping key '{$mappingKey}': {$account->code}");
+            throw new InvalidJournalLineException("Account is not postable for mapping key '{$mappingKey}': {$account->code}");
         }
     }
 

@@ -3,7 +3,7 @@
 namespace ESolution\LaravelAccounting\Models;
 
 use ESolution\LaravelAccounting\Enums\JournalStatus;
-use ESolution\LaravelAccounting\Exceptions\ImmutableJournalException;
+use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
 
 class JournalEntry extends TransactionDataModel
 {
@@ -38,13 +38,13 @@ class JournalEntry extends TransactionDataModel
     {
         static::updating(function (self $journal) {
             if ($journal->wasPostedOriginally() && $journal->isDirty()) {
-                throw new ImmutableJournalException;
+                throw new JournalImmutableException;
             }
         });
 
         static::deleting(function (self $journal) {
             if ($journal->wasPostedOriginally()) {
-                throw new ImmutableJournalException;
+                throw new JournalImmutableException;
             }
         });
     }

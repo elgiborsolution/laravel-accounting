@@ -28,4 +28,5 @@ All notable changes to this project are documented here. The format is based on
 - Requires PHP ^8.2, `ext-bcmath`, Laravel ^12.0|^13.0.
 
 ### Added
+- `AccountingException` hierarchy (`PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`) rendered by the API as 409/422 JSON with a stable `code`.
 - Orchestra Testbench test suite running the real migrations; `composer test`; GitHub Actions CI.

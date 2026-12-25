@@ -4,7 +4,7 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
-use ESolution\LaravelAccounting\Exceptions\ImmutableJournalException;
+use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -16,7 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 
 class LedgerIntegrityTest extends TestCase
 {
@@ -72,7 +72,7 @@ class LedgerIntegrityTest extends TestCase
     {
         $journal = JournalEntry::findOrFail($this->postJournal('2026-07-10', 'cash', 'capital', 100)->id);
 
-        $this->expectException(ImmutableJournalException::class);
+        $this->expectException(JournalImmutableException::class);
         $journal->update(['description' => 'tampered']);
     }
 
@@ -83,7 +83,7 @@ class LedgerIntegrityTest extends TestCase
         try {
             $journal->delete();
             $this->fail('Posted journal was deleted.');
-        } catch (ImmutableJournalException) {
+        } catch (JournalImmutableException) {
         }
 
         $this->assertSame(2, JournalEntryDetail::where('journal_entry_id', $journal->id)->count());
@@ -97,10 +97,10 @@ class LedgerIntegrityTest extends TestCase
         try {
             $line->update(['debit' => 1]);
             $this->fail('Posted journal line was updated.');
-        } catch (ImmutableJournalException) {
+        } catch (JournalImmutableException) {
         }
 
-        $this->expectException(ImmutableJournalException::class);
+        $this->expectException(JournalImmutableException::class);
         $line->delete();
     }
 
@@ -154,7 +154,7 @@ class LedgerIntegrityTest extends TestCase
         try {
             $this->mappingJournal($debit, $credit);
             $this->fail('Invalid amounts were accepted.');
-        } catch (InvalidArgumentException) {
+        } catch (InvalidJournalLineException) {
         }
 
         $this->assertSame(0, JournalEntry::count());
@@ -168,7 +168,7 @@ class LedgerIntegrityTest extends TestCase
         try {
             $this->mappingJournal(100, 100);
             $this->fail('Inactive account accepted.');
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidJournalLineException $e) {
             $this->assertStringContainsString('inactive', $e->getMessage());
         }
 
@@ -176,7 +176,7 @@ class LedgerIntegrityTest extends TestCase
         try {
             $this->mappingJournal(100, 100);
             $this->fail('Non-postable account accepted.');
-        } catch (InvalidArgumentException $e) {
+        } catch (InvalidJournalLineException $e) {
             $this->assertStringContainsString('not postable', $e->getMessage());
         }
 

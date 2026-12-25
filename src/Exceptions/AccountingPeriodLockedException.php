@@ -2,12 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Exceptions;
 
-use Exception;
-
-class AccountingPeriodLockedException extends Exception
+/** @deprecated Catch PeriodLockedException; kept so existing catch blocks still work. */
+class AccountingPeriodLockedException extends PeriodLockedException
 {
-    public function __construct($message = 'Accounting period is closed and locked for modifications.')
-    {
-        parent::__construct($message, 423);
-    }
 }

@@ -907,7 +907,19 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
 ## Notes for Integrators
 
 - The package uses cache tags for accounts, categories, services, and journals. On stores without tag support (file, database) caching is skipped instead of failing.
-- `AccountingPeriodLockedException` is thrown when posting into a closed fiscal period.
+- Domain errors extend `ESolution\LaravelAccounting\Exceptions\AccountingException` and render on API routes as
+  `{"status", "message", "code", "errors": null, "data": null}`:
+
+  | Exception | HTTP | `code` |
+  |---|---|---|
+  | `PeriodLockedException` (and deprecated `AccountingPeriodLockedException`) | 409 | `ACCOUNTING_PERIOD_LOCKED` |
+  | `JournalAlreadyReversedException` | 409 | `JOURNAL_ALREADY_REVERSED` |
+  | `JournalNotReversibleException` | 409 | `JOURNAL_NOT_REVERSIBLE` |
+  | `JournalImmutableException` | 409 | `JOURNAL_IMMUTABLE` |
+  | `UnbalancedJournalException` | 422 | `JOURNAL_UNBALANCED` |
+  | `InvalidJournalLineException` | 422 | `JOURNAL_INVALID_LINE` |
+
+  Reversing an unknown journal returns 404. Unexpected errors still return a generic 500 without internals.
 - Route handlers support a tenant context from `{tenantId}` or `X-Tenant`; see [Security](#security).
 - Master data lookup is repository-driven so the same service layer works for single database, multi database, and multi tenant setups.
 - The service layer currently shows a naming mismatch between controller or request fields (`status`, `mappings`) and the `Service` model or schema (`is_active`, `accounts()`), so confirm service create or update behavior against the live app before depending on it.
@@ -937,8 +949,8 @@ Breaking changes:
    - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
    - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
 4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
-5. Posted journals/lines throw `ImmutableJournalException` on update or delete (the old guard never fired).
-6. `JournalService::journalByMapping()` rejects negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals (`InvalidArgumentException`); zero-amount lines are skipped. Signatures are unchanged.
+5. Posted journals/lines throw `JournalImmutableException` on update or delete (the old guard never fired).
+6. `JournalService::journalByMapping()` throws `InvalidJournalLineException` / `UnbalancedJournalException` (both extend `AccountingException`, which extends `Exception`) for invalid input, including negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals; zero-amount lines are skipped. Signatures are unchanged. Reversal errors throw `JournalAlreadyReversedException` / `JournalNotReversibleException`; API responses use 409/422 with a stable `code` instead of 500.
 7. Reversals are checked against the period of the reversal date (today), not the original journal's period.
 8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` returns 501.
 9. Requires `ext-bcmath` and Laravel 12 or 13 (Laravel 11 dropped).
