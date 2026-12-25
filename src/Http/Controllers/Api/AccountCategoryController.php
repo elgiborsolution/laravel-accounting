@@ -10,7 +10,7 @@ use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Services\AccountCategoryTreeService;
 use ESolution\LaravelAccounting\Http\Resources\AccountCategoryResource;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Validation\Rule;
 
 class AccountCategoryController extends BaseController
@@ -31,7 +31,7 @@ class AccountCategoryController extends BaseController
             .'_root_'.($rootOnly ? '1' : '0')
             .'_with_'.($includeAccounts ? 'accounts' : 'none');
 
-        $categories = Cache::tags($this->getCacheTags($tenantId))->rememberForever($cacheKey, function () use ($includeAccounts, $includeChildren, $rootOnly, $parentId) {
+        $categories = AccountingCache::remember($this->getCacheTags($tenantId), $cacheKey, function () use ($includeAccounts, $includeChildren, $rootOnly, $parentId) {
             $categoryRepository = app(AccountCategoryRepository::class);
             $treeService = app(AccountCategoryTreeService::class);
             $categories = $categoryRepository->allOrdered();
@@ -93,7 +93,7 @@ class AccountCategoryController extends BaseController
         }
         $this->initializeTenantIfNeeded($tenantId);
 
-        $category = Cache::tags($this->getCacheTags($tenantId))->rememberForever('show_'.$id, function () use ($id) {
+        $category = AccountingCache::remember($this->getCacheTags($tenantId), 'show_'.$id, function () use ($id) {
             $category = app(AccountCategoryRepository::class)->findById($id);
 
             if (! $category) {
@@ -179,8 +179,8 @@ class AccountCategoryController extends BaseController
 
     protected function clearCache($tenantId = null)
     {
-        Cache::tags($this->getCacheTags($tenantId))->flush();
-        Cache::tags(array_merge(['acc_accounts'], $tenantId ? ['acc_accounts_tenant_'.$tenantId] : []))->flush();
+        AccountingCache::flush($this->getCacheTags($tenantId));
+        AccountingCache::flush(array_merge(['acc_accounts'], $this->tenantTag($tenantId) ? ['acc_accounts_tenant_'.$this->tenantTag($tenantId)] : []));
     }
 
     protected function shouldIncludeAccounts(Request $request): bool

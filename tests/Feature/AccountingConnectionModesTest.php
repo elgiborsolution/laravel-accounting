@@ -13,11 +13,10 @@ use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class AccountingConnectionModesTest extends TestCase
 {
@@ -32,7 +31,7 @@ class AccountingConnectionModesTest extends TestCase
     public function test_single_database_uses_default_connection_for_all_tables(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         $category = AccountCategory::create([
             'type' => 'ASSET',
@@ -101,8 +100,7 @@ class AccountingConnectionModesTest extends TestCase
     public function test_shared_master_mode_uses_master_connection_for_master_tables(): void
     {
         $this->useTenantWithSharedMasterMode();
-        $this->createMasterTables('master');
-        $this->createTransactionTables('tenant');
+        $this->migrateAccounting('tenant');
 
         $category = AccountCategory::create([
             'type' => 'ASSET',
@@ -174,8 +172,7 @@ class AccountingConnectionModesTest extends TestCase
     public function test_journal_show_endpoint_uses_transaction_connection_in_shared_master_mode(): void
     {
         $this->useTenantWithSharedMasterMode();
-        $this->createMasterTables('master');
-        $this->createTransactionTables('tenant');
+        $this->migrateAccounting('tenant');
 
         $category = AccountCategory::create([
             'type' => 'ASSET',
@@ -228,8 +225,7 @@ class AccountingConnectionModesTest extends TestCase
     public function test_general_ledger_endpoint_uses_transaction_connection_in_shared_master_mode(): void
     {
         $this->useTenantWithSharedMasterMode();
-        $this->createMasterTables('master');
-        $this->createTransactionTables('tenant');
+        $this->migrateAccounting('tenant');
 
         $category = AccountCategory::create([
             'type' => 'ASSET',
@@ -266,7 +262,7 @@ class AccountingConnectionModesTest extends TestCase
             'trx_date' => '2026-07-10',
             'service_id' => null,
             'description' => 'General ledger test',
-            'status' => JournalStatus::POSTED,
+            'status' => JournalStatus::DRAFT,
         ]);
 
         JournalEntryDetail::create([
@@ -276,6 +272,7 @@ class AccountingConnectionModesTest extends TestCase
             'credit' => 0,
             'description' => 'Cash receipt',
         ]);
+        $journal->update(['status' => JournalStatus::POSTED]); // lines first, then post
 
         $response = $this->getJson("/api/accounting/reports/general-ledger?account_id={$account->id}&start_date=2026-07-15&end_date=2026-07-31");
 
@@ -287,7 +284,7 @@ class AccountingConnectionModesTest extends TestCase
     public function test_multi_tenant_without_shared_master_keeps_master_data_on_tenant_connection(): void
     {
         $this->useTenantModeWithoutSharedMaster();
-        $this->createAllAccountingTables('tenant');
+        $this->migrateAccounting('tenant');
 
         $category = AccountCategory::create([
             'type' => 'ASSET',
@@ -441,134 +438,6 @@ class AccountingConnectionModesTest extends TestCase
         DB::reconnect($name);
     }
 
-    private function createAllAccountingTables(string $connection): void
-    {
-        $this->createMasterTables($connection);
-        $this->createTransactionTables($connection);
-    }
 
-    private function createMasterTables(string $connection): void
-    {
-        $prefix = config('accounting.table_prefix', 'acc_');
 
-        Schema::connection($connection)->create($prefix.'account_categories', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('parent_id')->nullable();
-            $table->enum('type', ['asset', 'liability', 'equity', 'revenue', 'expense']);
-            $table->string('category_code', 50)->unique();
-            $table->string('category_name', 100);
-            $table->string('report_type', 50);
-            $table->integer('sequence_no')->default(0);
-            $table->boolean('status')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'accounts', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('category_id');
-            $table->string('code', 30)->unique();
-            $table->string('name', 200);
-            $table->uuid('parent_id')->nullable();
-            $table->integer('level')->default(1);
-            $table->boolean('is_postable')->default(true);
-            $table->boolean('status')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'services', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('service_code', 100)->unique();
-            $table->string('service_name', 200);
-            $table->string('module_name', 100);
-            $table->text('description')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'service_accounts', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('service_id');
-            $table->string('mapping_key', 150)->unique();
-            $table->string('mapping_name', 200);
-            $table->enum('position', ['D', 'K']);
-            $table->uuid('account_id')->nullable();
-            $table->integer('sequence_no')->default(0);
-            $table->boolean('is_dynamic')->default(false);
-            $table->boolean('is_required')->default(true);
-            $table->boolean('status')->default(true);
-            $table->timestamps();
-        });
-    }
-
-    private function createTransactionTables(string $connection): void
-    {
-        $prefix = config('accounting.table_prefix', 'acc_');
-
-        Schema::connection($connection)->create($prefix.'journal_entries', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('journal_no', 100)->unique();
-            $table->date('trx_date');
-            $table->uuid('service_id')->nullable();
-            $table->string('source_type', 100)->nullable();
-            $table->uuid('source_id')->nullable();
-            $table->string('reference_no', 100)->nullable();
-            $table->text('description')->nullable();
-            $table->string('status', 20)->default('draft');
-            $table->uuid('posted_by')->nullable();
-            $table->timestamp('posted_at')->nullable();
-            $table->uuid('reversal_of_id')->nullable();
-            $table->text('reversal_reason')->nullable();
-            $table->timestamp('reversed_at')->nullable();
-            $table->boolean('is_reversal')->default(false);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'journal_entry_details', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('journal_entry_id');
-            $table->uuid('account_id');
-            $table->decimal('debit', 18, 2)->default(0);
-            $table->decimal('credit', 18, 2)->default(0);
-            $table->text('description')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'fiscal_periods', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->integer('year');
-            $table->integer('month');
-            $table->date('start_date')->nullable();
-            $table->date('end_date')->nullable();
-            $table->boolean('is_closed')->default(false);
-            $table->timestamp('closed_at')->nullable();
-            $table->uuid('closed_by')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'monthly_balances', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->integer('fiscal_year');
-            $table->integer('fiscal_month');
-            $table->uuid('account_id');
-            $table->decimal('opening_balance', 18, 2)->default(0);
-            $table->decimal('total_debit', 18, 2)->default(0);
-            $table->decimal('total_credit', 18, 2)->default(0);
-            $table->decimal('ending_balance', 18, 2)->default(0);
-            $table->integer('journal_count')->default(0);
-            $table->timestamp('closed_at')->nullable();
-            $table->uuid('closed_by')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'report_mappings', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('account_id');
-            $table->string('report_type', 50);
-            $table->string('report_group', 100)->nullable();
-            $table->string('report_subgroup', 100)->nullable();
-            $table->integer('sequence_no')->default(0);
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
-    }
 }

@@ -3,7 +3,7 @@
 namespace ESolution\LaravelAccounting\Models;
 
 use ESolution\LaravelAccounting\Enums\JournalStatus;
-use Exception;
+use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
 
 class JournalEntry extends TransactionDataModel
 {
@@ -37,10 +37,22 @@ class JournalEntry extends TransactionDataModel
     protected static function booted(): void
     {
         static::updating(function (self $journal) {
-            if ($journal->getOriginal('status') === JournalStatus::POSTED->value && $journal->isDirty()) {
-                throw new Exception('Posted journals are immutable. Create a reversing journal instead of editing existing entries.');
+            if ($journal->wasPostedOriginally() && $journal->isDirty()) {
+                throw new JournalImmutableException;
             }
         });
+
+        static::deleting(function (self $journal) {
+            if ($journal->wasPostedOriginally()) {
+                throw new JournalImmutableException;
+            }
+        });
+    }
+
+    /** Status as stored in the database (raw, not the cast enum). */
+    public function wasPostedOriginally(): bool
+    {
+        return $this->exists && $this->getRawOriginal('status') === JournalStatus::POSTED->value;
     }
 
     public function details()

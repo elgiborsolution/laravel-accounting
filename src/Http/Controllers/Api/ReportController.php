@@ -53,11 +53,18 @@ class ReportController extends BaseController
         $this->initializeTenantIfNeeded($request->route('tenantId'));
 
         $request->validate([
-            'year' => 'required|integer',
-            'month' => 'required|integer|between:1,12',
+            'year' => 'required_without:start_date|integer',
+            'month' => 'required_without:start_date|integer|between:1,12',
+            'start_date' => 'nullable|required_with:end_date|date',
+            'end_date' => 'nullable|required_with:start_date|date|after_or_equal:start_date',
         ]);
 
-        $data = $this->reportService->profitLoss($request->year, $request->month);
+        $data = $this->reportService->profitLoss(
+            $request->year,
+            $request->month,
+            $request->start_date,
+            $request->end_date
+        );
 
         return $this->successResponse('Profit & Loss retrieved successfully', $data);
     }
@@ -81,11 +88,13 @@ class ReportController extends BaseController
         $this->initializeTenantIfNeeded($request->route('tenantId'));
 
         $request->validate([
-            'year' => 'required|integer',
-            'month' => 'required|integer|between:1,12',
+            'year' => 'required_without:start_date|integer',
+            'month' => 'required_without:start_date|integer|between:1,12',
+            'start_date' => 'nullable|required_with:end_date|date',
+            'end_date' => 'nullable|required_with:start_date|date|after_or_equal:start_date',
         ]);
 
-        $data = $this->reportService->cashFlow($request->year, $request->month);
+        $data = $this->reportService->cashFlow($request->year, $request->month, $request->start_date, $request->end_date);
 
         return $this->successResponse('Cash Flow retrieved successfully', $data);
     }

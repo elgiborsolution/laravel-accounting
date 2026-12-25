@@ -6,7 +6,7 @@ use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
 use ESolution\LaravelAccounting\Services\AccountCategoryTreeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class AccountCategoryTreeTest extends TestCase
 {

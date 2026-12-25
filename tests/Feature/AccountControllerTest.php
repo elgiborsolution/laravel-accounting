@@ -11,7 +11,7 @@ use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Services\AccountBalanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class AccountControllerTest extends TestCase
 {
@@ -99,7 +99,7 @@ class AccountControllerTest extends TestCase
             'journal_no' => 'JV/2026/06/0001',
             'trx_date' => '2026-06-15',
             'description' => 'June carry forward',
-            'status' => JournalStatus::POSTED,
+            'status' => JournalStatus::DRAFT,
             'posted_at' => now(),
         ]);
 
@@ -110,12 +110,13 @@ class AccountControllerTest extends TestCase
             'credit' => 0,
             'description' => 'June debit',
         ]);
+        $juneJournal->update(['status' => JournalStatus::POSTED]); // lines first, then post
 
         $julyJournal = JournalEntry::create([
             'journal_no' => 'JV/2026/07/0001',
             'trx_date' => '2026-07-10',
             'description' => 'July movement',
-            'status' => JournalStatus::POSTED,
+            'status' => JournalStatus::DRAFT,
             'posted_at' => now(),
         ]);
 
@@ -126,6 +127,7 @@ class AccountControllerTest extends TestCase
             'credit' => 0,
             'description' => 'July debit',
         ]);
+        $julyJournal->update(['status' => JournalStatus::POSTED]); // lines first, then post
 
         $response = $this->getJson('/api/accounting/accounts?with=balance&year=2026&month=7');
 

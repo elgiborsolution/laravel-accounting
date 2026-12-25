@@ -8,7 +8,7 @@ use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
 use ESolution\LaravelAccounting\Services\JournalService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Validation\Rule;
 
 class JournalController extends BaseController
@@ -55,7 +55,7 @@ class JournalController extends BaseController
         $cacheParams = md5(json_encode([$page, $perPage, $search, $startDate, $endDate, $status]));
         $cacheKey = "index_{$cacheParams}";
 
-        $journals = Cache::tags($this->getCacheTags($tenantId))->remember($cacheKey, now()->addHours(24), function () use ($search, $startDate, $endDate, $status, $perPage) {
+        $journals = AccountingCache::remember($this->getCacheTags($tenantId), $cacheKey, function () use ($search, $startDate, $endDate, $status, $perPage) {
             $data = JournalEntry::when($search, function ($query, $search) {
                 $query->where('journal_no', 'like', "%{$search}%")
                     ->orWhere('reference_no', 'like', "%{$search}%")
@@ -79,7 +79,7 @@ class JournalController extends BaseController
             );
 
             return $data;
-        });
+        }, now()->addHours(24));
 
         return $journals;
     }
@@ -92,7 +92,7 @@ class JournalController extends BaseController
         }
         $this->initializeTenantIfNeeded($tenantId);
 
-        $journal = Cache::tags($this->getCacheTags($tenantId))->rememberForever("show_{$id}", function () use ($id) {
+        $journal = AccountingCache::remember($this->getCacheTags($tenantId), "show_{$id}", function () use ($id) {
             $entry = JournalEntry::findOrFail($id);
 
             return app(JournalRepository::class)->attachViewRelations($entry);

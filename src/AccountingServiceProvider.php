@@ -145,6 +145,8 @@ class AccountingServiceProvider extends ServiceProvider
 
         // Load migrations
         if ($this->app->runningInConsole()) {
+            $this->commands([Console\CloseYearCommand::class]);
+
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
 
             // Publish configuration

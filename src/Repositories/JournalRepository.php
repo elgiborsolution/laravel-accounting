@@ -109,8 +109,11 @@ class JournalRepository
             ->select($prefix.'journal_entry_details.*')
             ->join($prefix.'journal_entries', $prefix.'journal_entries.id', '=', $prefix.'journal_entry_details.journal_entry_id')
             ->where('account_id', $accountId)
-            ->whereBetween($prefix.'journal_entries.trx_date', [$startDate, $endDate])
+            ->whereDate($prefix.'journal_entries.trx_date', '>=', $startDate)
+            ->whereDate($prefix.'journal_entries.trx_date', '<=', $endDate)
             ->where($prefix.'journal_entries.status', JournalStatus::POSTED->value)
+            ->orderBy($prefix.'journal_entries.trx_date')
+            ->orderBy($prefix.'journal_entries.journal_no')
             ->orderBy($prefix.'journal_entry_details.created_at')
             ->get();
     }

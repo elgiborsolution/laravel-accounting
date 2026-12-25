@@ -1,0 +1,111 @@
+<?php
+
+namespace ESolution\LaravelAccounting\Tests\Feature;
+
+use ESolution\LaravelAccounting\Tests\Support\SeedsLedger;
+use ESolution\LaravelAccounting\Tests\TestCase;
+use Illuminate\Auth\AuthManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
+
+class ApiSecurityTest extends TestCase
+{
+    use RefreshDatabase;
+    use SeedsLedger;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seedLedgerAccounts();
+    }
+
+    private function logout(): void
+    {
+        $this->app->make(AuthManager::class)->forgetGuards();
+    }
+
+    public function test_guests_cannot_reach_write_or_read_routes(): void
+    {
+        $this->logout();
+
+        $this->postJson('/api/accounting/journals', [])->assertUnauthorized();
+        $this->deleteJson("/api/accounting/accounts/{$this->acc['cash']->id}")->assertUnauthorized();
+        $this->getJson('/api/accounting/accounts')->assertUnauthorized();
+        $this->postJson('/api/accounting/journals/x/reverse', ['reason' => 'x'])->assertUnauthorized();
+
+        $this->assertDatabaseHas('acc_accounts', ['id' => $this->acc['cash']->id]);
+    }
+
+    public function test_each_route_requires_its_permission(): void
+    {
+        $this->grantAllAbilities = false;
+        $granted = [];
+        Gate::before(function ($user, string $ability) use (&$granted) {
+            return str_starts_with($ability, 'Accounting.') ? in_array($ability, $granted, true) : null;
+        });
+
+        $this->deleteJson("/api/accounting/accounts/{$this->acc['cash']->id}")->assertForbidden();
+        $this->getJson('/api/accounting/accounts')->assertForbidden();
+        $this->postJson('/api/accounting/journals', [])->assertForbidden();
+        $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=1')->assertForbidden();
+
+        $granted = ['Accounting.Accounts.View'];
+        $this->getJson('/api/accounting/accounts')->assertOk();
+        $this->deleteJson("/api/accounting/accounts/{$this->acc['cash']->id}")->assertForbidden();
+
+        $granted[] = 'Accounting.Accounts.Delete';
+        $this->deleteJson("/api/accounting/accounts/{$this->acc['cash']->id}")->assertOk();
+    }
+
+    public function test_permission_names_come_from_config(): void
+    {
+        $this->assertSame('Accounting.Journals.Reverse', config('accounting.permissions.journals.reverse'));
+
+        $route = collect($this->app['router']->getRoutes()->getRoutes())
+            ->first(fn ($r) => $r->getName() === 'journals.reverse');
+
+        $this->assertContains('can:Accounting.Journals.Reverse', $route->gatherMiddleware());
+        $this->assertContains('auth:api', $route->gatherMiddleware());
+    }
+
+    public function test_unknown_tenant_header_fails_closed(): void
+    {
+        $this->registerTenant('tenant-a');
+
+        $this->withHeader('X-Tenant', 'no-such-tenant')
+            ->getJson('/api/accounting/accounts')
+            ->assertNotFound();
+
+        $this->getJson('/api/accounting/no-such-tenant/accounts')->assertNotFound();
+    }
+
+    public function test_tenant_header_without_tenancy_configured_fails_closed(): void
+    {
+        config()->set('tenancy.tenant_model', null);
+
+        $this->withHeader('X-Tenant', 'tenant-a')
+            ->getJson('/api/accounting/accounts')
+            ->assertNotFound();
+    }
+
+    public function test_user_must_pass_the_tenant_access_gate(): void
+    {
+        $this->registerTenant('tenant-a');
+        Gate::define('accounting-tenant-access', fn ($user, $tenant) => $tenant->getKey() === 'tenant-a' && $user->id === 2);
+
+        $this->withHeader('X-Tenant', 'tenant-a')->getJson('/api/accounting/accounts')->assertForbidden();
+
+        $this->actingAs($this->makeUser(2), 'api');
+        $this->withHeader('X-Tenant', 'tenant-a')->getJson('/api/accounting/accounts')->assertOk();
+        $this->assertSame('tenant-a', tenancy()->tenant->getKey());
+    }
+
+    public function test_tenant_requests_are_denied_when_no_gate_is_defined(): void
+    {
+        $this->registerTenant('tenant-a');
+        config()->set('accounting.tenancy.gate', 'undefined-tenant-gate');
+
+        $this->withHeader('X-Tenant', 'tenant-a')->getJson('/api/accounting/accounts')->assertForbidden();
+    }
+}

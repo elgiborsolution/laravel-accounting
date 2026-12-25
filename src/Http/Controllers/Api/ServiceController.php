@@ -8,7 +8,7 @@ use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +20,7 @@ class ServiceController extends BaseController
     {
         $this->initializeTenantIfNeeded($tenantId);
 
-        $services = Cache::tags($this->getCacheTags($tenantId))->rememberForever('index_all', function () {
+        $services = AccountingCache::remember($this->getCacheTags($tenantId), 'index_all', function () {
             return app(ServiceRepository::class)->allWithMappings();
         });
 
@@ -78,7 +78,7 @@ class ServiceController extends BaseController
         }
         $this->initializeTenantIfNeeded($tenantId);
 
-        $service = Cache::tags($this->getCacheTags($tenantId))->rememberForever('show_'.$id, function () use ($id) {
+        $service = AccountingCache::remember($this->getCacheTags($tenantId), 'show_'.$id, function () use ($id) {
             $svc = Service::findOrFail($id);
 
             return app(ServiceRepository::class)->loadMappings($svc);
@@ -183,6 +183,6 @@ class ServiceController extends BaseController
 
     protected function clearCache($tenantId = null)
     {
-        Cache::tags($this->getCacheTags($tenantId))->flush();
+        AccountingCache::flush($this->getCacheTags($tenantId));
     }
 }

@@ -9,8 +9,13 @@
         }
     ],
     "require": {
-        "php": ">=8.2",
-        "laravel/framework": "^11.0|^12.0|^13.0"
+        "php": "^8.2",
+        "ext-bcmath": "*",
+        "laravel/framework": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.0"
     },
     "autoload": {
         "psr-4": {
@@ -25,6 +30,9 @@
             "ESolution\\LaravelAccounting\\Tests\\": "tests/"
         }
     },
+    "scripts": {
+        "test": "phpunit"
+    },
     "extra": {
         "laravel": {
             "providers": [
@@ -34,5 +42,11 @@
                 "Accounting": "ESolution\\LaravelAccounting\\Facades\\Accounting"
             }
         }
-    }
+    },
+    "type": "library",
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
 }

@@ -9,6 +9,7 @@ use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,22 @@ class AccountBalanceService
     ) {
     }
 
+    /**
+     * Balances per account for a month as floats (API output). Math is done in bcmath.
+     */
     public function getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection
+    {
+        return $this->getExactBalances($accountIds, $year, $month)
+            ->map(fn (array $balance) => array_map([Money::class, 'toFloat'], $balance));
+    }
+
+    /**
+     * Balances per account for a month as decimal strings:
+     * opening_balance, total_debit, total_credit, ending_balance (normal-side signed).
+     * Uses the closed monthly snapshot when present, otherwise the latest earlier
+     * snapshot plus posted journal lines, so open months are always current.
+     */
+    public function getExactBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection
     {
         $accountIds = collect($accountIds)
             ->filter()
@@ -91,34 +107,34 @@ class AccountBalanceService
             $categoryType = $this->normalizeCategoryType($categoryTypes->get($categoryId, 'ASSET'));
             $isDebitNormal = in_array($categoryType, ['ASSET', 'EXPENSE'], true);
 
-            $openingBalance = 0.0;
+            $openingBalance = Money::of(0);
             $previousBalance = $previousBalances->get($accountId);
 
             if ($previousBalance) {
-                $openingBalance = (float) $previousBalance->ending_balance;
+                $openingBalance = Money::of($previousBalance->ending_balance ?? 0);
             }
 
             $carryTotals = $carryForwardTotals->get($accountId);
             if ($carryTotals) {
-                $openingBalance = $this->applyMovement(
+                $openingBalance = Money::applyMovement(
                     $openingBalance,
-                    (float) ($carryTotals->total_debit ?? 0),
-                    (float) ($carryTotals->total_credit ?? 0),
+                    Money::of($carryTotals->total_debit ?? 0),
+                    Money::of($carryTotals->total_credit ?? 0),
                     $isDebitNormal
                 );
             }
 
             $periodTotals = $currentTotals->get($accountId);
-            $totalDebit = (float) ($periodTotals->total_debit ?? 0);
-            $totalCredit = (float) ($periodTotals->total_credit ?? 0);
+            $totalDebit = Money::of($periodTotals->total_debit ?? 0);
+            $totalCredit = Money::of($periodTotals->total_credit ?? 0);
 
-            $endingBalance = $this->applyMovement($openingBalance, $totalDebit, $totalCredit, $isDebitNormal);
+            $endingBalance = Money::applyMovement($openingBalance, $totalDebit, $totalCredit, $isDebitNormal);
 
             return [$accountId => [
-                'opening_balance' => round($openingBalance, 2),
-                'total_debit' => round($totalDebit, 2),
-                'total_credit' => round($totalCredit, 2),
-                'ending_balance' => round($endingBalance, 2),
+                'opening_balance' => $openingBalance,
+                'total_debit' => $totalDebit,
+                'total_credit' => $totalCredit,
+                'ending_balance' => $endingBalance,
             ]];
         });
     }
@@ -176,7 +192,11 @@ class AccountBalanceService
         return $groups;
     }
 
-    protected function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate): Collection
+    /**
+     * Posted debit/credit sums per account in a date range.
+     * $excludeSourceTypes drops journals by source_type (e.g. YEAR_END_CLOSING for P&L / cash flow).
+     */
+    public function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate, array $excludeSourceTypes = []): Collection
     {
         $accountIds = array_values(array_unique(array_filter($accountIds)));
 
@@ -194,6 +214,10 @@ class AccountBalanceService
             ->whereDate($tablePrefix.'journal_entries.trx_date', '>=', $startDate->toDateString())
             ->whereDate($tablePrefix.'journal_entries.trx_date', '<=', $endDate->toDateString())
             ->where($tablePrefix.'journal_entries.status', JournalStatus::POSTED->value)
+            ->when($excludeSourceTypes !== [], fn ($query) => $query->where(function ($q) use ($tablePrefix, $excludeSourceTypes) {
+                $q->whereNull($tablePrefix.'journal_entries.source_type')
+                    ->orWhereNotIn($tablePrefix.'journal_entries.source_type', $excludeSourceTypes);
+            }))
             ->groupBy($tablePrefix.'journal_entry_details.account_id')
             ->select([
                 $tablePrefix.'journal_entry_details.account_id',
@@ -207,18 +231,11 @@ class AccountBalanceService
     protected function formatMonthlyBalance(mixed $balance): array
     {
         return [
-            'opening_balance' => (float) $balance->opening_balance,
-            'total_debit' => (float) $balance->total_debit,
-            'total_credit' => (float) $balance->total_credit,
-            'ending_balance' => (float) $balance->ending_balance,
+            'opening_balance' => Money::of($balance->opening_balance ?? 0),
+            'total_debit' => Money::of($balance->total_debit ?? 0),
+            'total_credit' => Money::of($balance->total_credit ?? 0),
+            'ending_balance' => Money::of($balance->ending_balance ?? 0),
         ];
-    }
-
-    protected function applyMovement(float $balance, float $debit, float $credit, bool $isDebitNormal): float
-    {
-        return $isDebitNormal
-            ? $balance + $debit - $credit
-            : $balance + $credit - $debit;
     }
 
     protected function resolvePeriod(?int $year, ?int $month): array

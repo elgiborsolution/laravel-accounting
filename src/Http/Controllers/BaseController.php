@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Gate;
 
 abstract class BaseController extends Controller
 {
@@ -13,6 +14,13 @@ abstract class BaseController extends Controller
 
     use ApiResponse;
 
+    /**
+     * Initialize tenancy for the tenant named by the route or X-Tenant header.
+     *
+     * Fails closed: when a tenant identifier is supplied but cannot be resolved,
+     * or the authenticated user is not allowed to access it, the request is
+     * aborted instead of silently continuing on the default database.
+     */
     protected function initializeTenantIfNeeded($tenantId = null): ?object
     {
         $tenantIdentifier = $this->resolveTenantIdentifier($tenantId);
@@ -21,33 +29,62 @@ abstract class BaseController extends Controller
             return null;
         }
 
-        // tenancy() helper exists?
-        if (! function_exists('tenancy')) {
-            return null;
+        $tenantModel = config('tenancy.tenant_model');
+
+        if (! function_exists('tenancy') || ! is_string($tenantModel) || ! class_exists($tenantModel)) {
+            abort(404, 'Tenant not found.');
         }
 
         try {
-            $tenantModel = config('tenancy.tenant_model');
-
-            if (! $tenantModel || ! class_exists($tenantModel)) {
-                return null;
-            }
-
             $tenant = $this->findTenantModel($tenantModel, $tenantIdentifier);
+        } catch (\Throwable $e) {
+            report($e);
+            $tenant = null;
+        }
 
-            if (! $tenant) {
-                return null;
+        if (! $tenant) {
+            abort(404, 'Tenant not found.');
+        }
+
+        $this->authorizeTenantAccess($tenant);
+
+        if (! tenancy()->initialized || tenancy()->tenant?->getKey() !== $tenant->getKey()) {
+            tenancy()->initialize($tenant);
+        }
+
+        return $tenant;
+    }
+
+    /**
+     * The authenticated user must be allowed to access the tenant through the
+     * configured Gate (default "accounting-tenant-access"). If the gate is not
+     * defined the request is denied unless accounting.tenancy.require_gate is false.
+     */
+    protected function authorizeTenantAccess(object $tenant): void
+    {
+        $gate = (string) config('accounting.tenancy.gate', 'accounting-tenant-access');
+
+        if ($gate !== '' && Gate::has($gate)) {
+            if (Gate::denies($gate, [$tenant])) {
+                abort(403, 'You do not have access to this tenant.');
             }
 
-            tenancy()->initialize($tenant);
-
-            return $tenant;
-        } catch (\Throwable $e) {
-            // never throw errors from package-level logic
-            report($e);
-
-            return null;
+            return;
         }
+
+        if (config('accounting.tenancy.require_gate', true)) {
+            abort(403, 'Tenant access is not configured. Define the "'.$gate.'" gate.');
+        }
+    }
+
+    /** Tenant key used to scope cache tags; prefers the initialized tenancy tenant. */
+    protected function tenantTag($tenantId = null): ?string
+    {
+        if (function_exists('tenancy') && tenancy()->initialized && tenancy()->tenant) {
+            return (string) tenancy()->tenant->getKey();
+        }
+
+        return $tenantId !== null && $tenantId !== '' ? (string) $tenantId : null;
     }
 
     protected function resolveTenantIdentifier($tenantId = null): ?string
@@ -99,6 +136,7 @@ abstract class BaseController extends Controller
     protected function getCacheTags($tenantId = null): array
     {
         $tags = [$this->cacheKey];
+        $tenantId = $this->tenantTag($tenantId);
 
         if ($tenantId) {
             $tags[] = $this->cacheKey.'_tenant_'.$tenantId;

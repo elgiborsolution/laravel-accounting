@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use PDOException;
 use RuntimeException;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class AccountingErrorHandlingTest extends TestCase
 {

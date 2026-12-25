@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
+[Semantic Versioning](https://semver.org/).
+
+## [2.0.0] - 2026-12-25
+
+### Security
+- API routes require `auth:api` by default and a per-route `Accounting.*` permission (`can:` middleware); names configurable in `accounting.permissions`. Routes can be disabled with `accounting.route.enabled`.
+- Tenant from `{tenantId}` / `X-Tenant` fails closed (404) when it cannot be resolved and must pass the `accounting-tenant-access` Gate (403 otherwise). Cache tags are scoped to the resolved tenant.
+
+### Fixed
+- Deleting an account no longer cascades to journal lines or monthly balances (FK `RESTRICT`); the delete endpoint deactivates accounts with ledger history.
+- Posted-journal immutability guard now fires (enum vs string comparison); added delete guard and guards on journal lines of posted journals.
+- Journal numbers come from a locked `acc_journal_sequences` counter: no duplicates under concurrency or after 9,999 per month.
+- `journalByMapping()` validates amounts (negative, non-numeric, all-zero) and account existence/active/postable.
+- Money math uses bcmath instead of float in journals, balances, closing and reports.
+- Fiscal period row is locked while posting/closing; reversals check the reversal date's period.
+- `posted_by` / `closed_by` columns accept integer user ids (Postgres).
+- `acc_journal_entries.source_id` is `string(64)` instead of uuid, so integer source document ids post on Postgres.
+- Cache works on stores without tag support (falls back to no caching).
+- `ClosingService` queries use the accounting transaction connection; normal-balance detection is case-insensitive.
+- Reports include open (unclosed) months; P&L covers the requested period; balance sheet includes retained and current-year earnings; general-ledger opening balance no longer requires a closed month.
+
+- Journal lines cannot be created in or moved into a posted journal; journals are posted after their lines are written.
+- Reopening a month deletes stale monthly snapshots (that month and later) so later postings appear in reports; closing computes opening balances from posted lines when the previous month has no snapshot.
+- A route whose permission is missing from config is denied instead of unguarded.
+- General ledger lines filter by date consistently and are ordered by transaction date.
+
+### Changed
+- Cash-flow report rewritten as an indirect-method statement (operating/investing/financing) with a cash reconciliation; accepts `start_date`/`end_date`. The old figures were incorrect.
+- Profit & loss excludes year-end closing journals.
+- Profit & loss accepts `start_date`/`end_date`.
+- Requires PHP ^8.2, `ext-bcmath`, Laravel ^12.0|^13.0.
+
+### Added
+- Year-end close: `ClosingService::closeYear()/reopenYear()`, `POST periods/{year}/close-year|reopen-year` (`Accounting.Periods.CloseYear|ReopenYear`), `php artisan accounting:close-year`, `acc_fiscal_year_closings` table, `closing.retained_earnings_account` config. Earlier fiscal years with P&L must be closed first; `--tenant` option on the command.
+- Configurable cash-flow classification (`accounting.cash_flow`).
+- `AccountingException` hierarchy (`PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`) rendered by the API as 409/422 JSON with a stable `code`.
+- Orchestra Testbench test suite running the real migrations; `composer test`; GitHub Actions CI.

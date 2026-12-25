@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Services;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -16,9 +17,17 @@ use ESolution\LaravelAccounting\Repositories\ServiceAccountRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\ServiceCatalog;
+use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\Money;
 use Exception;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
+use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
+use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use InvalidArgumentException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -45,7 +54,7 @@ class JournalService
             // 1. Validate service_code exists
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
-                throw new Exception('service_code is required for journal mapping');
+                throw new InvalidJournalLineException('service_code is required for journal mapping');
             }
 
             $serviceCode = $this->normalizeServiceCode($serviceCode);
@@ -53,31 +62,31 @@ class JournalService
             $service = $this->services->findByCode($serviceCode);
 
             if (! $service || ! $service->is_active) {
-                throw new Exception("Service code not found or inactive: {$serviceCode}");
+                throw new InvalidJournalLineException("Service code not found or inactive: {$serviceCode}");
             }
 
             // 2. Load active mappings for this service
             $serviceMappings = $this->mappings->forServiceId($service->id)->keyBy('mapping_key');
 
-            $totalDebit = 0;
-            $totalCredit = 0;
+            $totalDebit = Money::of(0);
+            $totalCredit = Money::of(0);
             $details = [];
 
             // 3. Validate items provided in data against service mappings
             $providedItems = collect($data['items'] ?? []);
 
             if ($providedItems->isEmpty()) {
-                throw new Exception('Journal items cannot be empty');
+                throw new InvalidJournalLineException('Journal items cannot be empty');
             }
 
             foreach ($providedItems as $item) {
                 $mappingKey = $item['mapping_key'] ?? null;
                 if (! $mappingKey) {
-                    throw new Exception('mapping_key is required for each item');
+                    throw new InvalidJournalLineException('mapping_key is required for each item');
                 }
 
                 if (! $serviceMappings->has($mappingKey)) {
-                    throw new Exception("Mapping key '{$mappingKey}' is not associated with service '{$serviceCode}'");
+                    throw new InvalidJournalLineException("Mapping key '{$mappingKey}' is not associated with service '{$serviceCode}'");
                 }
 
                 $mapping = $serviceMappings->get($mappingKey);
@@ -85,20 +94,40 @@ class JournalService
                 $isDebit = $mapping->position === 'D';
                 $isCredit = $mapping->position === 'K';
 
-                $amount = $item['amount'] ?? 0;
-                $debit = $isDebit ? $amount : 0;
-                $credit = $isCredit ? $amount : 0;
+                if (! $isDebit && ! $isCredit) {
+                    throw new InvalidJournalLineException("Mapping key '{$mappingKey}' has an invalid position");
+                }
+
+                try {
+                    $amount = Money::of($item['amount'] ?? null);
+                } catch (InvalidArgumentException) {
+                    throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' must be numeric");
+                }
+
+                if (Money::cmp($amount, '0') < 0) {
+                    throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' cannot be negative");
+                }
+
+                // Zero lines carry no ledger effect; callers may send them for optional mappings.
+                if (Money::isZero($amount)) {
+                    continue;
+                }
 
                 $accountId = ($mapping->is_dynamic && isset($item['account_id']))
                     ? $item['account_id']
                     : $mapping->account_id;
 
-                if (! $accountId && $mapping->is_required) {
-                    throw new Exception("Account mapping required but account_id not provided for dynamic key: {$mappingKey}");
+                if (! $accountId) {
+                    throw new InvalidJournalLineException("Account mapping required but account_id not provided for dynamic key: {$mappingKey}");
                 }
 
-                $totalDebit += $debit;
-                $totalCredit += $credit;
+                $this->assertPostableAccount((string) $accountId, $mappingKey);
+
+                $debit = $isDebit ? $amount : Money::of(0);
+                $credit = $isCredit ? $amount : Money::of(0);
+
+                $totalDebit = Money::add($totalDebit, $debit);
+                $totalCredit = Money::add($totalCredit, $credit);
 
                 $details[] = [
                     'account_id' => $accountId,
@@ -108,12 +137,16 @@ class JournalService
                 ];
             }
 
+            if ($details === [] || Money::isZero($totalDebit)) {
+                throw new InvalidJournalLineException('Journal total must be greater than zero');
+            }
+
             // 4. Validate all required mappings for the service are provided
             foreach ($serviceMappings as $key => $mapping) {
                 if ($mapping->is_required) {
                     $provided = $providedItems->firstWhere('mapping_key', $key);
                     if (! $provided) {
-                        throw new Exception("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
+                        throw new InvalidJournalLineException("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
                     }
                 }
             }
@@ -122,8 +155,8 @@ class JournalService
 
             $this->checkPeriodLocked($trxDate);
 
-            if (round($totalDebit, 2) !== round($totalCredit, 2)) {
-                throw new Exception("Journal is not balanced. Total Debit: $totalDebit, Total Credit: $totalCredit");
+            if (Money::cmp($totalDebit, $totalCredit) !== 0) {
+                throw new UnbalancedJournalException("Journal is not balanced. Total debit: {$totalDebit}, total credit: {$totalCredit}.");
             }
 
             $journal = JournalEntry::create([
@@ -142,7 +175,7 @@ class JournalService
             }
 
             if (config('accounting.journal.auto_post', true)) {
-                $this->post($journal->id);
+                $journal = $this->post($journal->id);
             }
 
             $this->clearCache();
@@ -165,15 +198,15 @@ class JournalService
                 ]);
             }
 
-            $totalDebit = 0;
-            $totalCredit = 0;
+            $totalDebit = Money::of(0);
+            $totalCredit = Money::of(0);
             $journalDetails = [];
             $errors = [];
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
 
             try {
                 $this->checkPeriodLocked($trxDate);
-            } catch (AccountingPeriodLockedException $e) {
+            } catch (PeriodLockedException $e) {
                 throw ValidationException::withMessages([
                     'trx_date' => [$e->getMessage()],
                 ]);
@@ -227,16 +260,22 @@ class JournalService
                     continue;
                 }
 
-                if (! is_numeric($amount) || $amount <= 0) {
+                try {
+                    $amount = Money::of($amount);
+                } catch (InvalidArgumentException) {
+                    $amount = '0';
+                }
+
+                if (Money::cmp($amount, '0') <= 0) {
                     $errors["details.{$index}.amount"][] = 'The amount must be greater than 0.';
                     continue;
                 }
 
-                $debit = $isDebit ? $amount : 0;
-                $credit = $isCredit ? $amount : 0;
+                $debit = $isDebit ? $amount : Money::of(0);
+                $credit = $isCredit ? $amount : Money::of(0);
 
-                $totalDebit += $debit;
-                $totalCredit += $credit;
+                $totalDebit = Money::add($totalDebit, $debit);
+                $totalCredit = Money::add($totalCredit, $credit);
 
                 $journalDetails[] = [
                     'account_id' => $accountId,
@@ -250,7 +289,7 @@ class JournalService
                 throw ValidationException::withMessages($errors);
             }
 
-            if (round($totalDebit, 2) !== round($totalCredit, 2)) {
+            if (Money::cmp($totalDebit, $totalCredit) !== 0) {
                 throw ValidationException::withMessages([
                     'details' => ["Journal is not balanced. Total Debit: $totalDebit, Total Credit: $totalCredit"],
                 ]);
@@ -267,14 +306,19 @@ class JournalService
                 'source_id' => null,
                 'reference_no' => $referenceNo !== '' ? $referenceNo : $journalNo,
                 'description' => $data['description'] ?? null,
-                'status' => JournalStatus::POSTED,
-                'posted_at' => now(),
-                'posted_by' => auth()->id() ?? null,
+                'status' => JournalStatus::DRAFT,
             ]);
 
+            // Lines first, then post: lines cannot be added to a posted journal.
             foreach ($journalDetails as $detail) {
                 JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
             }
+
+            $journal->update([
+                'status' => JournalStatus::POSTED,
+                'posted_at' => now(),
+                'posted_by' => $this->currentUserKey(),
+            ]);
 
             $this->clearCache();
 
@@ -291,12 +335,18 @@ class JournalService
             $journal = $this->journals->findWithDetails($journalId);
 
             if (! $journal) {
-                throw new Exception('Journal not found');
+                throw (new ModelNotFoundException)->setModel(JournalEntry::class, [$journalId]);
             }
+
+            // Serialize concurrent reversals of the same journal.
+            JournalEntry::query()->whereKey($journal->id)->lockForUpdate()->first();
+
+            $trxDate = now();
 
             $this->validateReversal($journal);
 
-            $trxDate = now();
+            // The reversal is posted today, so today's period must be open (the original's may be closed).
+            $this->checkPeriodLocked($trxDate);
 
             $reversal = JournalEntry::create([
                 'journal_no' => $this->generateJournalNo($trxDate),
@@ -306,9 +356,7 @@ class JournalService
                 'source_id' => $journal->source_id,
                 'reference_no' => $journal->reference_no,
                 'description' => $this->buildReversalDescription($journal, $reason),
-                'status' => JournalStatus::POSTED,
-                'posted_at' => $trxDate,
-                'posted_by' => auth()->id() ?? null,
+                'status' => JournalStatus::DRAFT,
                 'reversal_of_id' => $journal->id,
                 'reversal_reason' => $reason,
                 'reversed_at' => $trxDate,
@@ -325,6 +373,12 @@ class JournalService
                 ]);
             }
 
+            $reversal->update([
+                'status' => JournalStatus::POSTED,
+                'posted_at' => $trxDate,
+                'posted_by' => $this->currentUserKey(),
+            ]);
+
             $this->clearCache();
 
             return $this->journals->attachViewRelations($reversal);
@@ -336,7 +390,7 @@ class JournalService
      */
     public function post($id)
     {
-        $journal = JournalEntry::findOrFail($id);
+        $journal = JournalEntry::query()->lockForUpdate()->findOrFail($id);
 
         $this->checkPeriodLocked($journal->trx_date);
 
@@ -349,7 +403,7 @@ class JournalService
         $journal->update([
             'status' => JournalStatus::POSTED,
             'posted_at' => now(),
-            'posted_by' => auth()->id() ?? null,
+            'posted_by' => $this->currentUserKey(),
         ]);
 
         $this->clearCache();
@@ -375,7 +429,7 @@ class JournalService
             $tags[] = 'acc_journals_tenant_'.$tenantId;
         }
 
-        Cache::tags($tags)->flush();
+        AccountingCache::flush($tags);
     }
 
     protected function checkPeriodLocked($date)
@@ -384,8 +438,10 @@ class JournalService
 
         app(FiscalPeriodService::class)->ensureForJournalDate($date);
 
+        // Row lock: a concurrent month close waits for this posting (and vice versa).
         $period = FiscalPeriod::where('year', $date->year)
             ->where('month', $date->month)
+            ->lockForUpdate()
             ->first();
 
         if ($period && $period->is_closed) {
@@ -396,33 +452,40 @@ class JournalService
     protected function validateReversal(JournalEntry $journal): void
     {
         if ($journal->status !== JournalStatus::POSTED) {
-            throw new Exception('Only posted journals can be reversed');
+            throw new JournalNotReversibleException('Only posted journals can be reversed.');
         }
 
-        app(FiscalPeriodService::class)->ensureForJournalDate($journal->trx_date);
-
-        if (JournalEntry::where('reversal_of_id', $journal->id)->exists()) {
-            throw new Exception('This journal has already been reversed');
+        if ($journal->is_reversal) {
+            throw new JournalNotReversibleException('A reversal journal cannot be reversed.');
         }
 
-        $this->checkPeriodLocked($journal->trx_date);
-
-        if ($this->isFiscalYearClosed($journal->trx_date)) {
-            throw new Exception('This journal belongs to a closed fiscal year and cannot be reversed');
+        if (JournalEntry::where('reversal_of_id', $journal->id)->lockForUpdate()->exists()) {
+            throw new JournalAlreadyReversedException;
         }
     }
 
-    protected function isFiscalYearClosed($date): bool
+    protected function assertPostableAccount(string $accountId, string $mappingKey): void
     {
-        $date = Carbon::parse($date);
+        $account = $this->accounts->findById($accountId);
 
-        $periods = FiscalPeriod::where('year', $date->year)->get();
-
-        if ($periods->isEmpty()) {
-            return false;
+        if (! $account) {
+            throw new InvalidJournalLineException("Account not found for mapping key '{$mappingKey}': {$accountId}");
         }
 
-        return $periods->every(fn (FiscalPeriod $period) => $period->is_closed);
+        if (! $account->status) {
+            throw new InvalidJournalLineException("Account is inactive for mapping key '{$mappingKey}': {$account->code}");
+        }
+
+        if (! $account->is_postable) {
+            throw new InvalidJournalLineException("Account is not postable for mapping key '{$mappingKey}': {$account->code}");
+        }
+    }
+
+    protected function currentUserKey(): ?string
+    {
+        $id = auth()->id();
+
+        return $id === null ? null : (string) $id;
     }
 
     protected function buildReversalDescription(JournalEntry $journal, string $reason): string
@@ -436,29 +499,71 @@ class JournalService
         return $base;
     }
 
+    /**
+     * Allocate the next journal number for a date. Call inside the posting transaction.
+     */
+    public function nextJournalNo($date): string
+    {
+        return $this->generateJournalNo($date);
+    }
+
+    /**
+     * Next journal number from acc_journal_sequences, incremented under a row lock.
+     * Must run inside the posting transaction so the number is released on rollback.
+     */
     protected function generateJournalNo($date = null)
     {
         $format = config('accounting.journal.number_format', 'JV/{YEAR}/{MONTH}/{SEQ}');
         $date = $date ? Carbon::parse($date) : now();
-        $year = $date->format('Y');
-        $month = $date->format('m');
 
-        $lastJournal = JournalEntry::whereYear('trx_date', $year)
-            ->whereMonth('trx_date', $month)
-            ->orderBy('journal_no', 'desc')
-            ->first();
-
-        $seq = 1;
-        if ($lastJournal) {
-            // Extract sequence from the last journal number based on format
-            // This is a simplified approach, assuming SEQ is at the end
-            $lastSeq = (int) substr($lastJournal->journal_no, -4);
-            $seq = $lastSeq + 1;
+        if (! str_contains($format, '{SEQ}')) {
+            $format .= '{SEQ}';
         }
 
-        $seqStr = str_pad($seq, 4, '0', STR_PAD_LEFT);
+        $key = str_replace(['{YEAR}', '{MONTH}'], [$date->format('Y'), $date->format('m')], $format);
+        $connection = DB::connection($this->transactionConnection());
+        $table = app(AccountingTableResolver::class)->table('journal_sequences');
 
-        return str_replace(['{YEAR}', '{MONTH}', '{SEQ}'], [$year, $month, $seqStr], $format);
+        if (! $connection->table($table)->where('key', $key)->exists()) {
+            // insertOrIgnore: a concurrent first insert must not abort the transaction (Postgres).
+            $connection->table($table)->insertOrIgnore([
+                'key' => $key,
+                'last_value' => $this->highestExistingSequence($key),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $current = (int) $connection->table($table)->where('key', $key)->lockForUpdate()->value('last_value');
+        $next = $current + 1;
+
+        $connection->table($table)->where('key', $key)->update(['last_value' => $next, 'updated_at' => now()]);
+
+        // Minimum 4 digits; grows past 9999 instead of wrapping.
+        return str_replace('{SEQ}', str_pad((string) $next, 4, '0', STR_PAD_LEFT), $key);
+    }
+
+    /**
+     * Seed a new counter from numbers issued before the sequence table existed.
+     */
+    protected function highestExistingSequence(string $key): int
+    {
+        [$before, $after] = explode('{SEQ}', $key, 2);
+
+        // LIKE may over-match on "%"/"_" in the format; prefix/suffix are re-checked below.
+        return (int) JournalEntry::query()
+            ->where('journal_no', 'like', $before.'%')
+            ->pluck('journal_no')
+            ->map(function (string $no) use ($before, $after) {
+                if (! str_starts_with($no, $before) || ($after !== '' && ! str_ends_with($no, $after))) {
+                    return 0;
+                }
+
+                $seq = substr($no, strlen($before), strlen($no) - strlen($before) - strlen($after));
+
+                return ctype_digit($seq) ? (int) $seq : 0;
+            })
+            ->max();
     }
 
     protected function normalizeServiceCode(string|AccountingServiceCode $serviceCode): string
