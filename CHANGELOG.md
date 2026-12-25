@@ -34,7 +34,7 @@ All notable changes to this project are documented here. The format is based on
 - Requires PHP ^8.2, `ext-bcmath`, Laravel ^12.0|^13.0.
 
 ### Added
-- Year-end close: `ClosingService::closeYear()/reopenYear()`, `POST periods/{year}/close-year|reopen-year` (`Accounting.Periods.CloseYear|ReopenYear`), `php artisan accounting:close-year`, `acc_fiscal_year_closings` table, `closing.retained_earnings_account` config.
+- Year-end close: `ClosingService::closeYear()/reopenYear()`, `POST periods/{year}/close-year|reopen-year` (`Accounting.Periods.CloseYear|ReopenYear`), `php artisan accounting:close-year`, `acc_fiscal_year_closings` table, `closing.retained_earnings_account` config. Earlier fiscal years with P&L must be closed first; `--tenant` option on the command.
 - Configurable cash-flow classification (`accounting.cash_flow`).
 - `AccountingException` hierarchy (`PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`) rendered by the API as 409/422 JSON with a stable `code`.
 - Orchestra Testbench test suite running the real migrations; `composer test`; GitHub Actions CI.

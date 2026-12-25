@@ -313,16 +313,19 @@ Closing computes opening balances from the previous snapshot plus posted lines, 
 ```php
 app(ClosingService::class)->closeYear(2025, auth()->id());   // or: php artisan accounting:close-year 2025
 app(ClosingService::class)->reopenYear(2025);                 // or: php artisan accounting:close-year 2025 --reopen
+// multi-tenant: php artisan accounting:close-year 2025 --tenant=<tenant-id>
 ```
 
 API: `POST /api/accounting/periods/{year}/close-year` (`Accounting.Periods.CloseYear`) and
 `POST /api/accounting/periods/{year}/reopen-year` (`Accounting.Periods.ReopenYear`). `{year}` is the calendar year the
 fiscal year starts in (`fiscal.start_month`).
 
-- Requires all 12 months of the fiscal year closed and no later month closed (409 `FISCAL_YEAR_NOT_CLOSABLE`).
+- Requires all 12 months of the fiscal year closed and every earlier fiscal year with revenue/expense postings closed
+  (409 `FISCAL_YEAR_NOT_CLOSABLE`). Later months may already be closed; their snapshots are adjusted. Concurrent closes
+  of the same year return 409 `FISCAL_YEAR_CLOSED`.
 - Posts one `YEAR_END_CLOSING` journal dated on the fiscal year's last day that zeroes every revenue/expense balance
   into `closing.retained_earnings_account` (default code `3101`; must be an active, postable EQUITY account, else
-  500 `ACCOUNTING_MISCONFIGURED`). The closed month's snapshots are updated with it. Unclosed earlier years are swept in too.
+  500 `ACCOUNTING_MISCONFIGURED`). The closed month's (and later months') snapshots are updated with it.
 - Closing twice returns 409 `FISCAL_YEAR_CLOSED`; months of a closed year cannot be reopened until the year is reopened.
 - `reopenYear` posts a reversal of the closing journal (same date) and keeps the months closed.
 - P&L and cash flow ignore `YEAR_END_CLOSING` journals, so period performance is unchanged by the close.
@@ -893,8 +896,9 @@ ancestor category code is listed (`cash_categories` default `CASH_CASH_EQUIVALEN
 }
 ```
 
-`closing_cash` is the cash accounts' actual balance; `is_reconciled` is false only if the ledger contains entries the
-classification cannot explain (e.g. unbalanced imported snapshots).
+`closing_cash` is computed independently from the cash accounts' own balance at the end date (closed snapshots + posted
+lines), not from the sections; `is_reconciled` is false when the ledger holds cash the classification cannot explain
+(e.g. imported snapshots without matching lines).
 
 ### Internal service methods
 

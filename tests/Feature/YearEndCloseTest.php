@@ -112,6 +112,61 @@ class YearEndCloseTest extends TestCase
         $this->assertNotNull($this->closing->closeYear(2025)->journal_entry_id);
     }
 
+    public function test_refuses_when_an_earlier_year_with_pnl_is_not_closed(): void
+    {
+        $this->closeMonthsOf2025();
+        for ($m = 1; $m <= 12; $m++) {
+            $this->closing->closeMonth(2026, $m);
+        }
+
+        try {
+            $this->closing->closeYear(2026);
+            $this->fail('FY2026 closed while FY2025 (with P&L) is open.');
+        } catch (FiscalYearNotClosableException $e) {
+            $this->assertStringContainsString('2025', $e->getMessage());
+        }
+
+        $this->closing->closeYear(2025);
+
+        // Later closed snapshots were shifted by the 2025 closing journal.
+        $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
+            ->assertJsonPath('data.data.retained_earnings', 0)
+            ->assertJsonPath('data.data.current_year_earnings', 500)
+            ->assertJsonPath('data.total_equity', 1700)
+            ->assertJsonPath('data.total_assets', 1700);
+
+        $this->assertNotNull($this->closing->closeYear(2026)->journal_entry_id);
+        $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=12')
+            ->assertJsonPath('data.data.current_year_earnings', 0)
+            ->assertJsonPath('data.total_equity', 1700);
+        $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=12')
+            ->assertJsonPath('data.total_equity', 1700);
+    }
+
+    public function test_concurrent_duplicate_close_maps_to_409_exception(): void
+    {
+        $this->closeMonthsOf2025();
+        // Simulate the race: another transaction inserted the record after our existence check.
+        \ESolution\LaravelAccounting\Models\FiscalYearClosing::creating(function ($model) {
+            \Illuminate\Support\Facades\DB::table('acc_fiscal_year_closings')->insert([
+                'id' => (string) \Illuminate\Support\Str::uuid(), 'fiscal_year' => $model->fiscal_year, 'closed_at' => now(),
+            ]);
+        });
+
+        $this->expectException(FiscalYearClosedException::class);
+        $this->closing->closeYear(2025);
+    }
+
+    public function test_command_runs_for_a_tenant(): void
+    {
+        $this->registerTenant('tenant-a');
+        $this->closeMonthsOf2025();
+
+        $this->artisan('accounting:close-year', ['year' => 2025, '--tenant' => 'missing'])->assertFailed();
+        $this->artisan('accounting:close-year', ['year' => 2025, '--tenant' => 'tenant-a'])->assertSuccessful();
+        $this->assertSame('tenant-a', tenancy()->tenant->getKey());
+    }
+
     public function test_retained_earnings_account_must_be_postable_equity(): void
     {
         $this->closeMonthsOf2025();

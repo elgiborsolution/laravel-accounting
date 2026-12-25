@@ -186,7 +186,6 @@ class ReportService
         $netIncome = Money::of(0);
         $sections = ['operating' => [], 'investing' => [], 'financing' => []];
         $cashIds = [];
-        $cashMovement = Money::of(0);
 
         foreach ($accounts as $account) {
             $codes = $this->categoryLineageCodes($categories, $account->category_id);
@@ -196,7 +195,6 @@ class ReportService
 
             if (array_intersect($codes, (array) ($config['cash_categories'] ?? [])) !== []) {
                 $cashIds[] = (string) $account->id;
-                $cashMovement = Money::add($cashMovement, $movement);
 
                 continue;
             }
@@ -235,7 +233,9 @@ class ReportService
         $netChange = Money::add(Money::add($operating, $investing), $financing);
 
         $openingCash = Money::sum($this->balancesBefore($cashIds, $start));
-        $closingCash = Money::add($openingCash, $cashMovement);
+        // Independent of the classification above: the cash accounts' own balance at the end
+        // date (closed snapshots + posted lines). A mismatch flags misclassified or unexplained entries.
+        $closingCash = Money::sum($this->balancesBefore($cashIds, $end->copy()->addDay()->startOfDay()));
         $difference = Money::sub($closingCash, Money::add($openingCash, $netChange));
 
         return $this->floatify([

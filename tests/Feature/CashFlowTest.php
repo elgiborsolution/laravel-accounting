@@ -46,6 +46,33 @@ class CashFlowTest extends TestCase
         $this->assertEquals(['1101' => -2000, '2001' => 800, '1251' => 100], $adjustments->all());
     }
 
+    public function test_reconciliation_flags_cash_not_explained_by_the_classification(): void
+    {
+        // Closed-month snapshot says cash ended at 9999 but the lines explain only 9000.
+        \ESolution\LaravelAccounting\Models\MonthlyBalance::create([
+            'fiscal_year' => 2026, 'fiscal_month' => 1, 'account_id' => $this->acc['cash']->id,
+            'opening_balance' => 0, 'total_debit' => 13000, 'total_credit' => 4000, 'ending_balance' => 9999, 'journal_count' => 4,
+        ]);
+
+        $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
+            ->assertJsonPath('data.net_change_in_cash', 9000)
+            ->assertJsonPath('data.reconciliation.closing_cash', 9999)
+            ->assertJsonPath('data.reconciliation.difference', 999)
+            ->assertJsonPath('data.reconciliation.is_reconciled', false);
+    }
+
+    public function test_misconfigured_cash_categories_do_not_reconcile_against_actual_cash(): void
+    {
+        // Treat receivables as cash too: AR collections then look like internal transfers,
+        // but the closing balance of the configured "cash" set is still checked independently.
+        config()->set('accounting.cash_flow.cash_categories', ['CASH_CASH_EQUIVALENT', 'ACCOUNT_RECEIVABLE']);
+
+        $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
+            ->assertJsonPath('data.reconciliation.closing_cash', 11000)
+            ->assertJsonPath('data.net_change_in_cash', 11000)
+            ->assertJsonPath('data.reconciliation.is_reconciled', true);
+    }
+
     public function test_opening_cash_carries_into_the_next_period(): void
     {
         $this->getJson('/api/accounting/reports/cash-flow?start_date=2026-02-01&end_date=2026-02-28')
