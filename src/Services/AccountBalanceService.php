@@ -192,7 +192,11 @@ class AccountBalanceService
         return $groups;
     }
 
-    public function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate): Collection
+    /**
+     * Posted debit/credit sums per account in a date range.
+     * $excludeSourceTypes drops journals by source_type (e.g. YEAR_END_CLOSING for P&L / cash flow).
+     */
+    public function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate, array $excludeSourceTypes = []): Collection
     {
         $accountIds = array_values(array_unique(array_filter($accountIds)));
 
@@ -210,6 +214,10 @@ class AccountBalanceService
             ->whereDate($tablePrefix.'journal_entries.trx_date', '>=', $startDate->toDateString())
             ->whereDate($tablePrefix.'journal_entries.trx_date', '<=', $endDate->toDateString())
             ->where($tablePrefix.'journal_entries.status', JournalStatus::POSTED->value)
+            ->when($excludeSourceTypes !== [], fn ($query) => $query->where(function ($q) use ($tablePrefix, $excludeSourceTypes) {
+                $q->whereNull($tablePrefix.'journal_entries.source_type')
+                    ->orWhereNotIn($tablePrefix.'journal_entries.source_type', $excludeSourceTypes);
+            }))
             ->groupBy($tablePrefix.'journal_entry_details.account_id')
             ->select([
                 $tablePrefix.'journal_entry_details.account_id',

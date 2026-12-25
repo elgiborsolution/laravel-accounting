@@ -97,10 +97,10 @@ class ReportService
      */
     public function profitLoss($year, $month, $startDate = null, $endDate = null)
     {
-        $start = $startDate ? Carbon::parse($startDate)->startOfDay() : Carbon::create((int) $year, (int) $month, 1)->startOfDay();
-        $end = $endDate ? Carbon::parse($endDate)->endOfDay() : $start->copy()->endOfMonth()->endOfDay();
+        [$start, $end] = $this->resolveRange($year, $month, $startDate, $endDate);
 
-        $tree = $this->buildTreeWithBalances($this->movementBalances($start, $end));
+        // Year-end closing journals zero revenue/expense; they are not period performance.
+        $tree = $this->buildTreeWithBalances($this->movementBalances($start, $end, [ClosingService::CLOSING_SOURCE_TYPE]));
 
         $revenue = $this->pickRootNodesByType($tree, ['REVENUE']);
         $expense = $this->pickRootNodesByType($tree, ['EXPENSE']);
@@ -118,9 +118,11 @@ class ReportService
     /**
      * Balance Sheet Report as of the end of the given month.
      *
-     * No year-end closing entries exist, so profit and loss is not yet in the
-     * equity accounts: it is shown as retained earnings (before the current
-     * fiscal year) and current-year earnings, both included in total_equity.
+     * Profit and loss not yet moved into equity by a year-end close is shown as
+     * retained_earnings (unclosed, before the current fiscal year) and
+     * current_year_earnings; both are included in total_equity. Closed years
+     * are already in the retained-earnings equity account (closing journals are
+     * dated on the fiscal year's last day), so nothing is counted twice.
      */
     public function balanceSheet($year, $month)
     {
@@ -159,16 +161,153 @@ class ReportService
     }
 
     /**
-     * Cash Flow Report: not supported.
+     * Cash Flow Report (indirect method) for a date range (default: the given month).
      *
-     * A correct (indirect-method) statement needs cash-account classification and
-     * working-capital/investing/financing mapping that the chart of accounts does
-     * not carry yet. Returning numbers derived from P&L/liability/equity balances
-     * would be wrong, so this fails loudly instead.
+     * Net income + changes in non-cash working capital (+ non-cash adjustments)
+     * = operating; non-current assets = investing; non-current liabilities and
+     * equity = financing. Year-end closing journals are excluded (they move
+     * profit into equity and never touch cash). The reconciliation compares
+     * opening cash + net change with the cash accounts' actual closing balance.
      */
-    public function cashFlow($year, $month)
+    public function cashFlow($year, $month, $startDate = null, $endDate = null)
     {
-        throw new \LogicException('The cash flow report is not supported yet.');
+        [$start, $end] = $this->resolveRange($year, $month, $startDate, $endDate);
+        $config = (array) config('accounting.cash_flow', []);
+
+        $accounts = $this->accounts->allOrdered();
+        $categories = $this->categories->allOrdered()->keyBy('id');
+        $totals = $this->balances()->loadJournalTotals(
+            $accounts->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            $start,
+            $end,
+            [ClosingService::CLOSING_SOURCE_TYPE]
+        );
+
+        $netIncome = Money::of(0);
+        $sections = ['operating' => [], 'investing' => [], 'financing' => []];
+        $cashIds = [];
+        $cashMovement = Money::of(0);
+
+        foreach ($accounts as $account) {
+            $codes = $this->categoryLineageCodes($categories, $account->category_id);
+            $type = strtoupper((string) $categories->get($account->category_id)?->type);
+            $row = $totals->get($account->id);
+            $movement = Money::sub(Money::of($row->total_debit ?? 0), Money::of($row->total_credit ?? 0)); // debit-positive
+
+            if (array_intersect($codes, (array) ($config['cash_categories'] ?? [])) !== []) {
+                $cashIds[] = (string) $account->id;
+                $cashMovement = Money::add($cashMovement, $movement);
+
+                continue;
+            }
+
+            if (Money::isZero($movement)) {
+                continue;
+            }
+
+            if (in_array($type, ['REVENUE', 'EXPENSE'], true)) {
+                $netIncome = Money::sub($netIncome, $movement);
+
+                continue;
+            }
+
+            $section = match (true) {
+                in_array($account->code, (array) ($config['noncash_adjustment_accounts'] ?? []), true) => 'operating',
+                $type === 'ASSET' && array_intersect($codes, (array) ($config['current_asset_categories'] ?? [])) !== [] => 'operating',
+                $type === 'LIABILITY' && array_intersect($codes, (array) ($config['current_liability_categories'] ?? [])) !== [] => 'operating',
+                $type === 'ASSET' => 'investing',
+                default => 'financing',
+            };
+
+            // An increase in a non-cash asset uses cash; an increase in a liability/equity provides it.
+            $sections[$section][] = [
+                'account_id' => $account->id,
+                'code' => $account->code,
+                'name' => $account->name,
+                'amount' => Money::sub(Money::of(0), $movement),
+            ];
+        }
+
+        $sum = fn (array $items) => Money::sum(array_column($items, 'amount'));
+        $operating = Money::add($netIncome, $sum($sections['operating']));
+        $investing = $sum($sections['investing']);
+        $financing = $sum($sections['financing']);
+        $netChange = Money::add(Money::add($operating, $investing), $financing);
+
+        $openingCash = Money::sum($this->balancesBefore($cashIds, $start));
+        $closingCash = Money::add($openingCash, $cashMovement);
+        $difference = Money::sub($closingCash, Money::add($openingCash, $netChange));
+
+        return $this->floatify([
+            'method' => 'indirect',
+            'period' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()],
+            'data' => [
+                'operating' => ['net_income' => $netIncome, 'adjustments' => $sections['operating'], 'total_operating' => $operating],
+                'investing' => ['items' => $sections['investing'], 'total_investing' => $investing],
+                'financing' => ['items' => $sections['financing'], 'total_financing' => $financing],
+            ],
+            'net_change_in_cash' => $netChange,
+            'reconciliation' => [
+                'opening_cash' => $openingCash,
+                'net_change_in_cash' => $netChange,
+                'closing_cash' => $closingCash,
+                'difference' => $difference,
+                'is_reconciled' => Money::isZero($difference),
+            ],
+        ]);
+    }
+
+    /** @return array{0: Carbon, 1: Carbon} */
+    protected function resolveRange($year, $month, $startDate, $endDate): array
+    {
+        $start = $startDate ? Carbon::parse($startDate)->startOfDay() : Carbon::create((int) $year, (int) $month, 1)->startOfDay();
+        $end = $endDate ? Carbon::parse($endDate)->endOfDay() : $start->copy()->endOfMonth()->endOfDay();
+
+        return [$start, $end];
+    }
+
+    /** Category code plus all ancestor codes. */
+    protected function categoryLineageCodes(Collection $categoriesById, $categoryId): array
+    {
+        $codes = [];
+        $current = $categoriesById->get($categoryId);
+
+        while ($current && ! in_array($current->category_code, $codes, true)) {
+            $codes[] = $current->category_code;
+            $current = $current->parent_id ? $categoriesById->get($current->parent_id) : null;
+        }
+
+        return $codes;
+    }
+
+    /** account_id => normal-side balance at the end of the day before $date. */
+    protected function balancesBefore(array $accountIds, Carbon $date): array
+    {
+        if ($accountIds === []) {
+            return [];
+        }
+
+        $types = $this->categories->allOrdered()->pluck('type', 'id');
+        $accounts = $this->accounts->findManyByIds($accountIds);
+        $opening = $this->balances()->getExactBalances($accountIds, $date->year, $date->month);
+        $movement = $date->day === 1 ? collect() : $this->balances()->loadJournalTotals(
+            $accountIds,
+            $date->copy()->startOfMonth(),
+            $date->copy()->subDay()->endOfDay()
+        );
+
+        $result = [];
+        foreach ($accountIds as $id) {
+            $row = $movement->get($id);
+            $result[$id] = Money::applyMovement(
+                $opening->get($id)['opening_balance'] ?? Money::of(0),
+                Money::of($row->total_debit ?? 0),
+                Money::of($row->total_credit ?? 0),
+                $this->isDebitNormal($types->get($accounts->get($id)?->category_id, 'ASSET'))
+            );
+        }
+
+        return $result;
     }
 
     /** account_id => ending balance (string) at the end of the month. */
@@ -181,11 +320,11 @@ class ReportService
     }
 
     /** account_id => posted movement (string, normal-side signed) within the range. */
-    protected function movementBalances(Carbon $start, Carbon $end): Collection
+    protected function movementBalances(Carbon $start, Carbon $end, array $excludeSourceTypes = []): Collection
     {
         $accounts = $this->accounts->allOrdered();
         $types = $this->categories->allOrdered()->pluck('type', 'id');
-        $totals = $this->balances()->loadJournalTotals($accounts->pluck('id')->map(fn ($id) => (string) $id)->all(), $start, $end);
+        $totals = $this->balances()->loadJournalTotals($accounts->pluck('id')->map(fn ($id) => (string) $id)->all(), $start, $end, $excludeSourceTypes);
 
         return $accounts->mapWithKeys(function ($account) use ($totals, $types) {
             $row = $totals->get($account->id);
@@ -258,7 +397,7 @@ class ReportService
         foreach ($data as $key => $value) {
             if (is_array($value)) {
                 $data[$key] = $this->floatify($value);
-            } elseif (is_string($value) && is_string($key) && ($key === 'balance' || str_starts_with($key, 'total_') || in_array($key, ['net_income', 'retained_earnings', 'current_year_earnings'], true))) {
+            } elseif (is_string($value) && is_string($key) && ($key === 'balance' || str_starts_with($key, 'total_') || in_array($key, ['net_income', 'retained_earnings', 'current_year_earnings', 'amount', 'net_change_in_cash', 'opening_cash', 'closing_cash', 'difference'], true))) {
                 $data[$key] = Money::toFloat($value);
             }
         }

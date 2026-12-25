@@ -107,11 +107,4 @@ class ReportsTest extends TestCase
         $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=1')
             ->assertJsonPath('data.total_assets', 1725);
     }
-
-    public function test_cash_flow_is_reported_as_not_supported(): void
-    {
-        $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=2')
-            ->assertStatus(501)
-            ->assertJsonPath('data', null);
-    }
 }

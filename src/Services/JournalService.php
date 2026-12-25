@@ -500,6 +500,14 @@ class JournalService
     }
 
     /**
+     * Allocate the next journal number for a date. Call inside the posting transaction.
+     */
+    public function nextJournalNo($date): string
+    {
+        return $this->generateJournalNo($date);
+    }
+
+    /**
      * Next journal number from acc_journal_sequences, incremented under a row lock.
      * Must run inside the posting transaction so the number is released on rollback.
      */

@@ -2,6 +2,7 @@
 
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
@@ -48,6 +49,10 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::get($prefix.'journals', [JournalController::class, 'index'])->name($name('journals.index'))->middleware($can('journals.view'));
     Route::get($prefix.'journals/{id}', [JournalController::class, 'show'])->name($name('journals.show'))->middleware($can('journals.view'));
     Route::post($prefix.'journals/{id}/reverse', [JournalController::class, 'reverse'])->name($name('journals.reverse'))->middleware($can('journals.reverse'));
+
+    // Fiscal years
+    Route::post($prefix.'periods/{year}/close-year', [FiscalYearController::class, 'close'])->name($name('periods.close-year'))->middleware($can('periods.close_year'));
+    Route::post($prefix.'periods/{year}/reopen-year', [FiscalYearController::class, 'reopen'])->name($name('periods.reopen-year'))->middleware($can('periods.reopen_year'));
 
     // Reports
     Route::prefix($prefix.'reports')->middleware($can('reports.view'))->group(function () use ($name) {

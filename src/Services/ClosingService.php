@@ -2,7 +2,15 @@
 
 namespace ESolution\LaravelAccounting\Services;
 
+use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
+use ESolution\LaravelAccounting\Exceptions\FiscalYearClosedException;
+use ESolution\LaravelAccounting\Exceptions\FiscalYearNotClosableException;
+use ESolution\LaravelAccounting\Models\FiscalYearClosing;
+use ESolution\LaravelAccounting\Models\JournalEntry;
+use ESolution\LaravelAccounting\Models\JournalEntryDetail;
+use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\MonthlyBalance;
@@ -17,6 +25,9 @@ use Illuminate\Support\Facades\DB;
 
 class ClosingService
 {
+    /** source_type of year-end closing journals (and their reversals); excluded from P&L and cash flow. */
+    public const CLOSING_SOURCE_TYPE = 'YEAR_END_CLOSING';
+
     public function __construct(
         protected AccountCategoryRepository $categories,
         protected AccountingTableResolver $tables
@@ -205,6 +216,11 @@ class ClosingService
     public function reopenMonth($year, $month, $userId = null)
     {
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month) {
+            $fiscalYear = $this->fiscalYearOf(Carbon::create((int) $year, (int) $month, 1));
+            if (FiscalYearClosing::where('fiscal_year', $fiscalYear)->exists()) {
+                throw new FiscalYearClosedException("Fiscal year {$fiscalYear} is closed. Reopen the year first.");
+            }
+
             $period = FiscalPeriod::where('year', $year)
                 ->where('month', $month)
                 ->first();
@@ -248,6 +264,214 @@ class ClosingService
 
             return $period;
         });
+    }
+
+    /**
+     * Year-end close: requires all 12 months closed and no later month closed.
+     * Posts a YEAR_END_CLOSING journal on the last day of the fiscal year that
+     * zeroes every revenue/expense balance into the retained-earnings account,
+     * and folds it into that month's snapshot.
+     */
+    public function closeYear(int $fiscalYear, $userId = null): FiscalYearClosing
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear, $userId) {
+            [$start, $end] = $this->fiscalYearRange($fiscalYear);
+
+            if (FiscalYearClosing::where('fiscal_year', $fiscalYear)->lockForUpdate()->exists()) {
+                throw new FiscalYearClosedException("Fiscal year {$fiscalYear} is already closed.");
+            }
+
+            for ($month = $start->copy(); $month->lte($end); $month->addMonth()) {
+                $period = FiscalPeriod::where('year', $month->year)->where('month', $month->month)->lockForUpdate()->first();
+
+                if (! $period || ! $period->is_closed) {
+                    throw new FiscalYearNotClosableException("All 12 months of fiscal year {$fiscalYear} must be closed first.");
+                }
+            }
+
+            $this->assertNoClosedPeriodAfter($end, $fiscalYear);
+            $retainedEarnings = $this->retainedEarningsAccount();
+
+            $types = $this->categories->allOrdered()->pluck('type', 'id')->map(fn ($type) => strtoupper((string) $type));
+            $plAccounts = Account::query()->get()->filter(fn (Account $account) => in_array($types->get($account->category_id), ['REVENUE', 'EXPENSE'], true));
+            $balances = app(AccountBalanceService::class)->getExactBalances($plAccounts->pluck('id')->map(fn ($id) => (string) $id)->all(), $end->year, $end->month);
+
+            $lines = [];
+            $profit = Money::of(0);
+            foreach ($plAccounts as $account) {
+                $balance = $balances->get((string) $account->id)['ending_balance'] ?? Money::of(0);
+                if (Money::isZero($balance)) {
+                    continue;
+                }
+
+                $isRevenue = $types->get($account->category_id) === 'REVENUE';
+                $profit = $isRevenue ? Money::add($profit, $balance) : Money::sub($profit, $balance);
+                // Post the opposite of the balance to zero it.
+                $debitSide = $isRevenue === (Money::cmp($balance, '0') > 0);
+                $lines[] = $this->line($account->id, $debitSide, $this->abs($balance), 'Year-end closing');
+            }
+
+            if (! Money::isZero($profit)) {
+                $lines[] = $this->line($retainedEarnings->id, Money::cmp($profit, '0') < 0, $this->abs($profit), 'Year-end closing - retained earnings');
+            }
+
+            $journal = $lines === []
+                ? null
+                : $this->postClosingJournal($end, $lines, "Year-end closing FY{$fiscalYear}", "FY{$fiscalYear}");
+
+            $closing = FiscalYearClosing::create([
+                'fiscal_year' => $fiscalYear,
+                'journal_entry_id' => $journal?->id,
+                'closed_at' => now(),
+                'closed_by' => $userId === null ? null : (string) $userId,
+            ]);
+
+            $this->clearCache();
+
+            return $closing;
+        });
+    }
+
+    /**
+     * Undo a year-end close by reversing its closing journal (same date). Months stay closed.
+     */
+    public function reopenYear(int $fiscalYear, $userId = null): ?JournalEntry
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear) {
+            [, $end] = $this->fiscalYearRange($fiscalYear);
+
+            $closing = FiscalYearClosing::where('fiscal_year', $fiscalYear)->lockForUpdate()->first();
+            if (! $closing) {
+                throw new FiscalYearNotClosableException("Fiscal year {$fiscalYear} is not closed.");
+            }
+
+            $this->assertNoClosedPeriodAfter($end, $fiscalYear);
+
+            $reversal = null;
+            if ($closing->journal_entry_id) {
+                $original = JournalEntry::findOrFail($closing->journal_entry_id);
+                $lines = JournalEntryDetail::where('journal_entry_id', $original->id)->get()
+                    ->map(fn (JournalEntryDetail $d) => ['account_id' => $d->account_id, 'debit' => Money::of($d->credit), 'credit' => Money::of($d->debit), 'description' => $d->description])
+                    ->all();
+
+                $reversal = $this->postClosingJournal($original->trx_date, $lines, 'Reversal of '.$original->journal_no, $original->reference_no, $original);
+            }
+
+            $closing->delete();
+            $this->clearCache();
+
+            return $reversal;
+        });
+    }
+
+    /** @return array{0: Carbon, 1: Carbon} first and last day of the fiscal year (labelled by its start year) */
+    public function fiscalYearRange(int $fiscalYear): array
+    {
+        $start = Carbon::create($fiscalYear, $this->fiscalStartMonth(), 1)->startOfDay();
+
+        return [$start, $start->copy()->addYear()->subDay()->startOfDay()];
+    }
+
+    protected function fiscalYearOf(Carbon $date): int
+    {
+        return $date->month >= $this->fiscalStartMonth() ? $date->year : $date->year - 1;
+    }
+
+    protected function fiscalStartMonth(): int
+    {
+        return min(12, max(1, (int) config('accounting.fiscal.start_month', 1)));
+    }
+
+    protected function assertNoClosedPeriodAfter(Carbon $end, int $fiscalYear): void
+    {
+        $laterClosed = FiscalPeriod::where('is_closed', true)
+            ->where(fn ($q) => $q->where('year', '>', $end->year)->orWhere(fn ($q) => $q->where('year', $end->year)->where('month', '>', $end->month)))
+            ->exists();
+
+        if ($laterClosed) {
+            throw new FiscalYearNotClosableException("Months after fiscal year {$fiscalYear} are closed. Reopen them first.");
+        }
+    }
+
+    protected function retainedEarningsAccount(): Account
+    {
+        $code = (string) config('accounting.closing.retained_earnings_account', '');
+        $account = $code !== '' ? Account::where('code', $code)->first() : null;
+        $type = $account ? strtoupper((string) $this->categories->findById($account->category_id)?->type) : null;
+
+        if (! $account || $type !== 'EQUITY' || ! $account->status || ! $account->is_postable) {
+            throw new AccountingConfigurationException('The retained earnings account (accounting.closing.retained_earnings_account) must be an active, postable equity account.');
+        }
+
+        return $account;
+    }
+
+    /**
+     * Post a YEAR_END_CLOSING journal into an already-closed month and fold it into
+     * that month's snapshot (the period lock is bypassed on purpose).
+     */
+    protected function postClosingJournal(Carbon $date, array $lines, string $description, ?string $reference, ?JournalEntry $reversalOf = null): JournalEntry
+    {
+        $service = app(ServiceRepository::class)->findByCode(AccountingServiceCode::YEAR_END_CLOSING->value);
+
+        $journal = JournalEntry::create([
+            'journal_no' => app(JournalService::class)->nextJournalNo($date),
+            'trx_date' => $date,
+            'service_id' => $service?->id,
+            'source_type' => self::CLOSING_SOURCE_TYPE,
+            'reference_no' => $reference,
+            'description' => $description,
+            'status' => JournalStatus::DRAFT,
+            'reversal_of_id' => $reversalOf?->id,
+            'reversal_reason' => $reversalOf ? 'Fiscal year reopened' : null,
+            'reversed_at' => $reversalOf ? now() : null,
+            'is_reversal' => $reversalOf !== null,
+        ]);
+
+        foreach ($lines as $line) {
+            JournalEntryDetail::create($line + ['journal_entry_id' => $journal->id]);
+        }
+
+        $userId = auth()->id();
+        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => $userId === null ? null : (string) $userId]);
+
+        $types = $this->categories->allOrdered()->pluck('type', 'id')->map(fn ($type) => strtoupper((string) $type));
+        $accounts = Account::query()->whereIn('id', array_column($lines, 'account_id'))->get()->keyBy('id');
+
+        foreach ($lines as $line) {
+            $snapshot = MonthlyBalance::firstOrNew([
+                'fiscal_year' => $date->year,
+                'fiscal_month' => $date->month,
+                'account_id' => $line['account_id'],
+            ]);
+
+            $isDebitNormal = in_array($types->get($accounts->get($line['account_id'])?->category_id), ['ASSET', 'EXPENSE'], true);
+            $snapshot->fill([
+                'opening_balance' => Money::of($snapshot->opening_balance ?? 0),
+                'total_debit' => Money::add(Money::of($snapshot->total_debit ?? 0), $line['debit']),
+                'total_credit' => Money::add(Money::of($snapshot->total_credit ?? 0), $line['credit']),
+                'ending_balance' => Money::applyMovement(Money::of($snapshot->ending_balance ?? 0), $line['debit'], $line['credit'], $isDebitNormal),
+                'journal_count' => (int) $snapshot->journal_count + 1,
+                'closed_at' => $snapshot->closed_at ?? now(),
+            ])->save();
+        }
+
+        return $journal;
+    }
+
+    protected function line(string $accountId, bool $debit, string $amount, string $description): array
+    {
+        return [
+            'account_id' => $accountId,
+            'debit' => $debit ? $amount : Money::of(0),
+            'credit' => $debit ? Money::of(0) : $amount,
+            'description' => $description,
+        ];
+    }
+
+    protected function abs(string $amount): string
+    {
+        return ltrim($amount, '-');
     }
 
     protected function transactionConnection(): ?string

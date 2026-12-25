@@ -22,6 +22,12 @@ trait SeedsLedger
             'capital' => ['EQUITY', '3001', 'Capital'],
             'revenue' => ['SALES_REVENUE', '4001', 'Sales'],
             'expense' => ['OPERATING_EXPENSE', '6001', 'Rent'],
+            'receivable' => ['ACCOUNT_RECEIVABLE', '1101', 'Accounts Receivable'],
+            'equipment' => ['FIXED_ASSET', '1230', 'Office Equipment'],
+            'depreciation' => ['FIXED_ASSET', '1251', 'Accumulated Depreciation'],
+            'payable' => ['CURRENT_LIABILITY', '2001', 'Accounts Payable'],
+            'loan' => ['LONG_TERM_LIABILITY', '2200', 'Bank Loan'],
+            'retained' => ['EQUITY', '3101', 'Retained Earnings'],
         ] as $key => [$categoryCode, $code, $name]) {
             $this->acc[$key] = Account::create([
                 'category_id' => AccountCategory::where('category_code', $categoryCode)->value('id'),

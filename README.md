@@ -308,6 +308,25 @@ $closedPeriods = app(ClosingService::class)->closeThroughCurrentMonth(auth()->id
 
 Closing computes opening balances from the previous snapshot plus posted lines, so earlier months need not be closed first. Reopening a month deletes the monthly snapshots of that month and later months; balances are then computed from posted lines until it is closed again.
 
+### Close a fiscal year
+
+```php
+app(ClosingService::class)->closeYear(2025, auth()->id());   // or: php artisan accounting:close-year 2025
+app(ClosingService::class)->reopenYear(2025);                 // or: php artisan accounting:close-year 2025 --reopen
+```
+
+API: `POST /api/accounting/periods/{year}/close-year` (`Accounting.Periods.CloseYear`) and
+`POST /api/accounting/periods/{year}/reopen-year` (`Accounting.Periods.ReopenYear`). `{year}` is the calendar year the
+fiscal year starts in (`fiscal.start_month`).
+
+- Requires all 12 months of the fiscal year closed and no later month closed (409 `FISCAL_YEAR_NOT_CLOSABLE`).
+- Posts one `YEAR_END_CLOSING` journal dated on the fiscal year's last day that zeroes every revenue/expense balance
+  into `closing.retained_earnings_account` (default code `3101`; must be an active, postable EQUITY account, else
+  500 `ACCOUNTING_MISCONFIGURED`). The closed month's snapshots are updated with it. Unclosed earlier years are swept in too.
+- Closing twice returns 409 `FISCAL_YEAR_CLOSED`; months of a closed year cannot be reopened until the year is reopened.
+- `reopenYear` posts a reversal of the closing journal (same date) and keeps the months closed.
+- P&L and cash flow ignore `YEAR_END_CLOSING` journals, so period performance is unchanged by the close.
+
 If a fiscal period does not exist yet, the package now creates it automatically from the earliest journal date through the current month before closing.
 
 ### Generate reports
@@ -324,7 +343,7 @@ $trialBalance = $reportService->trialBalance(2026, 1);
 $profitLoss = $reportService->profitLoss(2026, 1);
 $balanceSheet = $reportService->balanceSheet(2026, 1);
 $profitLossRange = $reportService->profitLoss(null, null, '2026-01-01', '2026-03-31');
-// cashFlow() is not supported and throws LogicException.
+$cashFlow = $reportService->cashFlow(2026, 1); // or cashFlow(null, null, '2026-01-01', '2026-03-31')
 ```
 
 ## Default ERP Accounting Services
@@ -528,6 +547,8 @@ resolve through role permissions automatically; otherwise define Gates.
 | `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
 | `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
 | `Accounting.Reports.View` | `GET reports/*` |
+| `Accounting.Periods.CloseYear` | `POST periods/{year}/close-year` |
+| `Accounting.Periods.ReopenYear` | `POST periods/{year}/reopen-year` |
 
 Create them with:
 
@@ -537,7 +558,7 @@ php artisan authentication:sync-permissions \
   Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
   Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
   Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
-  Accounting.Reports.View
+  Accounting.Reports.View Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
 ```
 
 Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
@@ -597,7 +618,9 @@ The current route set is:
 - `GET /api/accounting/reports/trial-balance`
 - `GET /api/accounting/reports/profit-loss`
 - `GET /api/accounting/reports/balance-sheet`
-- `GET /api/accounting/reports/cash-flow` (not supported, returns 501)
+- `GET /api/accounting/reports/cash-flow`
+- `POST /api/accounting/periods/{year}/close-year`
+- `POST /api/accounting/periods/{year}/reopen-year`
 
 ### Accounts API
 
@@ -811,9 +834,10 @@ Example shape:
 
 `GET /api/accounting/reports/balance-sheet?year=2026&month=1`
 
-Balances as of the end of the month, including open months. Because the package has no year-end closing journal,
-profit and loss is reported as `retained_earnings` (before the current fiscal year, see `fiscal.start_month`) and
-`current_year_earnings`; both are included in `total_equity`, so `total_assets` equals `total_liabilities_and_equity`.
+Balances as of the end of the month, including open months. Profit and loss that has not been closed into equity by a
+year-end close is reported as `retained_earnings` (unclosed years before the current fiscal year, see `fiscal.start_month`)
+and `current_year_earnings`; both are included in `total_equity`, so `total_assets` equals `total_liabilities_and_equity`.
+Closed years already sit in the retained-earnings equity account and are not counted again.
 
 Example shape:
 
@@ -842,10 +866,35 @@ Example shape:
 
 #### Cash flow
 
-`GET /api/accounting/reports/cash-flow` — **not supported.** It returns HTTP 501 and `ReportService::cashFlow()` throws
-`LogicException`. The previous implementation summed P&L, liability and equity balances, which is not a cash flow
-statement. A correct indirect-method report needs cash-account and activity classification that the chart of accounts
-does not carry yet.
+`GET /api/accounting/reports/cash-flow?year=2026&month=1` or `?start_date=...&end_date=...`
+
+Indirect method, computed from posted lines (year-end closing journals excluded):
+
+- **Operating:** net income + changes in non-cash current assets/liabilities + non-cash adjustment accounts
+  (e.g. accumulated depreciation).
+- **Investing:** other (non-current) assets.
+- **Financing:** other liabilities and equity.
+
+Classification uses `config('accounting.cash_flow')`: an account matches a category list when its category or any
+ancestor category code is listed (`cash_categories` default `CASH_CASH_EQUIVALENT`, `current_asset_categories`
+`CURRENT_ASSET`, `current_liability_categories` `CURRENT_LIABILITY`); `noncash_adjustment_accounts` lists account codes.
+
+```json
+{
+  "method": "indirect",
+  "period": {"start_date": "2026-01-01", "end_date": "2026-01-31"},
+  "data": {
+    "operating": {"net_income": 2100, "adjustments": [{"code": "1101", "name": "Accounts Receivable", "amount": -2000}], "total_operating": 1000},
+    "investing": {"items": [{"code": "1230", "amount": -4000}], "total_investing": -4000},
+    "financing": {"items": [{"code": "3000", "amount": 10000}], "total_financing": 12000}
+  },
+  "net_change_in_cash": 9000,
+  "reconciliation": {"opening_cash": 0, "net_change_in_cash": 9000, "closing_cash": 9000, "difference": 0, "is_reconciled": true}
+}
+```
+
+`closing_cash` is the cash accounts' actual balance; `is_reconciled` is false only if the ledger contains entries the
+classification cannot explain (e.g. unbalanced imported snapshots).
 
 ### Internal service methods
 
@@ -929,7 +978,6 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
 - Master data lookup is repository-driven so the same service layer works for single database, multi database, and multi tenant setups.
 - The service layer currently shows a naming mismatch between controller or request fields (`status`, `mappings`) and the `Service` model or schema (`is_active`, `accounts()`), so confirm service create or update behavior against the live app before depending on it.
 - The VAT services (e.g. `SALES_CASH_VAT`) carry "11%" only in their names; the package never computes tax. Callers pass the VAT amount, so a rate change needs no code change (rename the seeded services if desired).
-- No year-end closing journal exists yet; the balance sheet derives retained/current-year earnings instead.
 
 ## Testing
 
@@ -953,10 +1001,11 @@ Breaking changes:
 3. **Run the new migrations** (`php artisan migrate`):
    - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
    - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
+   - `2026_12_25_000014_create_acc_fiscal_year_closings_table`: year-end close records.
 4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
 5. Posted journals/lines throw `JournalImmutableException` on update or delete (the old guard never fired).
 6. `JournalService::journalByMapping()` throws `InvalidJournalLineException` / `UnbalancedJournalException` (both extend `AccountingException`, which extends `Exception`) for invalid input, including negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals; zero-amount lines are skipped. Signatures are unchanged. Reversal errors throw `JournalAlreadyReversedException` / `JournalNotReversibleException`; API responses use 409/422 with a stable `code` instead of 500.
 7. Reversals are checked against the period of the reversal date (today), not the original journal's period.
-8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` returns 501.
+8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` is now a real indirect-method statement with a different response shape (sections + `reconciliation`). Set `closing.retained_earnings_account` and review `cash_flow` classification if your chart of accounts differs from the seeded one.
 9. Requires `ext-bcmath` and Laravel 12 or 13 (Laravel 11 dropped).
 

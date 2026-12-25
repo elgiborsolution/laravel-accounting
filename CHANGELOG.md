@@ -28,10 +28,13 @@ All notable changes to this project are documented here. The format is based on
 - General ledger lines filter by date consistently and are ordered by transaction date.
 
 ### Changed
-- Cash-flow report is marked not supported (HTTP 501, `LogicException`) instead of returning incorrect figures.
+- Cash-flow report rewritten as an indirect-method statement (operating/investing/financing) with a cash reconciliation; accepts `start_date`/`end_date`. The old figures were incorrect.
+- Profit & loss excludes year-end closing journals.
 - Profit & loss accepts `start_date`/`end_date`.
 - Requires PHP ^8.2, `ext-bcmath`, Laravel ^12.0|^13.0.
 
 ### Added
+- Year-end close: `ClosingService::closeYear()/reopenYear()`, `POST periods/{year}/close-year|reopen-year` (`Accounting.Periods.CloseYear|ReopenYear`), `php artisan accounting:close-year`, `acc_fiscal_year_closings` table, `closing.retained_earnings_account` config.
+- Configurable cash-flow classification (`accounting.cash_flow`).
 - `AccountingException` hierarchy (`PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`) rendered by the API as 409/422 JSON with a stable `code`.
 - Orchestra Testbench test suite running the real migrations; `composer test`; GitHub Actions CI.
