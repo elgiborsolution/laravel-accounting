@@ -9,9 +9,10 @@ use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\Money;
 use Exception;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
 
 class ClosingService
@@ -55,8 +56,10 @@ class ClosingService
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create($year, $month, 1));
 
             // 1. Validate fiscal period exists
+            // Row lock: postings into this period wait until the close commits.
             $period = FiscalPeriod::where('year', $year)
                 ->where('month', $month)
+                ->lockForUpdate()
                 ->first();
 
             if (! $period) {
@@ -73,21 +76,23 @@ class ClosingService
             $journalTableWrapped = $this->wrapTable($this->journalTableRaw());
             $detailTableWrapped = $this->wrapTable($this->journalDetailTableRaw());
 
-            $totals = DB::table($journalTable)
+            $db = DB::connection($this->transactionConnection());
+
+            $totals = $db->table($journalTable)
                 ->join($detailTable, "{$journalTable}.id", '=', "{$detailTable}.journal_entry_id")
                 ->whereYear("{$journalTable}.trx_date", $year)
                 ->whereMonth("{$journalTable}.trx_date", $month)
-                ->where("{$journalTable}.status", JournalStatus::POSTED)
+                ->where("{$journalTable}.status", JournalStatus::POSTED->value)
                 ->select(
                     DB::raw("SUM({$detailTableWrapped}.debit) as total_debit"),
                     DB::raw("SUM({$detailTableWrapped}.credit) as total_credit")
                 )
                 ->first();
 
-            $totalDebit = $totals->total_debit ?? 0;
-            $totalCredit = $totals->total_credit ?? 0;
+            $totalDebit = Money::of($totals->total_debit ?? 0);
+            $totalCredit = Money::of($totals->total_credit ?? 0);
 
-            if (round($totalDebit, 2) !== round($totalCredit, 2)) {
+            if (Money::cmp($totalDebit, $totalCredit) !== 0) {
                 throw new Exception("Journals are not balanced for the period {$year}-{$month}. Total Debit: {$totalDebit}, Total Credit: {$totalCredit}");
             }
 
@@ -108,11 +113,11 @@ class ClosingService
                 ->pluck('ending_balance', 'account_id');
 
             // 5. Get current month activity grouped by account
-            $activities = DB::table($journalTable)
+            $activities = $db->table($journalTable)
                 ->join($detailTable, "{$journalTable}.id", '=', "{$detailTable}.journal_entry_id")
                 ->whereYear("{$journalTable}.trx_date", $year)
                 ->whereMonth("{$journalTable}.trx_date", $month)
-                ->where("{$journalTable}.status", JournalStatus::POSTED)
+                ->where("{$journalTable}.status", JournalStatus::POSTED->value)
                 ->groupBy("{$detailTable}.account_id")
                 ->select(
                     "{$detailTable}.account_id",
@@ -125,21 +130,17 @@ class ClosingService
 
             // 6. Calculate and Upsert Monthly Balances
             foreach ($accounts as $account) {
-                $opening = $prevBalances[$account->id] ?? 0;
+                $opening = Money::of($prevBalances[$account->id] ?? 0);
                 $activity = $activities[$account->id] ?? (object) ['debit' => 0, 'credit' => 0, 'journal_count' => 0];
 
-                $debit = $activity->debit ?? 0;
-                $credit = $activity->credit ?? 0;
+                $debit = Money::of($activity->debit ?? 0);
+                $credit = Money::of($activity->credit ?? 0);
 
-                // Determine normal balance from category type
-                $type = $categoryTypes->get($account->category_id, 'asset');
-                $isDebitNormal = in_array($type, ['asset', 'expense']);
+                // Determine normal balance from category type (accessor returns upper-case)
+                $type = strtoupper((string) $categoryTypes->get($account->category_id, 'ASSET'));
+                $isDebitNormal = in_array($type, ['ASSET', 'EXPENSE'], true);
 
-                if ($isDebitNormal) {
-                    $ending = $opening + $debit - $credit;
-                } else {
-                    $ending = $opening + $credit - $debit;
-                }
+                $ending = Money::applyMovement($opening, $debit, $credit, $isDebitNormal);
 
                 MonthlyBalance::updateOrCreate(
                     [
@@ -154,7 +155,7 @@ class ClosingService
                         'ending_balance' => $ending,
                         'journal_count' => $activity->journal_count ?? 0,
                         'closed_at' => now(),
-                        'closed_by' => $userId,
+                        'closed_by' => $userId === null ? null : (string) $userId,
                     ]
                 );
             }
@@ -163,7 +164,7 @@ class ClosingService
             $period->update([
                 'is_closed' => true,
                 'closed_at' => now(),
-                'closed_by' => $userId,
+                'closed_by' => $userId === null ? null : (string) $userId,
             ]);
 
             $this->clearCache();
@@ -260,7 +261,7 @@ class ClosingService
             $tags[] = 'acc_journals_tenant_'.$tenantId;
         }
 
-        Cache::tags($tags)->flush();
+        AccountingCache::flush($tags);
     }
 
     protected function getTenantId(): ?string

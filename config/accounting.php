@@ -70,7 +70,79 @@ return [
     |
     */
     'route' => [
+        // Set to false to register your own routes (e.g. with custom guards).
+        'enabled' => env('ACCOUNTING_ROUTES_ENABLED', true),
         'prefix' => 'api/accounting',
-        'middleware' => ['api'],
+        // Secure by default. Relax only if the app guards the prefix itself.
+        'middleware' => ['api', 'auth:api'],
+        // Apply a `can:<permission>` middleware to every route (see "permissions").
+        'authorize' => env('ACCOUNTING_ROUTES_AUTHORIZE', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Permissions (Module.Resource.Action)
+    |--------------------------------------------------------------------------
+    |
+    | Ability checked for each route. Rename to match your app's permissions.
+    |
+    */
+    'permissions' => [
+        'categories' => [
+            'view' => 'Accounting.Categories.View',
+            'create' => 'Accounting.Categories.Create',
+            'edit' => 'Accounting.Categories.Edit',
+            'delete' => 'Accounting.Categories.Delete',
+        ],
+        'accounts' => [
+            'view' => 'Accounting.Accounts.View',
+            'create' => 'Accounting.Accounts.Create',
+            'edit' => 'Accounting.Accounts.Edit',
+            'delete' => 'Accounting.Accounts.Delete',
+        ],
+        'services' => [
+            'view' => 'Accounting.Services.View',
+            'create' => 'Accounting.Services.Create',
+            'edit' => 'Accounting.Services.Edit',
+            'delete' => 'Accounting.Services.Delete',
+        ],
+        'journals' => [
+            'view' => 'Accounting.Journals.View',
+            'create' => 'Accounting.Journals.Create',
+            'reverse' => 'Accounting.Journals.Reverse',
+        ],
+        'reports' => [
+            'view' => 'Accounting.Reports.View',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tenancy
+    |--------------------------------------------------------------------------
+    |
+    | When a request names a tenant ({tenantId} route segment or X-Tenant
+    | header) the authenticated user must pass this Gate for that tenant:
+    |   Gate::define('accounting-tenant-access', fn ($user, $tenant) => ...);
+    | Without the gate such requests are denied (fail closed) unless
+    | require_gate is false.
+    |
+    */
+    'tenancy' => [
+        'gate' => 'accounting-tenant-access',
+        'require_gate' => env('ACCOUNTING_TENANCY_REQUIRE_GATE', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Money
+    |--------------------------------------------------------------------------
+    |
+    | Decimal places used for bcmath money math. Must match the decimal(18,2)
+    | amount columns unless you changed them.
+    |
+    */
+    'money' => [
+        'scale' => 2,
     ],
 ];

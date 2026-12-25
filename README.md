@@ -151,8 +151,21 @@ return [
         'start_month' => 1,
     ],
     'route' => [
+        'enabled' => env('ACCOUNTING_ROUTES_ENABLED', true),
         'prefix' => 'api/accounting',
-        'middleware' => ['api'],
+        'middleware' => ['api', 'auth:api'],
+        'authorize' => env('ACCOUNTING_ROUTES_AUTHORIZE', true),
+    ],
+    'permissions' => [
+        'accounts' => ['view' => 'Accounting.Accounts.View', /* create, edit, delete */],
+        // categories, services, journals (view, create, reverse), reports (view)
+    ],
+    'tenancy' => [
+        'gate' => 'accounting-tenant-access',
+        'require_gate' => env('ACCOUNTING_TENANCY_REQUIRE_GATE', true),
+    ],
+    'money' => [
+        'scale' => 2,
     ],
 ];
 ```
@@ -163,7 +176,13 @@ return [
 - `journal.auto_post` determines whether a created journal is immediately posted.
 - `journal.number_format` is used by `JournalService::generateJournalNo()` to build the journal number.
 - `fiscal.start_month` is present for fiscal-year configuration.
-- `route.prefix` and `route.middleware` control package API routing.
+- `route.enabled` set to `false` to skip the package routes and register your own.
+- `route.prefix` and `route.middleware` control package API routing. The default middleware is `['api', 'auth:api']`.
+- `route.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)).
+- `permissions` maps each route to a `Module.Resource.Action` ability; rename to fit your app.
+- `tenancy.gate` / `tenancy.require_gate` control tenant access checks (see [Security](#security)).
+- `money.scale` is the number of decimals used for bcmath money math; keep it equal to the `decimal(18,2)` columns.
+- `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
 
 Shared master mode does not change the public API. When it is disabled, the package keeps using the active application or tenant connection exactly as before.
 
@@ -300,7 +319,8 @@ $generalLedger = $reportService->generalLedger($accountId, '2026-01-01', '2026-0
 $trialBalance = $reportService->trialBalance(2026, 1);
 $profitLoss = $reportService->profitLoss(2026, 1);
 $balanceSheet = $reportService->balanceSheet(2026, 1);
-$cashFlow = $reportService->cashFlow(2026, 1);
+$profitLossRange = $reportService->profitLoss(null, null, '2026-01-01', '2026-03-31');
+// cashFlow() is not supported and throws LogicException.
 ```
 
 ## Default ERP Accounting Services
@@ -479,6 +499,64 @@ Validation failures use the same wrapper:
 }
 ```
 
+### Permissions
+
+Every route requires an authenticated user (`auth:api`) and the ability below
+(checked with `can:` middleware). Names come from `config('accounting.permissions')`.
+With [elgibor-solution/laravel-authentication](https://github.com/elgiborsolution) v2 these
+resolve through role permissions automatically; otherwise define Gates.
+
+| Permission | Allows |
+|---|---|
+| `Accounting.Categories.View` | `GET categories`, `GET categories/{id}` |
+| `Accounting.Categories.Create` | `POST categories` |
+| `Accounting.Categories.Edit` | `PUT/PATCH categories/{id}`, `PATCH categories/{id}/toggle-status` |
+| `Accounting.Categories.Delete` | `DELETE categories/{id}` |
+| `Accounting.Accounts.View` | `GET accounts`, `GET accounts/{id}` |
+| `Accounting.Accounts.Create` | `POST accounts` |
+| `Accounting.Accounts.Edit` | `PUT/PATCH accounts/{id}`, `PATCH accounts/{id}/toggle-status` |
+| `Accounting.Accounts.Delete` | `DELETE accounts/{id}` (accounts with ledger history are deactivated instead) |
+| `Accounting.Services.View` | `GET services`, `GET services/{id}` |
+| `Accounting.Services.Create` | `POST services` |
+| `Accounting.Services.Edit` | `PUT/PATCH services/{id}`, `PATCH services/{id}/toggle-status` |
+| `Accounting.Services.Delete` | `DELETE services/{id}` |
+| `Accounting.Journals.View` | `GET journals`, `GET journals/{id}` |
+| `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
+| `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
+| `Accounting.Reports.View` | `GET reports/*` |
+
+Create them with:
+
+```bash
+php artisan authentication:sync-permissions \
+  Accounting.Categories.View Accounting.Categories.Create Accounting.Categories.Edit Accounting.Categories.Delete \
+  Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
+  Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
+  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
+  Accounting.Reports.View
+```
+
+Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
+
+### Security
+
+- Routes are authenticated and authorized by default. Relax via `route.middleware` / `route.authorize` only if your app guards the prefix itself.
+- **Tenants.** A tenant named by the `{tenantId}` route segment or the `X-Tenant` header is only accepted when
+  stancl/tenancy (`tenancy()` + `tenancy.tenant_model`) can resolve it **and** the authenticated user passes the
+  `accounting-tenant-access` Gate for it. Unknown tenants return 404; denied tenants return 403; the request never
+  falls back to the default database. The package cannot know how users relate to tenants, so you must define the gate:
+
+  ```php
+  Gate::define('accounting-tenant-access', fn ($user, $tenant) => $user->tenants()->whereKey($tenant->getKey())->exists());
+  ```
+
+  Without the gate, tenant-scoped requests are denied unless `tenancy.require_gate` is `false` (only do that when
+  tenancy is already initialized and verified by your own middleware).
+- **Ledger integrity.** Posted journals and their lines cannot be updated or deleted (model guards); corrections are made by reversal.
+  Journal lines reference accounts with `ON DELETE RESTRICT`. With a shared master database there is no cross-database FK,
+  so only the current tenant's ledger is checked before an account is deleted.
+- Money is computed with bcmath (`ext-bcmath` is required), never float.
+
 ### Base route
 
 The package registers routes under the configured prefix:
@@ -506,13 +584,15 @@ The current route set is:
 - `PUT /api/accounting/services/{id}`
 - `DELETE /api/accounting/services/{id}`
 - `PATCH /api/accounting/services/{id}/toggle-status`
+- `POST /api/accounting/journals`
 - `GET /api/accounting/journals`
 - `GET /api/accounting/journals/{id}`
+- `POST /api/accounting/journals/{id}/reverse`
 - `GET /api/accounting/reports/general-ledger`
 - `GET /api/accounting/reports/trial-balance`
 - `GET /api/accounting/reports/profit-loss`
 - `GET /api/accounting/reports/balance-sheet`
-- `GET /api/accounting/reports/cash-flow`
+- `GET /api/accounting/reports/cash-flow` (not supported, returns 501)
 
 ### Accounts API
 
@@ -686,7 +766,10 @@ Example shape:
 
 #### Profit & loss
 
-`GET /api/accounting/reports/profit-loss?year=2026&month=1`
+`GET /api/accounting/reports/profit-loss?year=2026&month=1` (that month) or
+`GET /api/accounting/reports/profit-loss?start_date=2026-01-01&end_date=2026-03-31` (any range).
+
+Figures are the posted movement of revenue and expense accounts inside the period (not cumulative). Open months are included.
 
 Example shape:
 
@@ -714,7 +797,7 @@ Example shape:
         ]
       }
     ],
-    "net_profit": 155000000
+    "net_income": 155000000
   }
 }
 ```
@@ -722,6 +805,10 @@ Example shape:
 #### Balance sheet
 
 `GET /api/accounting/reports/balance-sheet?year=2026&month=1`
+
+Balances as of the end of the month, including open months. Because the package has no year-end closing journal,
+profit and loss is reported as `retained_earnings` (before the current fiscal year, see `fiscal.start_month`) and
+`current_year_earnings`; both are included in `total_equity`, so `total_assets` equals `total_liabilities_and_equity`.
 
 Example shape:
 
@@ -736,34 +823,24 @@ Example shape:
       {"category_name": "Current Liability", "balance": 85000000}
     ],
     "equity": [
-      {"category_name": "Owner Equity", "balance": 410000000}
-    ]
-  }
+      {"category_name": "Owner Equity", "balance": 300000000}
+    ],
+    "retained_earnings": 80000000,
+    "current_year_earnings": 30000000
+  },
+  "total_assets": 495000000,
+  "total_liabilities": 85000000,
+  "total_equity": 410000000,
+  "total_liabilities_and_equity": 495000000
 }
 ```
 
 #### Cash flow
 
-`GET /api/accounting/reports/cash-flow?year=2026&month=1`
-
-Example shape:
-
-```json
-{
-  "data": {
-    "operating": [
-      {"category_path": ["REVENUE", "Sales Revenue"], "balance": 250000000},
-      {"category_path": ["EXPENSE", "Operating Expense"], "balance": -95000000}
-    ],
-    "investing": [
-      {"category_path": ["ASSET", "Fixed Asset"], "balance": -20000000}
-    ],
-    "financing": [
-      {"category_path": ["LIABILITY", "Long Term Liability"], "balance": 40000000}
-    ]
-  }
-}
-```
+`GET /api/accounting/reports/cash-flow` — **not supported.** It returns HTTP 501 and `ReportService::cashFlow()` throws
+`LogicException`. The previous implementation summed P&L, liability and equity balances, which is not a cash flow
+statement. A correct indirect-method report needs cash-account and activity classification that the chart of accounts
+does not carry yet.
 
 ### Internal service methods
 
@@ -829,10 +906,40 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
 
 ## Notes for Integrators
 
-- The package uses cache tags for accounts, categories, services, and journals.
+- The package uses cache tags for accounts, categories, services, and journals. On stores without tag support (file, database) caching is skipped instead of failing.
 - `AccountingPeriodLockedException` is thrown when posting into a closed fiscal period.
-- Route handlers support an optional tenant context when the path includes `{tenantId}` and a `tenancy()` helper is available.
+- Route handlers support a tenant context from `{tenantId}` or `X-Tenant`; see [Security](#security).
 - Master data lookup is repository-driven so the same service layer works for single database, multi database, and multi tenant setups.
 - The service layer currently shows a naming mismatch between controller or request fields (`status`, `mappings`) and the `Service` model or schema (`is_active`, `accounts()`), so confirm service create or update behavior against the live app before depending on it.
-- The codebase currently includes only one feature test file for accounts; additional coverage for journals, reports, and closing would be a useful follow-up.
+- The VAT services (e.g. `SALES_CASH_VAT`) carry "11%" only in their names; the package never computes tax. Callers pass the VAT amount, so a rate change needs no code change (rename the seeded services if desired).
+- No year-end closing journal exists yet; the balance sheet derives retained/current-year earnings instead.
+
+## Testing
+
+```bash
+composer install
+composer test
+```
+
+Tests run the real package migrations on SQLite through Orchestra Testbench.
+
+## Upgrading
+
+### To 2.0
+
+Breaking changes:
+
+1. **Routes require authentication and permissions.** Default middleware is now `['api', 'auth:api']` and each route
+   checks a `can:Accounting.*` ability (see [Permissions](#permissions)). If you published `config/accounting.php`,
+   update its `route` section and add `permissions`, `tenancy` and `money` (or re-publish). Grant the permissions to your roles.
+2. **Tenant requests fail closed.** Define the `accounting-tenant-access` Gate (see [Security](#security)). Unknown tenants now return 404 instead of silently using the default database.
+3. **Run the new migrations** (`php artisan migrate`):
+   - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
+   - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
+4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
+5. Posted journals/lines throw `ImmutableJournalException` on update or delete (the old guard never fired).
+6. `JournalService::journalByMapping()` rejects negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals (`InvalidArgumentException`); zero-amount lines are skipped. Signatures are unchanged.
+7. Reversals are checked against the period of the reversal date (today), not the original journal's period.
+8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` returns 501.
+9. Requires `ext-bcmath` and Laravel 12 or 13 (Laravel 11 dropped).
 

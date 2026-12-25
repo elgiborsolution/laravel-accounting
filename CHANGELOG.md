@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased] - 2.0.0
+
+### Security
+- API routes require `auth:api` by default and a per-route `Accounting.*` permission (`can:` middleware); names configurable in `accounting.permissions`. Routes can be disabled with `accounting.route.enabled`.
+- Tenant from `{tenantId}` / `X-Tenant` fails closed (404) when it cannot be resolved and must pass the `accounting-tenant-access` Gate (403 otherwise). Cache tags are scoped to the resolved tenant.
+
+### Fixed
+- Deleting an account no longer cascades to journal lines or monthly balances (FK `RESTRICT`); the delete endpoint deactivates accounts with ledger history.
+- Posted-journal immutability guard now fires (enum vs string comparison); added delete guard and guards on journal lines of posted journals.
+- Journal numbers come from a locked `acc_journal_sequences` counter: no duplicates under concurrency or after 9,999 per month.
+- `journalByMapping()` validates amounts (negative, non-numeric, all-zero) and account existence/active/postable.
+- Money math uses bcmath instead of float in journals, balances, closing and reports.
+- Fiscal period row is locked while posting/closing; reversals check the reversal date's period.
+- `posted_by` / `closed_by` columns accept integer user ids (Postgres).
+- Cache works on stores without tag support (falls back to no caching).
+- `ClosingService` queries use the accounting transaction connection; normal-balance detection is case-insensitive.
+- Reports include open (unclosed) months; P&L covers the requested period; balance sheet includes retained and current-year earnings; general-ledger opening balance no longer requires a closed month.
+
+### Changed
+- Cash-flow report is marked not supported (HTTP 501, `LogicException`) instead of returning incorrect figures.
+- Profit & loss accepts `start_date`/`end_date`.
+- Requires PHP ^8.2, `ext-bcmath`, Laravel ^12.0|^13.0.
+
+### Added
+- Orchestra Testbench test suite running the real migrations; `composer test`; GitHub Actions CI.

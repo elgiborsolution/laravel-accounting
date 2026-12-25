@@ -11,7 +11,7 @@ use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Services\AccountBalanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class AccountControllerTest extends TestCase
 {

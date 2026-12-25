@@ -5,11 +5,13 @@ namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
+use ESolution\LaravelAccounting\Models\JournalEntryDetail;
+use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Services\AccountBalanceService;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Validation\Rule;
 
 class AccountController extends BaseController
@@ -37,11 +39,11 @@ class AccountController extends BaseController
             $cacheTags = array_values(array_unique(array_merge(
                 $cacheTags,
                 ['acc_account_categories', 'acc_journals'],
-                $tenantId ? ['acc_account_categories_tenant_'.$tenantId, 'acc_journals_tenant_'.$tenantId] : []
+                $this->tenantTag($tenantId) ? ['acc_account_categories_tenant_'.$this->tenantTag($tenantId), 'acc_journals_tenant_'.$this->tenantTag($tenantId)] : []
             )));
         }
 
-        $accounts = Cache::tags($cacheTags)->rememberForever($cacheKey, function () use ($search, $includeCategory, $includeTreeCategory, $includeBalance, $balanceYear, $balanceMonth) {
+        $accounts = AccountingCache::remember($cacheTags, $cacheKey, function () use ($search, $includeCategory, $includeTreeCategory, $includeBalance, $balanceYear, $balanceMonth) {
             $data = Account::when($search, function ($query, $search) {
                 $query->where('code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -101,10 +103,10 @@ class AccountController extends BaseController
         $cacheTags = array_values(array_unique(array_merge(
             $cacheTags,
             ['acc_account_categories', 'acc_journals'],
-            $tenantId ? ['acc_account_categories_tenant_'.$tenantId, 'acc_journals_tenant_'.$tenantId] : []
+            $this->tenantTag($tenantId) ? ['acc_account_categories_tenant_'.$this->tenantTag($tenantId), 'acc_journals_tenant_'.$this->tenantTag($tenantId)] : []
         )));
 
-        $account = Cache::tags($cacheTags)->rememberForever($cacheKey, function () use ($id, $balanceYear, $balanceMonth) {
+        $account = AccountingCache::remember($cacheTags, $cacheKey, function () use ($id, $balanceYear, $balanceMonth) {
             $acc = Account::findOrFail($id);
             $acc = app(AccountRepository::class)->attachCategories(collect([$acc]))->first();
             $balance = app(AccountBalanceService::class)->getBalances([$acc->id], $balanceYear, $balanceMonth)->get($acc->id);
@@ -153,6 +155,21 @@ class AccountController extends BaseController
 
         $account = Account::findOrFail($id);
 
+        // Ledger lines must survive: accounts with ledger history are deactivated, not deleted.
+        // shortcut: only the current transaction connection is checked; with a shared master DB other tenants' ledgers are not (the FK is absent there too).
+        if (JournalEntryDetail::query()->where('account_id', $account->id)->exists()
+            || MonthlyBalance::query()->where('account_id', $account->id)->exists()) {
+            $account->status = false;
+            $account->save();
+            $this->clearCache($tenantId);
+
+            return $this->successResponse('Account has ledger history and cannot be deleted; it was deactivated instead.', [
+                'deleted' => false,
+                'deactivated' => true,
+                'account' => $account,
+            ]);
+        }
+
         $account->delete();
         $this->clearCache($tenantId);
 
@@ -177,8 +194,8 @@ class AccountController extends BaseController
 
     protected function clearCache($tenantId = null)
     {
-        Cache::tags($this->getCacheTags($tenantId))->flush();
-        Cache::tags(array_merge(['acc_account_categories'], $tenantId ? ['acc_account_categories_tenant_'.$tenantId] : []))->flush();
+        AccountingCache::flush($this->getCacheTags($tenantId));
+        AccountingCache::flush(array_merge(['acc_account_categories'], $this->tenantTag($tenantId) ? ['acc_account_categories_tenant_'.$this->tenantTag($tenantId)] : []));
     }
 
     protected function normalizeWithParameter(mixed $with): array

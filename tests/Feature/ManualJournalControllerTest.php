@@ -8,11 +8,10 @@ use ESolution\LaravelAccounting\Models\AccountCategory;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Tests\TestCase;
+use ESolution\LaravelAccounting\Tests\TestCase;
 
 class ManualJournalControllerTest extends TestCase
 {
@@ -28,7 +27,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_creates_a_manual_journal_successfully_in_single_database_mode(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         [$debitAccount, $creditAccount] = $this->seedPostingAccounts('single');
 
@@ -85,7 +84,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_rejects_unbalanced_manual_journals(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         [$debitAccount, $creditAccount] = $this->seedPostingAccounts('single');
 
@@ -112,7 +111,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_rejects_missing_accounts(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         $response = $this->postJson('/api/accounting/journals', [
             'trx_date' => '2026-07-13',
@@ -137,7 +136,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_rejects_inactive_accounts(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         $this->seedCategory('single');
         $debitAccount = $this->createAccount('single', [
@@ -177,7 +176,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_rejects_non_postable_accounts(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         $this->seedCategory('single');
         $debitAccount = $this->createAccount('single', [
@@ -217,7 +216,7 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_rejects_closed_fiscal_periods(): void
     {
         $this->useSingleDatabaseMode('single');
-        $this->createAllAccountingTables('single');
+        $this->migrateAccounting('single');
 
         [$debitAccount, $creditAccount] = $this->seedPostingAccounts('single');
         FiscalPeriod::create([
@@ -253,8 +252,8 @@ class ManualJournalControllerTest extends TestCase
     public function test_it_supports_multi_tenant_routes_with_shared_master_data(): void
     {
         $this->useTenantWithSharedMasterMode();
-        $this->createMasterTables('master');
-        $this->createTransactionTables('tenant');
+        $this->migrateAccounting('tenant');
+        $this->registerTenant('tenant-a');
 
         $this->seedCategory('master');
         $debitAccount = $this->createAccount('master', [
@@ -389,84 +388,6 @@ class ManualJournalControllerTest extends TestCase
         DB::reconnect($name);
     }
 
-    private function createAllAccountingTables(string $connection): void
-    {
-        $this->createMasterTables($connection);
-        $this->createTransactionTables($connection);
-    }
 
-    private function createMasterTables(string $connection): void
-    {
-        $prefix = config('accounting.table_prefix', 'acc_');
 
-        Schema::connection($connection)->create($prefix.'account_categories', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('parent_id')->nullable();
-            $table->enum('type', ['asset', 'liability', 'equity', 'revenue', 'expense']);
-            $table->string('category_code', 50)->unique();
-            $table->string('category_name', 100);
-            $table->string('report_type', 50);
-            $table->integer('sequence_no')->default(0);
-            $table->boolean('status')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'accounts', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('category_id');
-            $table->string('code', 30)->unique();
-            $table->string('name', 200);
-            $table->uuid('parent_id')->nullable();
-            $table->integer('level')->default(1);
-            $table->boolean('is_postable')->default(true);
-            $table->boolean('status')->default(true);
-            $table->timestamps();
-        });
-    }
-
-    private function createTransactionTables(string $connection): void
-    {
-        $prefix = config('accounting.table_prefix', 'acc_');
-
-        Schema::connection($connection)->create($prefix.'journal_entries', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('journal_no', 100)->unique();
-            $table->date('trx_date');
-            $table->uuid('service_id')->nullable();
-            $table->string('source_type', 100)->nullable();
-            $table->uuid('source_id')->nullable();
-            $table->string('reference_no', 100)->nullable();
-            $table->text('description')->nullable();
-            $table->string('status', 20)->default('draft');
-            $table->uuid('posted_by')->nullable();
-            $table->timestamp('posted_at')->nullable();
-            $table->uuid('reversal_of_id')->nullable();
-            $table->text('reversal_reason')->nullable();
-            $table->timestamp('reversed_at')->nullable();
-            $table->boolean('is_reversal')->default(false);
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'journal_entry_details', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->uuid('journal_entry_id');
-            $table->uuid('account_id');
-            $table->decimal('debit', 18, 2)->default(0);
-            $table->decimal('credit', 18, 2)->default(0);
-            $table->text('description')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::connection($connection)->create($prefix.'fiscal_periods', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->integer('year');
-            $table->integer('month');
-            $table->date('start_date')->nullable();
-            $table->date('end_date')->nullable();
-            $table->boolean('is_closed')->default(false);
-            $table->timestamp('closed_at')->nullable();
-            $table->uuid('closed_by')->nullable();
-            $table->timestamps();
-        });
-    }
 }

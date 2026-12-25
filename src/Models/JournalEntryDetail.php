@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Exceptions\ImmutableJournalException;
+
 class JournalEntryDetail extends TransactionDataModel
 {
     protected string $baseTable = 'journal_entry_details';
@@ -18,6 +20,21 @@ class JournalEntryDetail extends TransactionDataModel
         'debit' => 'decimal:2',
         'credit' => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        $guard = function (self $detail) {
+            $headerId = $detail->getOriginal('journal_entry_id') ?? $detail->journal_entry_id;
+            $header = $headerId ? JournalEntry::query()->find($headerId) : null;
+
+            if ($header?->wasPostedOriginally()) {
+                throw new ImmutableJournalException;
+            }
+        };
+
+        static::updating($guard);
+        static::deleting($guard);
+    }
 
     public function header()
     {
