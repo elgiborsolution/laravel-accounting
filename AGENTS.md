@@ -1,0 +1,130 @@
+# elgibor-solution/laravel-accounting
+
+Double-entry accounting engine for Laravel: chart of accounts, service-mapped and manual journals,
+reversals, month/year closing and financial reports, with a guarded JSON API.
+
+## Install
+
+```bash
+composer require elgibor-solution/laravel-accounting     # needs PHP ^8.2, ext-bcmath, Laravel ^12|^13
+php artisan vendor:publish --tag=accounting-config       # optional: config/accounting.php
+php artisan vendor:publish --tag=accounting-migrations   # optional: copies to database/migrations/accounting
+php artisan migrate
+php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder"
+```
+
+- Migrations are **auto-loaded** (`loadMigrationsFrom`, console only); publishing them is optional.
+- `AccountingSeeder` seeds categories, the default COA, the ERP service catalog and service-account
+  mappings (language from `ACCOUNTING_DEFAULT_LANGUAGE`, `id` or `en`).
+- Env keys: `ACCOUNTING_DEFAULT_LANGUAGE`, `ACCOUNTING_MAX_PER_PAGE`, `ACCOUNTING_USE_SHARED_DATABASE`,
+  `ACCOUNTING_MASTER_CONNECTION`, `ACCOUNTING_RETAINED_EARNINGS_ACCOUNT`, `ACCOUNTING_ROUTES_ENABLED`,
+  `ACCOUNTING_ROUTES_AUTHORIZE`, `ACCOUNTING_TENANCY_REQUIRE_GATE`. None is required.
+- Apps must define the `accounting-tenant-access` Gate if they send `{tenantId}` / `X-Tenant` (see Invariants).
+
+## Public API
+
+Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingService` (container alias
+`laravel-accounting`): `journal()`, `coa()`, `mapping()`, `closing()`, `report()`,
+`service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`.
+
+| Class | Purpose / key methods |
+|---|---|
+| `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines); `reverse($journalId, string $reason)`; `post($id)`; `nextJournalNo($date)` |
+| `Services\ClosingService` | `closeMonth($y, $m, $userId)`, `reopenMonth(...)`, `closeThroughCurrentMonth($userId)`, `closeYear(int $fy, $userId): FiscalYearClosing`, `reopenYear(int $fy, $userId): ?JournalEntry` |
+| `Services\ReportService` | `generalLedger($accountId, $start, $end)`, `trialBalance($y, $m)`, `profitLoss($y, $m, $start?, $end?)`, `balanceSheet($y, $m)`, `cashFlow($y, $m, $start?, $end?)` |
+| `Services\AccountBalanceService` | `getBalances(array $ids, ?int $y, ?int $m)` / `getExactBalances(...)` (decimal strings) |
+| `Services\CoaService`, `MappingService`, `FiscalPeriodService` | COA tree and account (de)activation; mapping lookup by key/service; period creation |
+| `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
+| `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `STOCK_TRANSFER`, ...) |
+| `Exceptions\AccountingException` | Base of `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
+
+Models (`Models\`): `Account`, `AccountCategory`, `Service`, `ServiceAccount`, `JournalEntry`,
+`JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`.
+
+Command: `php artisan accounting:close-year {year} [--reopen] [--user=] [--tenant=]`.
+
+Routes (prefix `accounting.route.prefix`, default `api/accounting`; middleware `api, auth:api`; each route is
+also registered under `{tenantId}/`). Ability = value of `accounting.permissions.<key>`:
+
+| Method | Path | Ability | Purpose |
+|---|---|---|---|
+| GET | `categories`, `categories/{id}` | `Accounting.Categories.View` | List / show categories |
+| POST | `categories` | `Accounting.Categories.Create` | Create |
+| PUT/PATCH | `categories/{id}`, PATCH `categories/{id}/toggle-status` | `Accounting.Categories.Edit` | Update / toggle |
+| DELETE | `categories/{id}` | `Accounting.Categories.Delete` | Delete |
+| same 6 routes | `accounts...` | `Accounting.Accounts.View/Create/Edit/Delete` | Accounts (delete deactivates accounts with ledger history) |
+| same 6 routes | `services...` | `Accounting.Services.View/Create/Edit/Delete` | Accounting services + mappings |
+| GET | `journals`, `journals/{id}` | `Accounting.Journals.View` | List (`per_page` capped) / show |
+| POST | `journals` | `Accounting.Journals.Create` | Manual journal, posted immediately |
+| POST | `journals/{id}/reverse` | `Accounting.Journals.Reverse` | Reverse a posted journal |
+| GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | Reports |
+| POST | `periods/{year}/close-year` | `Accounting.Periods.CloseYear` | Year-end close |
+| POST | `periods/{year}/reopen-year` | `Accounting.Periods.ReopenYear` | Reverse year-end close |
+
+## Config (`config/accounting.php`)
+
+- `table_prefix`: prefix of all tables (`acc_`).
+- `default_language`: seed data language (`id`, `en`).
+- `max_per_page`: cap for `per_page` on `GET journals`.
+- `master_data`: `use_shared_database` + `connection` for master tables (accounts, categories, services).
+- `journal`: `auto_post` for `journalByMapping`, `number_format` (`JV/{YEAR}/{MONTH}/{SEQ}`).
+- `fiscal`: `start_month`.
+- `closing`: `retained_earnings_account` (equity account code used by year-end close).
+- `cash_flow`: category/account classification for the indirect cash-flow report.
+- `route`: `enabled`, `prefix`, `middleware`, `authorize` (adds the `can:` middleware).
+- `permissions`: route ability names, nested `resource => [action => ability]`.
+- `tenancy`: `gate` name and `require_gate` (fail closed).
+- `money`: `scale` for bcmath math (2, matches `decimal(18,2)` columns).
+
+## Permissions
+
+`Accounting.Categories.{View,Create,Edit,Delete}`, `Accounting.Accounts.{View,Create,Edit,Delete}`,
+`Accounting.Services.{View,Create,Edit,Delete}`, `Accounting.Journals.{View,Create,Reverse}`,
+`Accounting.Reports.View`, `Accounting.Periods.{CloseYear,ReopenYear}`. Renamable in
+`accounting.permissions`; a missing/empty name denies the route (fail closed).
+
+## Events
+
+None. The package dispatches no events and has no webhooks or callbacks.
+
+## Testing in apps
+
+No fake yet. Test against the real package: Orchestra Testbench (or the app's test DB) with the package
+migrations on SQLite, seed `AccountingSeeder` (or create rows with `Account::factory()`), call
+`JournalService` / the API, assert on `JournalEntry` / `JournalEntryDetail`. Use the `array` cache store or
+any store; caching is skipped on stores without tags. To bypass abilities in API tests, set
+`accounting.route.authorize` false or define Gates.
+
+## Invariants (do not break)
+
+- Money is bcmath on numeric strings via `Support\Money`, never float. Inputs are normalised with
+  `Money::of()` and rounded half away from zero to `money.scale` (2). API/report JSON returns amounts as
+  decimal strings (`"1234.50"`) since 3.0. `getBalances()` returns strings.
+- Every journal balances (debit = credit) or is rejected (`UnbalancedJournalException` / validation error).
+  Mapped amounts must be >= 0 (zero lines are skipped); manual lines > 0; accounts active and postable.
+- Posted journals and their lines are immutable (model guards on update/delete; no lines added to a posted
+  journal). Corrections only by `reverse()`, once per journal. Query-builder mass writes bypass the guards:
+  never write ledger tables that way.
+- Journal numbers come from the locked `acc_journal_sequences` counter. Posting/closing lock the fiscal
+  period row; closed periods reject postings (`PeriodLockedException`).
+- `journalByMapping()` is **not** idempotent: it does not check `source_type`/`source_id`. Callers dedupe
+  (laravel-inventory checks `acc_journal_entries` by `source_type`+`source_id` under a lock before posting).
+- Inventory bridge contract (used by `elgibor-solution/laravel-inventory`'s `LaravelAccountingJournalGateway`):
+  `JournalService::journalByMapping($payload)` returning a model with `id`; `JournalService::reverse($id,
+  $reason)`; direct reads of `<table_prefix>journal_entries` columns `id`, `source_type`, `source_id`
+  (string(64)), `is_reversal`, `reversal_of_id`; `services.service_code`; and `service_accounts` fields
+  (`service_id`, `mapping_key`, `is_dynamic`, `account_id`). Dynamic mapping keys take the payload `account_id`, others use the mapped
+  account. Renaming these signatures, columns or semantics breaks inventory.
+- No approval-flow integration in this package.
+- Permissions are three PascalCase segments `Module.Resource.Action`.
+- Tenancy: a `{tenantId}` / `X-Tenant` tenant must resolve through stancl/tenancy and pass the
+  `accounting-tenant-access` Gate; otherwise 404/403. Never fall back to the default database.
+- Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
+  before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
+
+## Working on this repo
+
+- `composer install`, `composer test` (PHPUnit + Testbench, SQLite, real migrations), `composer validate --strict`, `composer audit`.
+- Tests: `tests/Feature`, helpers in `tests/Support` (`FakeTenancy`, `SeedsLedger`).
+- CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12, PHP 8.4 / Laravel 13.
+- CHANGELOG.md (Keep a Changelog) entry per change; SemVer, tags without prefix (`3.1.0`). Breaking change -> major.

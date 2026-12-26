@@ -1,0 +1,29 @@
+# elgibor-solution/laravel-accounting
+
+> Double-entry accounting engine for Laravel 12/13 (PHP 8.2+, ext-bcmath): chart of accounts, journals created from service account mappings or manually, reversals, month and year-end closing, and general ledger, trial balance, profit and loss, balance sheet and cash-flow reports. Ships a JSON API under `api/accounting` guarded by `auth:api` and `Accounting.*` permissions. Money is bcmath decimal strings, never float.
+
+- Migrations are auto-loaded; seed `AccountingSeeder` for the default COA and ERP service catalog.
+- Posted journals are immutable; corrections are reversals.
+- No events. `journalByMapping()` is not idempotent; callers dedupe by `source_type`/`source_id`.
+- laravel-inventory posts stock journals through `JournalService::journalByMapping()` / `reverse()`.
+
+## Docs
+
+- [README](https://github.com/elgiborsolution/laravel-accounting/blob/main/README.md): install, config, API, permissions, upgrading
+- [AGENTS.md](https://github.com/elgiborsolution/laravel-accounting/blob/main/AGENTS.md): public API, invariants, bridge contract
+- [CHANGELOG](https://github.com/elgiborsolution/laravel-accounting/blob/main/CHANGELOG.md)
+- [Config](https://github.com/elgiborsolution/laravel-accounting/blob/main/config/accounting.php)
+- [Routes](https://github.com/elgiborsolution/laravel-accounting/blob/main/routes/api.php)
+- [Docs index](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/README.md)
+- [Journal engine](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/journal-engine.md)
+- [Mapping engine](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/mapping-engine.md)
+- [Services](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/services.md)
+- [Reference](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/reference.md)
+
+## Optional
+
+- [Architecture](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/architecture.md)
+- [Technical design](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/technical-design.md)
+- [Extension guide](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/extension-guide.md)
+- [Sales with VAT example](https://github.com/elgiborsolution/laravel-accounting/blob/main/penjualan_ppn.md)
+- [Postman collection](https://github.com/elgiborsolution/laravel-accounting/blob/main/postman_collection.json)
