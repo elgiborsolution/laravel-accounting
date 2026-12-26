@@ -2,13 +2,14 @@
 
 namespace ESolution\LaravelAccounting\Exceptions;
 
+use ElgiborSolution\Support\Contracts\ApiException;
 use Exception;
 
 /**
  * Base for domain errors. API routes render these as JSON with the HTTP
  * status and stable machine-readable `code` below; messages are safe to show.
  */
-abstract class AccountingException extends Exception
+abstract class AccountingException extends Exception implements ApiException
 {
     /** HTTP status for API responses. */
     public const STATUS = 422;

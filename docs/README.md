@@ -21,7 +21,7 @@ This documentation is the main technical reference for the package. It now uses 
 - Models: `AccountCategory`, `Account`, `Service`, `ServiceAccount`, `JournalEntry`, `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `ReportMapping`
 - Enums: `AccountingServiceCode`, `JournalStatus`, `NormalBalance`, `ReportType`
 - Traits: `ApiResponse`, `HasUuid`
-- Exception: `AccountingPeriodLockedException`
+- Exceptions: `AccountingException` and subclasses (e.g. `PeriodLockedException`)
 - Controllers: account category, account, service, journal, report
 - Seeders: default COA, default services, default service-account mappings
 

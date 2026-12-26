@@ -6,8 +6,8 @@ reversals, month/year closing and financial reports, with a guarded JSON API.
 ## Install
 
 ```bash
-composer require elgibor-solution/laravel-accounting     # needs PHP ^8.2, ext-bcmath, Laravel ^12|^13
-php artisan vendor:publish --tag=accounting-config       # optional: config/accounting.php
+composer require elgibor-solution/laravel-accounting     # needs PHP ^8.3, ext-bcmath, Laravel ^12|^13, laravel-support ^1.0
+php artisan accounting:install                           # publishes accounting-config, prints next steps (--force overwrites)
 php artisan vendor:publish --tag=accounting-migrations   # optional: copies to database/migrations/accounting
 php artisan migrate
 php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder"
@@ -18,8 +18,10 @@ php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\Accoun
   mappings (language from `ACCOUNTING_DEFAULT_LANGUAGE`, `id` or `en`).
 - Env keys: `ACCOUNTING_DEFAULT_LANGUAGE`, `ACCOUNTING_MAX_PER_PAGE`, `ACCOUNTING_USE_SHARED_DATABASE`,
   `ACCOUNTING_MASTER_CONNECTION`, `ACCOUNTING_RETAINED_EARNINGS_ACCOUNT`, `ACCOUNTING_ROUTES_ENABLED`,
-  `ACCOUNTING_ROUTES_AUTHORIZE`, `ACCOUNTING_TENANCY_REQUIRE_GATE`. None is required.
-- Apps must define the `accounting-tenant-access` Gate if they send `{tenantId}` / `X-Tenant` (see Invariants).
+  `ACCOUNTING_ROUTES_AUTHORIZE`. None is required. Shared (laravel-support): `ELGIBOR_RESPONSE_ENVELOPE`,
+  `ELGIBOR_TENANT_USER_ATTRIBUTE`.
+- Multi-tenant apps define the `elgibor.tenant-access` Gate (receives the tenant key string) or rely on the
+  user's tenant attribute if they send `{tenantId}` / `X-Tenant` (see Invariants).
 
 ## Public API
 
@@ -41,9 +43,10 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 Models (`Models\`): `Account`, `AccountCategory`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`.
 
-Command: `php artisan accounting:close-year {year} [--reopen] [--user=] [--tenant=]`.
+Commands: `php artisan accounting:close-year {year} [--reopen] [--user=] [--tenant=]`, `php artisan accounting:install [--force]`.
 
-Routes (prefix `accounting.route.prefix`, default `api/accounting`; middleware `api, auth:api`; each route is
+Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
+`api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
 also registered under `{tenantId}/`). Ability = value of `accounting.permissions.<key>`. Full spec with request/response schemas: `docs/openapi.json`.
 
 | Method | Path | Ability | Purpose |
@@ -71,10 +74,12 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `fiscal`: `start_month`.
 - `closing`: `retained_earnings_account` (equity account code used by year-end close).
 - `cash_flow`: category/account classification for the indirect cash-flow report.
-- `route`: `enabled`, `prefix`, `middleware`, `authorize` (adds the `can:` middleware).
+- `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
-- `tenancy`: `gate` name and `require_gate` (fail closed).
 - `money`: `scale` for bcmath math (2, matches `decimal(18,2)` columns).
+- `removed_env`: names of removed env vars still set (read by `LegacyConfig`; do not edit).
+- Removed in 4.0: `route`, `tenancy` (customized values throw `LegacyConfigException`, see UPGRADE.md). Tenancy and the
+  envelope switch live in `config/elgibor.php` (laravel-support).
 
 ## Permissions
 
@@ -93,7 +98,8 @@ No fake yet. Test against the real package: Orchestra Testbench (or the app's te
 migrations on SQLite, seed `AccountingSeeder` (or create rows with `Account::factory()`), call
 `JournalService` / the API, assert on `JournalEntry` / `JournalEntryDetail`. Use the `array` cache store or
 any store; caching is skipped on stores without tags. To bypass abilities in API tests, set
-`accounting.route.authorize` false or define Gates.
+`accounting.routes.authorize` false or define Gates. Tenant routes need stancl/tenancy (or a `tenancy()` stand-in,
+see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
 
 ## Invariants (do not break)
 
@@ -122,15 +128,23 @@ any store; caching is skipped on stores without tags. To bypass abilities in API
   account. Renaming these signatures, columns or semantics breaks inventory.
 - No approval-flow integration in this package.
 - Permissions are three PascalCase segments `Module.Resource.Action`.
-- Tenancy: a `{tenantId}` / `X-Tenant` tenant must resolve through stancl/tenancy and pass the
-  `accounting-tenant-access` Gate; otherwise 404/403. Never fall back to the default database.
+- Tenancy: never read `X-Tenant` / `{tenantId}` for authorization yourself; use laravel-support's `TenantResolver`
+  (`named()` on package routes only, then lookup, then `allows()` on the model's `getTenantKey()`; no user = must
+  equal the trusted attribute). Unknown = 404, denied = 403; never fall back to the default database. Jobs and
+  commands name their tenant with `runAs()` / `--tenant`.
+- Responses: both envelope modes are supported and tested; off = byte-identical legacy (golden fixtures in
+  `tests/Fixtures/legacy/responses.json`, re-record only on purpose). The legacy `AccountingExceptionResponder` and
+  `Traits\ApiResponse` stay for off mode; with the envelope on they step aside on package routes.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 
 ## Working on this repo
 
-- `composer install`, `composer test` (PHPUnit + Testbench, SQLite, real migrations), `composer validate --strict`, `composer audit`.
+- `composer install`, `composer test` (PHPUnit + Testbench, SQLite, real migrations), `composer validate --strict`, `composer audit`,
+  `composer analyse` (PHPStan level 5 + `phpstan-baseline.neon`; fix new findings instead of baselining),
+  `vendor/bin/esol-lint readme README.md`, `vendor/bin/esol-lint money src`.
 - Tests: `tests/Feature`, helpers in `tests/Support` (`FakeTenancy`, `SeedsLedger`).
 - `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
-- CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12, PHP 8.4 / Laravel 13.
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13; OpenAPI, PHPStan, README and money lint in the 8.4/13 cell.
+- Breaking changes need an `UPGRADE.md` section.
 - CHANGELOG.md (Keep a Changelog) entry per change; SemVer, tags without prefix (`3.1.0`). Breaking change -> major.

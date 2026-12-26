@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Tests;
 
+use ElgiborSolution\Support\SupportServiceProvider;
 use ESolution\LaravelAccounting\AccountingServiceProvider;
 use ESolution\LaravelAccounting\Tests\Support\FakeTenancy;
 use ESolution\LaravelAccounting\Tests\Support\FakeTenant;
@@ -20,6 +21,7 @@ class TestCase extends BaseTestCase
     protected function getPackageProviders($app)
     {
         return [
+            SupportServiceProvider::class,
             AccountingServiceProvider::class,
         ];
     }
@@ -45,8 +47,8 @@ class TestCase extends BaseTestCase
 
         FakeTenancy::reset();
 
-        Gate::before(fn ($user = null, string $ability = '') => $this->grantAllAbilities && ! str_starts_with($ability, 'accounting-') ? true : null);
-        Gate::define('accounting-tenant-access', fn ($user, $tenant) => true);
+        Gate::before(fn ($user = null, string $ability = '') => $this->grantAllAbilities && ! str_starts_with($ability, 'accounting-') && ! str_starts_with($ability, 'elgibor.') ? true : null);
+        Gate::define('elgibor.tenant-access', fn ($user, string $tenant) => true);
 
         $this->actingAs($this->makeUser(1), 'api');
     }

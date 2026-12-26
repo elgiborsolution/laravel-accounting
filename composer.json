@@ -9,12 +9,15 @@
         }
     ],
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "ext-bcmath": "*",
+        "elgibor-solution/laravel-support": "^1.0",
         "laravel/framework": "^12.0|^13.0"
     },
     "require-dev": {
         "dedoc/scramble": "0.13.55",
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.25",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.0"
     },
@@ -34,11 +37,13 @@
     "scripts": {
         "test": "phpunit",
         "openapi": "php tools/openapi.php",
-        "openapi:check": "php tools/openapi.php --check"
+        "openapi:check": "php tools/openapi.php --check",
+        "analyse": "phpstan analyse --memory-limit=1G"
     },
     "scripts-descriptions": {
         "openapi": "Regenerate docs/openapi.json",
-        "openapi:check": "Fail if docs/openapi.json is out of date"
+        "openapi:check": "Fail if docs/openapi.json is out of date",
+        "analyse": "PHPStan level 5 (with baseline)"
     },
     "extra": {
         "laravel": {
@@ -55,5 +60,11 @@
         "sort-packages": true
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/elgiborsolution/laravel-support"
+        }
+    ]
 }

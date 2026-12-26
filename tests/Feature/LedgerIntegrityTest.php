@@ -3,7 +3,7 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Enums\JournalStatus;
-use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -291,7 +291,7 @@ class LedgerIntegrityTest extends TestCase
         app(\ESolution\LaravelAccounting\Services\FiscalPeriodService::class)->ensureForDate(now());
         FiscalPeriod::where('year', 2026)->where('month', 8)->update(['is_closed' => true]);
 
-        $this->expectException(AccountingPeriodLockedException::class);
+        $this->expectException(PeriodLockedException::class);
         app(JournalService::class)->reverse($journal->id, 'too late');
     }
 

@@ -384,7 +384,7 @@
     "info": {
         "description": "Enterprise-grade accounting engine for Laravel applications.",
         "title": "elgibor-solution/laravel-accounting",
-        "version": "3.x"
+        "version": "4.x"
     },
     "openapi": "3.1.2",
     "paths": {

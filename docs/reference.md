@@ -187,13 +187,13 @@ Public methods:
 
 ### API Rules
 
-- Base prefix: `config('accounting.route.prefix', 'api/accounting')`
-- Middleware: `config('accounting.route.middleware', ['api'])`
+- Base prefix: `config('accounting.routes.prefix', 'api/accounting')`
+- Middleware: `config('accounting.routes.middleware', ['api', 'auth:api'])` + `accounting.api.exceptions`
 - Every endpoint is registered twice:
   - non-tenant form: `/api/accounting/...`
   - tenant-aware form: `/api/accounting/{tenantId}/...`
-- Auth is not enforced by the package routes themselves. If the host app needs auth, add it through route middleware.
-- Standard success responses use the package envelope:
+- Routes require `auth:api` and a `can:Accounting.*` ability by default (see README "Permissions").
+- With `ELGIBOR_RESPONSE_ENVELOPE` off (default), success responses use the legacy package format (with it on, the laravel-support envelope adds `errors: null`; see README):
 
 ```json
 {

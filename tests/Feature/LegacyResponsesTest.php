@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
+use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Services\ClosingService;
 use ESolution\LaravelAccounting\Tests\Support\SeedsLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
@@ -9,6 +10,7 @@ use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -85,6 +87,18 @@ class LegacyResponsesTest extends TestCase
             $this->assertSame($legacy[$case]['status'], $response['status'], "status unchanged: {$case}");
             $this->assertSame(self::envelopeOf($legacy[$case]), json_decode($response['body'], true), "envelope: {$case}");
         }
+    }
+
+    public function test_on_mode_keeps_legacy_bodies_on_host_routes(): void
+    {
+        config(['elgibor.responses.envelope' => true]);
+        // A host route (not registered by the package) that uses the legacy middleware keeps the 3.x body.
+        Route::middleware('accounting.api.exceptions')->get('/api/accounting/_host/locked', fn () => throw new PeriodLockedException);
+
+        $this->getJson('/api/accounting/_host/locked')->assertStatus(409)->assertExactJson([
+            'status' => 409, 'message' => 'Accounting period is closed and locked for modifications.',
+            'code' => 'ACCOUNTING_PERIOD_LOCKED', 'errors' => null, 'data' => null,
+        ]);
     }
 
     /** @param  array{status: int, body: string}  $legacy */
@@ -230,12 +244,11 @@ class LegacyResponsesTest extends TestCase
 
         // Tenant routes ({tenantId}/ duplicates and the X-Tenant header)
         $rec('tenant_route_200', $this->getJson("{$p}/tenant-a/services"));
-        $rec('tenant_header_200', $this->withHeader('X-Tenant', 'tenant-a')->getJson("{$p}/services"));
+        $rec('tenant_header_200', $this->getJson("{$p}/services", ['X-Tenant' => 'tenant-a']));
         $rec('tenant_route_404_unknown', $this->getJson("{$p}/no-such-tenant/services"));
         $this->actingAs($this->makeUser(2), 'api');
         $rec('tenant_route_403_denied', $this->getJson("{$p}/tenant-a/services"));
         $this->actingAs($this->makeUser(1), 'api');
-        $this->defaultHeaders = [];
 
         // Server error from the database (package responder: own body in off mode)
         Schema::drop('acc_services');
