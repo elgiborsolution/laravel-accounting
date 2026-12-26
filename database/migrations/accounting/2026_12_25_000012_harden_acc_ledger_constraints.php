@@ -22,7 +22,7 @@ return new class extends Migration
             }
 
             // Guarded so a rerun after a partial failure (MySQL DDL is not transactional) completes.
-            if (Schema::hasForeignKey($prefix.$table, ['account_id'])) {
+            if ($this->hasForeignKey($prefix.$table, ['account_id'])) {
                 Schema::table($prefix.$table, function (Blueprint $blueprint) {
                     $blueprint->dropForeign(['account_id']);
                 });
@@ -73,5 +73,17 @@ return new class extends Migration
                     ->cascadeOnDelete();
             });
         }
+    }
+
+    // Schema::hasForeignKey() is missing on older Laravel 12; match by name or columns (SQLite has no names).
+    private function hasForeignKey(string $table, string|array $key): bool
+    {
+        foreach (Schema::getForeignKeys($table) as $fk) {
+            if (is_string($key) ? strcasecmp((string) ($fk['name'] ?? ''), $key) === 0 : $fk['columns'] === $key) {
+                return true;
+            }
+        }
+
+        return false;
     }
 };
