@@ -46,7 +46,7 @@ class JournalController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $page = $request->query('page', 1);
-        $perPage = $request->query('per_page', 15);
+        $perPage = min(max((int) $request->query('per_page', 15), 1), max((int) config('accounting.max_per_page', 100), 1));
         $search = $request->query('search');
         $startDate = $request->query('start_date');
         $endDate = $request->query('end_date');

@@ -10,6 +10,10 @@ return new class extends Migration
     {
         $prefix = config('accounting.table_prefix', 'acc_');
 
+        if (Schema::hasTable($prefix.'journal_sequences')) {
+            return;
+        }
+
         Schema::create($prefix.'journal_sequences', function (Blueprint $blueprint) {
             // e.g. "JV/2026/12/{SEQ}": one counter per number-format period
             $blueprint->string('key', 150)->primary();
