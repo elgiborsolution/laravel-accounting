@@ -30,10 +30,10 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | Class | Purpose / key methods |
 |---|---|
 | `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines); `reverse($journalId, string $reason)`; `post($id)`; `nextJournalNo($date)` |
-| `Services\ClosingService` | `closeMonth($y, $m, $userId)`, `reopenMonth(...)`, `closeThroughCurrentMonth($userId)`, `closeYear(int $fy, $userId): FiscalYearClosing`, `reopenYear(int $fy, $userId): ?JournalEntry` |
-| `Services\ReportService` | `generalLedger($accountId, $start, $end)`, `trialBalance($y, $m)`, `profitLoss($y, $m, $start?, $end?)`, `balanceSheet($y, $m)`, `cashFlow($y, $m, $start?, $end?)` |
-| `Services\AccountBalanceService` | `getBalances(array $ids, ?int $y, ?int $m)` / `getExactBalances(...)` (decimal strings) |
-| `Services\CoaService`, `MappingService`, `FiscalPeriodService` | COA tree and account (de)activation; mapping lookup by key/service; period creation |
+| `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `reopenMonth($year, $month, $userId = null)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry`, `fiscalYearRange(int $fiscalYear): array` |
+| `Services\ReportService` | `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow($year, $month, $startDate = null, $endDate = null)` |
+| `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection` / `getExactBalances(` same `)` (decimal strings) |
+| `Services\CoaService`, `MappingService`, `FiscalPeriodService` | `CoaService`: `createAccount(array $data)`, `getTree()`, `activateAccount($id)`, `deactivateAccount($id)`; `MappingService`: `findByKey(string $key)`, `getByService($serviceId)`; `FiscalPeriodService`: `ensureForDate($date)`, `ensureThroughCurrentMonth(?Carbon $fromDate = null)`, `ensureForJournalDate($date)` |
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `STOCK_TRANSFER`, ...) |
 | `Exceptions\AccountingException` | Base of `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
