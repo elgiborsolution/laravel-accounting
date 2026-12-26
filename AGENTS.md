@@ -36,7 +36,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\CoaService`, `MappingService`, `FiscalPeriodService` | `CoaService`: `createAccount(array $data)`, `getTree()`, `activateAccount($id)`, `deactivateAccount($id)`; `MappingService`: `findByKey(string $key)`, `getByService($serviceId)`; `FiscalPeriodService`: `ensureForDate($date)`, `ensureThroughCurrentMonth(?Carbon $fromDate = null)`, `ensureForJournalDate($date)` |
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `STOCK_TRANSFER`, ...) |
-| `Exceptions\AccountingException` | Base of `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
+| `Exceptions\AccountingException` | Base of `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
 
 Models (`Models\`): `Account`, `AccountCategory`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`.
@@ -108,8 +108,10 @@ any store; caching is skipped on stores without tags. To bypass abilities in API
 - Journal numbers come from the locked `acc_journal_sequences` counter. Posting/closing lock the fiscal
   period row; closed periods reject postings (`PeriodLockedException`).
 - `journalByMapping()` is idempotent only when the caller passes `idempotency_key` (string, max 191; unique
-  index on `acc_journal_entries.idempotency_key`): the same key returns the first journal and writes nothing,
-  also under concurrency and after the period closed. Without a key it does not dedupe (it does not check
+  index on `acc_journal_entries.idempotency_key`): the same key returns the first journal (even if reversed
+  since) and writes nothing, also after the period closed. Concurrent duplicates resolve to the winner only
+  outside a caller transaction; inside one they may throw `DuplicateJournalException` (409, retry later).
+  The column is only written when a key is given (keyless calls work before the migration). Without a key it does not dedupe (it does not check
   `source_type`/`source_id`); laravel-inventory checks `acc_journal_entries` by `source_type`+`source_id`
   under a lock before posting. Use a stable key per external event (e.g. `bca:<transaction id>`).
 - Inventory bridge contract (used by `elgibor-solution/laravel-inventory`'s `LaravelAccountingJournalGateway`):

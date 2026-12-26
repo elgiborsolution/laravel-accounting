@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
+use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -59,12 +61,57 @@ class JournalIdempotencyTest extends TestCase
     public function test_concurrent_insert_of_the_same_key_returns_the_winner(): void
     {
         $winner = $this->journal('race-1');
-        // The loser checked before the winner committed: its pre-check misses, the unique index rejects its insert.
+        // Not a real race (single SQLite connection): simulates the loser's pre-check missing a winner that
+        // committed just after it, so the unique index rejects the insert and the catch path is exercised.
         $this->app->bind(JournalService::class, RacingJournalService::class);
 
         $this->assertSame($winner->id, $this->journal('race-1')->id);
         $this->assertSame(1, JournalEntry::count());
         $this->assertSame(2, JournalEntryDetail::count());
+    }
+
+    public function test_duplicate_whose_winner_is_invisible_throws_a_typed_exception(): void
+    {
+        $this->journal('race-2');
+        // Inside a caller's REPEATABLE READ / SERIALIZABLE transaction the winner may stay invisible after the
+        // duplicate-key error; simulated by a lookup that never finds it.
+        $this->app->bind(JournalService::class, BlindJournalService::class);
+
+        try {
+            $this->journal('race-2');
+            $this->fail('Expected DuplicateJournalException.');
+        } catch (DuplicateJournalException $e) {
+            $this->assertSame('race-2', $e->idempotencyKey);
+            $this->assertSame(409, $e->status());
+        }
+
+        $this->assertSame(1, JournalEntry::count());
+    }
+
+    public function test_non_scalar_or_too_long_keys_are_rejected(): void
+    {
+        foreach ([['a'], str_repeat('x', 192), 1.5, true] as $bad) {
+            try {
+                $this->journal($bad);
+                $this->fail('Accepted idempotency_key '.json_encode($bad));
+            } catch (InvalidJournalLineException) {
+            }
+        }
+
+        $this->assertSame('42', $this->journal(42)->idempotency_key);
+        $this->assertSame('0', $this->journal('0')->idempotency_key);
+        $this->assertSame(2, JournalEntry::count());
+    }
+
+    public function test_keyless_call_works_before_the_migration_ran(): void
+    {
+        Schema::table('acc_journal_entries', function ($table) {
+            $table->dropUnique(['idempotency_key']);
+            $table->dropColumn('idempotency_key');
+        });
+
+        $this->assertNotNull($this->journal(null)->id);
+        $this->assertSame(1, JournalEntry::count());
     }
 
     public function test_idempotency_key_has_a_unique_index_and_the_migration_reruns(): void
@@ -79,7 +126,7 @@ class JournalIdempotencyTest extends TestCase
         $this->assertCount(1, $unique());
     }
 
-    private function journal(?string $key): JournalEntry
+    private function journal(mixed $key): JournalEntry
     {
         return app(JournalService::class)->journalByMapping(array_filter([
             'service_code' => 'TEST_SALE',
@@ -106,5 +153,13 @@ class RacingJournalService extends JournalService
         }
 
         return parent::findByIdempotencyKey($key);
+    }
+}
+
+class BlindJournalService extends JournalService
+{
+    protected function findByIdempotencyKey(string $key): ?JournalEntry
+    {
+        return null;
     }
 }

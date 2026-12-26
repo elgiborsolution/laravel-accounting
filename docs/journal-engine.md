@@ -18,7 +18,7 @@ Draft journals are created by:
 
 `journalByMapping()` creates a journal with `status = draft` and detail rows, then optionally auto-posts it if `accounting.journal.auto_post` is enabled.
 
-With an optional `idempotency_key` in the payload, a repeated call with the same key returns the existing journal without writing (unique index on `acc_journal_entries.idempotency_key`; a concurrent duplicate insert is caught and resolved to the winner). Without a key every call creates a journal.
+With an optional `idempotency_key` in the payload, a repeated call with the same key returns the existing journal without writing, even if it was reversed since (unique index on `acc_journal_entries.idempotency_key`; outside a caller transaction a concurrent duplicate resolves to the winner, inside one it may throw `DuplicateJournalException`, retry after the transaction). Without a key every call creates a journal.
 
 `journalByMapping()` resolves master data first through repositories, so service and mapping lookup can target a shared master connection while the journal header and details stay on the active application or tenant connection.
 
