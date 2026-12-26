@@ -584,7 +584,7 @@ Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting
   The guards run on model events only: query-builder mass `update()`/`delete()` (e.g. `JournalEntry::query()->update(...)`, `DB::table(...)`) bypasses them, so do not write to the ledger tables that way.
   Journal lines reference accounts with `ON DELETE RESTRICT`. With a shared master database there is no cross-database FK,
   so only the current tenant's ledger is checked before an account is deleted.
-- Money is computed with bcmath (`ext-bcmath` is required), never float.
+- Money is computed with bcmath (`ext-bcmath` is required), never float, and returned in JSON as exact decimal strings (e.g. `"1234.50"`).
 
 ### Base route
 
@@ -758,7 +758,7 @@ Sample response shape:
       "name": "Kas",
       "category_path": ["ASSET", "Current Asset", "Cash & Cash Equivalent"]
     },
-    "opening_balance": 0,
+    "opening_balance": "0.00",
     "details": []
   }
 }
@@ -778,15 +778,15 @@ Example shape:
     {
       "type": "ASSET",
       "category_name": "Current Asset",
-      "balance": 175000000,
+      "balance": "175000000.00",
       "children": [
         {
           "category_name": "Cash & Cash Equivalent",
-          "balance": 150000000,
+          "balance": "150000000.00",
           "accounts": [
-            {"code": "1000", "name": "Kas", "balance": 10000000},
-            {"code": "1010", "name": "Bank BCA", "balance": 90000000},
-            {"code": "1011", "name": "Bank Mandiri", "balance": 50000000}
+            {"code": "1000", "name": "Kas", "balance": "10000000.00"},
+            {"code": "1010", "name": "Bank BCA", "balance": "90000000.00"},
+            {"code": "1011", "name": "Bank Mandiri", "balance": "50000000.00"}
           ]
         }
       ]
@@ -810,25 +810,25 @@ Example shape:
     "revenue": [
       {
         "category_name": "Sales Revenue",
-        "balance": 250000000,
+        "balance": "250000000.00",
         "accounts": [
-          {"code": "4001", "name": "Penjualan Retail", "balance": 180000000},
-          {"code": "4002", "name": "Penjualan Online", "balance": 70000000}
+          {"code": "4001", "name": "Penjualan Retail", "balance": "180000000.00"},
+          {"code": "4002", "name": "Penjualan Online", "balance": "70000000.00"}
         ]
       }
     ],
     "expense": [
       {
         "category_name": "Operating Expense",
-        "balance": 95000000,
+        "balance": "95000000.00",
         "children": [
-          {"category_name": "Salary Expense", "balance": 60000000},
-          {"category_name": "Electricity Expense", "balance": 20000000},
-          {"category_name": "Water Expense", "balance": 15000000}
+          {"category_name": "Salary Expense", "balance": "60000000.00"},
+          {"category_name": "Electricity Expense", "balance": "20000000.00"},
+          {"category_name": "Water Expense", "balance": "15000000.00"}
         ]
       }
     ],
-    "net_income": 155000000
+    "net_income": "155000000.00"
   }
 }
 ```
@@ -848,22 +848,22 @@ Example shape:
 {
   "data": {
     "asset": [
-      {"category_name": "Current Asset", "balance": 175000000},
-      {"category_name": "Fixed Asset", "balance": 320000000}
+      {"category_name": "Current Asset", "balance": "175000000.00"},
+      {"category_name": "Fixed Asset", "balance": "320000000.00"}
     ],
     "liability": [
-      {"category_name": "Current Liability", "balance": 85000000}
+      {"category_name": "Current Liability", "balance": "85000000.00"}
     ],
     "equity": [
-      {"category_name": "Owner Equity", "balance": 300000000}
+      {"category_name": "Owner Equity", "balance": "300000000.00"}
     ],
-    "retained_earnings": 80000000,
-    "current_year_earnings": 30000000
+    "retained_earnings": "80000000.00",
+    "current_year_earnings": "30000000.00"
   },
-  "total_assets": 495000000,
-  "total_liabilities": 85000000,
-  "total_equity": 410000000,
-  "total_liabilities_and_equity": 495000000
+  "total_assets": "495000000.00",
+  "total_liabilities": "85000000.00",
+  "total_equity": "410000000.00",
+  "total_liabilities_and_equity": "495000000.00"
 }
 ```
 
@@ -887,12 +887,12 @@ ancestor category code is listed (`cash_categories` default `CASH_CASH_EQUIVALEN
   "method": "indirect",
   "period": {"start_date": "2026-01-01", "end_date": "2026-01-31"},
   "data": {
-    "operating": {"net_income": 2100, "adjustments": [{"code": "1101", "name": "Accounts Receivable", "amount": -2000}], "total_operating": 1000},
-    "investing": {"items": [{"code": "1230", "amount": -4000}], "total_investing": -4000},
-    "financing": {"items": [{"code": "3000", "amount": 10000}], "total_financing": 12000}
+    "operating": {"net_income": "2100.00", "adjustments": [{"code": "1101", "name": "Accounts Receivable", "amount": "-2000.00"}], "total_operating": "1000.00"},
+    "investing": {"items": [{"code": "1230", "amount": "-4000.00"}], "total_investing": "-4000.00"},
+    "financing": {"items": [{"code": "3000", "amount": "10000.00"}], "total_financing": "12000.00"}
   },
-  "net_change_in_cash": 9000,
-  "reconciliation": {"opening_cash": 0, "net_change_in_cash": 9000, "closing_cash": 9000, "difference": 0, "is_reconciled": true}
+  "net_change_in_cash": "9000.00",
+  "reconciliation": {"opening_cash": "0.00", "net_change_in_cash": "9000.00", "closing_cash": "9000.00", "difference": "0.00", "is_reconciled": true}
 }
 ```
 
@@ -993,6 +993,18 @@ composer test
 Tests run the real package migrations on SQLite through Orchestra Testbench.
 
 ## Upgrading
+
+### To 3.0
+
+Breaking change: every money amount in API and report JSON (account `balance.*`, general-ledger `opening_balance`,
+trial balance, profit & loss, balance sheet and cash flow `balance` / `total_*` / `net_income` / `amount` / reconciliation
+values) is now an exact decimal **string** at the money scale (`accounting.money.scale`, default 2), e.g. `"1234.50"`
+instead of the JSON number `1234.5`. JSON numbers are IEEE doubles and silently lose cents above about 2^53 / 100.
+
+- Frontends: parse amounts with a decimal library (e.g. `decimal.js`, `big.js`), not `parseFloat`/`Number`, when you do math on them; display them as-is.
+- PHP callers: `AccountBalanceService::getBalances()` now returns the same strings as `getExactBalances()`; use bcmath or `Support\Money` for math.
+- `Support\Money::toFloat()` was removed.
+- Flush the application cache after upgrading (`php artisan cache:clear`): cached account balances from 2.x hold floats.
 
 ### To 2.0
 

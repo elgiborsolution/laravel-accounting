@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-26
+
+### Changed (breaking)
+- API and report JSON return every money amount as an exact decimal string at the money scale (e.g. `"1234.50"`) instead of a float, so large balances and sums keep every cent. Affects account `balance.*`, general ledger `opening_balance`, trial balance, profit & loss, balance sheet and cash flow.
+- `AccountBalanceService::getBalances()` returns decimal strings (same as `getExactBalances()`).
+
+### Removed
+- `Support\Money::toFloat()`.
+
+### Fixed
+- Closed monthly balances are read from the raw column value, so drivers that return floats (SQLite) no longer round balances to 14 significant digits.
+
+### Upgrading from 2.x
+- Amounts are now strings like `"1234.50"`. Frontends should parse them with a decimal library (e.g. `decimal.js`, `big.js`), not `parseFloat`, for exact math. PHP callers of `getBalances()` get strings; use bcmath / `Money`. Clear the cache after deploying (cached balances hold floats). See README "Upgrading → To 3.0".
+
 ## [2.0.0] - 2026-12-25
 
 ### Security

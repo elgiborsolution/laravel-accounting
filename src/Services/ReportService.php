@@ -71,7 +71,7 @@ class ReportService
                     'category_path' => $category ? $this->categories->buildLineage($category)->map(fn ($node) => $node->category_name)->all() : [],
                 ]
             ),
-            'opening_balance' => Money::toFloat($openingBalance),
+            'opening_balance' => $openingBalance,
             'details' => $details,
         ];
     }
@@ -84,12 +84,12 @@ class ReportService
     {
         $tree = $this->buildTreeWithBalances($this->endingBalances((int) $year, (int) $month));
 
-        return $this->floatify([
+        return [
             'data' => $tree->all(),
             'total_assets' => $this->sumByTypes($tree, ['ASSET']),
             'total_liabilities' => $this->sumByTypes($tree, ['LIABILITY']),
             'total_equity' => $this->sumByTypes($tree, ['EQUITY']),
-        ]);
+        ];
     }
 
     /**
@@ -105,14 +105,14 @@ class ReportService
         $revenue = $this->pickRootNodesByType($tree, ['REVENUE']);
         $expense = $this->pickRootNodesByType($tree, ['EXPENSE']);
 
-        return $this->floatify([
+        return [
             'period' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()],
             'data' => [
                 'revenue' => $revenue,
                 'expense' => $expense,
             ],
             'net_income' => Money::sub($this->sumNodes($revenue), $this->sumNodes($expense)),
-        ]);
+        ];
     }
 
     /**
@@ -145,7 +145,7 @@ class ReportService
 
         $totalEquity = Money::add(Money::add($this->sumNodes($equity), $retainedEarnings), $currentYearEarnings);
 
-        return $this->floatify([
+        return [
             'data' => [
                 'asset' => $asset,
                 'liability' => $liability,
@@ -157,7 +157,7 @@ class ReportService
             'total_liabilities' => $this->sumNodes($liability),
             'total_equity' => $totalEquity,
             'total_liabilities_and_equity' => Money::add($this->sumNodes($liability), $totalEquity),
-        ]);
+        ];
     }
 
     /**
@@ -238,7 +238,7 @@ class ReportService
         $closingCash = Money::sum($this->balancesBefore($cashIds, $end->copy()->addDay()->startOfDay()));
         $difference = Money::sub($closingCash, Money::add($openingCash, $netChange));
 
-        return $this->floatify([
+        return [
             'method' => 'indirect',
             'period' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()],
             'data' => [
@@ -254,7 +254,7 @@ class ReportService
                 'difference' => $difference,
                 'is_reconciled' => Money::isZero($difference),
             ],
-        ]);
+        ];
     }
 
     /** @return array{0: Carbon, 1: Carbon} */
@@ -389,20 +389,6 @@ class ReportService
     protected function balances(): AccountBalanceService
     {
         return app(AccountBalanceService::class);
-    }
-
-    /** Convert every money string under a "balance"/total key to a JSON number. */
-    protected function floatify(array $data): array
-    {
-        foreach ($data as $key => $value) {
-            if (is_array($value)) {
-                $data[$key] = $this->floatify($value);
-            } elseif (is_string($value) && is_string($key) && ($key === 'balance' || str_starts_with($key, 'total_') || in_array($key, ['net_income', 'retained_earnings', 'current_year_earnings', 'amount', 'net_change_in_cash', 'opening_cash', 'closing_cash', 'difference'], true))) {
-                $data[$key] = Money::toFloat($value);
-            }
-        }
-
-        return $data;
     }
 
     protected function pickRootNodesByType(Collection $tree, array $types): array

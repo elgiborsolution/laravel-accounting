@@ -26,12 +26,11 @@ class AccountBalanceService
     }
 
     /**
-     * Balances per account for a month as floats (API output). Math is done in bcmath.
+     * Balances per account for a month as exact decimal strings (API output); same as getExactBalances().
      */
     public function getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection
     {
-        return $this->getExactBalances($accountIds, $year, $month)
-            ->map(fn (array $balance) => array_map([Money::class, 'toFloat'], $balance));
+        return $this->getExactBalances($accountIds, $year, $month);
     }
 
     /**
@@ -111,7 +110,7 @@ class AccountBalanceService
             $previousBalance = $previousBalances->get($accountId);
 
             if ($previousBalance) {
-                $openingBalance = Money::of($previousBalance->ending_balance ?? 0);
+                $openingBalance = Money::of($previousBalance->getRawOriginal('ending_balance') ?? 0);
             }
 
             $carryTotals = $carryForwardTotals->get($accountId);
@@ -228,13 +227,14 @@ class AccountBalanceService
             ->keyBy('account_id');
     }
 
-    protected function formatMonthlyBalance(mixed $balance): array
+    protected function formatMonthlyBalance(MonthlyBalance $balance): array
     {
+        // Raw DB values: the decimal cast stringifies driver floats (SQLite) at `precision` (14 digits).
         return [
-            'opening_balance' => Money::of($balance->opening_balance ?? 0),
-            'total_debit' => Money::of($balance->total_debit ?? 0),
-            'total_credit' => Money::of($balance->total_credit ?? 0),
-            'ending_balance' => Money::of($balance->ending_balance ?? 0),
+            'opening_balance' => Money::of($balance->getRawOriginal('opening_balance') ?? 0),
+            'total_debit' => Money::of($balance->getRawOriginal('total_debit') ?? 0),
+            'total_credit' => Money::of($balance->getRawOriginal('total_credit') ?? 0),
+            'ending_balance' => Money::of($balance->getRawOriginal('ending_balance') ?? 0),
         ];
     }
 

@@ -260,10 +260,10 @@ class AccountControllerTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('data.id', $account->id)
-            ->assertJsonPath('data.balance.opening_balance', 0)
-            ->assertJsonPath('data.balance.total_debit', 0)
-            ->assertJsonPath('data.balance.total_credit', 0)
-            ->assertJsonPath('data.balance.ending_balance', 0);
+            ->assertJsonPath('data.balance.opening_balance', '0.00')
+            ->assertJsonPath('data.balance.total_debit', '0.00')
+            ->assertJsonPath('data.balance.total_credit', '0.00')
+            ->assertJsonPath('data.balance.ending_balance', '0.00');
     }
 
     public function test_can_show_account_with_balance(): void
@@ -288,10 +288,10 @@ class AccountControllerTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.id', $account->id)
-            ->assertJsonPath('data.balance.opening_balance', 100)
-            ->assertJsonPath('data.balance.total_debit', 50)
-            ->assertJsonPath('data.balance.total_credit', 10)
-            ->assertJsonPath('data.balance.ending_balance', 140);
+            ->assertJsonPath('data.balance.opening_balance', '100.00')
+            ->assertJsonPath('data.balance.total_debit', '50.00')
+            ->assertJsonPath('data.balance.total_credit', '10.00')
+            ->assertJsonPath('data.balance.ending_balance', '140.00');
     }
 
     public function test_can_update_account()

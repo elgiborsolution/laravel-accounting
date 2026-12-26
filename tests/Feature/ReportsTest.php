@@ -32,41 +32,41 @@ class ReportsTest extends TestCase
     {
         $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=2')
             ->assertOk()
-            ->assertJsonPath('data.total_assets', 1650)
-            ->assertJsonPath('data.total_equity', 1000);
+            ->assertJsonPath('data.total_assets', '1650.00')
+            ->assertJsonPath('data.total_equity', '1000.00');
     }
 
     public function test_profit_and_loss_covers_only_the_requested_period(): void
     {
         $this->getJson('/api/accounting/reports/profit-loss?year=2026&month=1')
             ->assertOk()
-            ->assertJsonPath('data.net_income', 500);
+            ->assertJsonPath('data.net_income', '500.00');
 
         $this->getJson('/api/accounting/reports/profit-loss?start_date=2026-01-01&end_date=2026-02-28')
             ->assertOk()
-            ->assertJsonPath('data.net_income', 450);
+            ->assertJsonPath('data.net_income', '450.00');
 
         $this->getJson('/api/accounting/reports/profit-loss?start_date=2025-01-01&end_date=2025-12-31')
             ->assertOk()
-            ->assertJsonPath('data.net_income', 200);
+            ->assertJsonPath('data.net_income', '200.00');
     }
 
     public function test_balance_sheet_includes_earnings_and_balances(): void
     {
         $response = $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')->assertOk();
 
-        $response->assertJsonPath('data.total_assets', 1650)
-            ->assertJsonPath('data.data.retained_earnings', 200)
-            ->assertJsonPath('data.data.current_year_earnings', 450)
-            ->assertJsonPath('data.total_equity', 1650)
-            ->assertJsonPath('data.total_liabilities_and_equity', 1650);
+        $response->assertJsonPath('data.total_assets', '1650.00')
+            ->assertJsonPath('data.data.retained_earnings', '200.00')
+            ->assertJsonPath('data.data.current_year_earnings', '450.00')
+            ->assertJsonPath('data.total_equity', '1650.00')
+            ->assertJsonPath('data.total_liabilities_and_equity', '1650.00');
     }
 
     public function test_general_ledger_opening_balance_comes_from_posted_lines(): void
     {
         $this->getJson("/api/accounting/reports/general-ledger?account_id={$this->acc['cash']->id}&start_date=2026-02-01&end_date=2026-02-28")
             ->assertOk()
-            ->assertJsonPath('data.opening_balance', 1700);
+            ->assertJsonPath('data.opening_balance', '1700.00');
     }
 
     public function test_month_close_snapshots_match_computed_balances(): void
@@ -82,8 +82,8 @@ class ReportsTest extends TestCase
 
         // Closed January snapshot + open February lines.
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
-            ->assertJsonPath('data.total_assets', 1650)
-            ->assertJsonPath('data.total_liabilities_and_equity', 1650);
+            ->assertJsonPath('data.total_assets', '1650.00')
+            ->assertJsonPath('data.total_liabilities_and_equity', '1650.00');
     }
 
     public function test_closing_a_month_without_earlier_closes_uses_posted_lines_for_opening(): void
@@ -105,6 +105,6 @@ class ReportsTest extends TestCase
 
         $this->assertSame(0, MonthlyBalance::where(['fiscal_year' => 2026, 'fiscal_month' => 1])->count());
         $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=1')
-            ->assertJsonPath('data.total_assets', 1725);
+            ->assertJsonPath('data.total_assets', '1725.00');
     }
 }
