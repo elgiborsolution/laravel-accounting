@@ -6,7 +6,7 @@ reversals, month/year closing and financial reports, with a guarded JSON API.
 ## Install
 
 ```bash
-composer require elgibor-solution/laravel-accounting     # needs PHP ^8.3, ext-bcmath, Laravel ^12|^13, laravel-support ^1.0
+composer require elgibor-solution/laravel-accounting     # needs PHP ^8.3, ext-bcmath, Laravel ^12|^13, laravel-support ^1.1
 php artisan accounting:install                           # publishes accounting-config, prints next steps (--force overwrites)
 php artisan vendor:publish --tag=accounting-migrations   # optional: copies to database/migrations/accounting
 php artisan migrate

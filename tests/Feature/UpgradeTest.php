@@ -84,6 +84,24 @@ class UpgradeTest extends TestCase
         Log::shouldHaveReceived('warning')->twice();
     }
 
+    public function test_old_config_only_warns_in_accounting_install_and_throws_in_other_commands(): void
+    {
+        config(['accounting.route.prefix' => 'api/ledger']);
+
+        Log::spy();
+        $this->bootProviderAgain(console: true, command: 'accounting:install');
+        Log::shouldHaveReceived('warning')->once();
+
+        foreach (['passport:install', 'other:install', 'accounting:close-year'] as $command) {
+            try {
+                $this->bootProviderAgain(console: true, command: $command);
+                $this->fail("expected LegacyConfigException in {$command}");
+            } catch (LegacyConfigException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
     public function test_customized_tenancy_gate_name_fails(): void
     {
         config(['accounting.tenancy' => ['gate' => 'my-tenant-gate']]);

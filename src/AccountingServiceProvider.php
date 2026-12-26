@@ -30,6 +30,9 @@ class AccountingServiceProvider extends ServiceProvider
 {
     public function register()
     {
+        // Stale 3.x config only warns while accounting:install runs (so it can republish); every other command throws.
+        LegacyConfig::installCommand('accounting', 'accounting:install');
+
         // Merge configuration
         $this->mergeConfigFrom(
             __DIR__.'/../config/accounting.php', 'accounting'

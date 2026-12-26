@@ -2,7 +2,7 @@
 
 ## From 3.x to 4.0
 
-Requires elgibor-solution/laravel-support ^1.0, PHP ^8.3, Laravel 12 or 13.
+Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.
 
 ### Config
 
@@ -50,11 +50,23 @@ by all Elgibor packages** that receives the tenant key **string** (not the model
 - Without the Gate, the user's tenant attribute decides (`ELGIBOR_TENANT_USER_ATTRIBUTE`, default `tenant_id`, must
   equal the tenant key). 3.x denied every tenant request without its gate; `require_gate => false` (any user, any
   tenant) no longer exists.
-- An `accounting-tenant-access` Gate is no longer consulted. Rename it (a leftover definition is silently unused).
+- An `accounting-tenant-access` Gate is no longer consulted. Rename it to `elgibor.tenant-access`: while the old Gate
+  is defined and the new one is not, every request naming a tenant fails with `LegacyConfigException` (500).
 - Route segment and `X-Tenant` naming different tenants is now 403 (3.x used the route segment).
 - Requests without an authenticated user (relaxed middleware) may name a tenant only when your own service-auth
   middleware sets the request attribute `elgibor.trusted_tenant` to the same key.
 - Cache tags use the tenant key (`getTenantKey()`) of the initialized tenant.
+- Your own routes to the accounting controllers (`routes.enabled => false`) must be marked, or `{tenantId}` / `X-Tenant`
+  are not read; a route that passes `{tenantId}` without the marker fails with `LegacyConfigException` instead of using
+  the central database:
+
+  ```diff
+- Route::middleware(['api', 'auth:api'])->prefix('custom')->group(fn () => ...);
++ Route::group(PackageRoutes::marker('accounting') + ['middleware' => ['api', 'auth:api'], 'prefix' => 'custom'], fn () => ...);
+  ```
+
+  (`ElgiborSolution\Support\Http\PackageRoutes`). Keep `elgibor.tenancy.route_parameter` = `tenantId` (the package's
+  route segment); another value makes tenant routes fail the same way.
 - `accounting:close-year --tenant` is unchanged.
 
 ### Exceptions

@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers;
 
+use ElgiborSolution\Support\Exceptions\LegacyConfigException;
 use ElgiborSolution\Support\Tenancy\DefaultTenantResolver;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Traits\ApiResponse;
@@ -9,6 +10,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Gate;
 
 abstract class BaseController extends Controller
 {
@@ -24,7 +26,10 @@ abstract class BaseController extends Controller
      * user's tenant attribute); no user -> it must equal the app-set trusted tenant attribute; else 403.
      * Fails closed: never continues on the default database for a named tenant.
      *
-     * $tenantId is unused (kept for the controllers' signatures): the resolver reads the route and header.
+     * $tenantId (the controller's {tenantId} argument) is only used to detect a tenant the resolver cannot see:
+     * a route not registered by the package (an app's own route without PackageRoutes::marker('accounting')) or
+     * a changed elgibor.tenancy.route_parameter. Such requests throw LegacyConfigException instead of running
+     * against the central database.
      */
     protected function initializeTenantIfNeeded($tenantId = null): ?object
     {
@@ -33,7 +38,19 @@ abstract class BaseController extends Controller
         $tenantIdentifier = $resolver->named($request);
 
         if ($tenantIdentifier === null) {
+            $unseen = $tenantId ?? $request->route('tenantId');
+            if (is_scalar($unseen) && trim((string) $unseen) !== '') {
+                throw new LegacyConfigException('elgibor-solution/laravel-accounting: this route names a tenant ({tenantId}) that TenantResolver does not read. '
+                    .'Mark your own accounting routes with PackageRoutes::marker(\'accounting\') and keep elgibor.tenancy.route_parameter = tenantId (see UPGRADE.md).');
+            }
+
             return null;
+        }
+
+        // 3.x apps defined accounting-tenant-access; skipping it silently could widen access (UPGRADE.md).
+        if (Gate::has('accounting-tenant-access') && ! Gate::has('elgibor.tenant-access')) {
+            throw new LegacyConfigException('elgibor-solution/laravel-accounting: the accounting-tenant-access Gate is no longer consulted. '
+                .'Define elgibor.tenant-access (receives the tenant key string) instead (see UPGRADE.md).');
         }
 
         $tenantModel = config('tenancy.tenant_model');

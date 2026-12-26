@@ -8,11 +8,13 @@ All notable changes to this project are documented here. The format is based on
 
 ### Breaking
 See [UPGRADE.md](UPGRADE.md#from-3x-to-40).
-- Requires `elgibor-solution/laravel-support` ^1.0 and PHP ^8.3 (Laravel 12 or 13).
+- Requires `elgibor-solution/laravel-support` ^1.1 and PHP ^8.3 (Laravel 12 or 13).
 - Config `route` renamed to `routes` (same keys, env vars and defaults; URLs, route names and middleware unchanged). Routes are registered with laravel-support `PackageRoutes::api()`.
 - Tenancy through laravel-support's `TenantResolver`: the `{tenantId}` / `X-Tenant` tenant is looked up (404 when unknown), then its tenant key is authorized with the shared `elgibor.tenant-access` Gate (receives the key string), else the user's `ELGIBOR_TENANT_USER_ATTRIBUTE`; without a user it must equal the app-set `elgibor.trusted_tenant` attribute. Route and header naming different tenants is 403. Config `tenancy` (`gate`, `require_gate`) and env `ACCOUNTING_TENANCY_REQUIRE_GATE` removed; the `accounting-tenant-access` Gate is no longer consulted.
 - Removed config keys/env vars that are still customized throw `LegacyConfigException` (maintenance commands and `accounting:install` only warn).
 - Removed the deprecated `Exceptions\AccountingPeriodLockedException` (use `PeriodLockedException`).
+- Fails loudly (`LegacyConfigException`) instead of using the central database when a route names `{tenantId}` that `TenantResolver` cannot read (an app's own route without `PackageRoutes::marker('accounting')`, or a changed `elgibor.tenancy.route_parameter`), and when the old `accounting-tenant-access` Gate is defined without `elgibor.tenant-access`.
+- Stale 3.x config only warns in `accounting:install` (laravel-support `LegacyConfig::installCommand()`); other `*:install` commands throw.
 
 ### Added
 - Optional response envelope (`ELGIBOR_RESPONSE_ENVELOPE`, default off): `{status, message, data, errors}` on the package routes, journals list as `data` + `meta`, domain errors with `code`, other errors rendered by laravel-support. Off = byte-identical to 3.3.1 (golden tests over every endpoint).

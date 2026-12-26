@@ -2,12 +2,15 @@
 
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
+use ElgiborSolution\Support\Exceptions\LegacyConfigException;
+use ElgiborSolution\Support\Http\PackageRoutes;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Tests\Support\SeedsLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Auth\AuthManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 
 class ApiSecurityTest extends TestCase
@@ -137,5 +140,60 @@ class ApiSecurityTest extends TestCase
         // Host routes never read X-Tenant: central data, no tenancy initialized, no 403.
         $this->withHeader('X-Tenant', 'tenant-a')->getJson('/host/accounts')->assertOk();
         $this->assertFalse(tenancy()->initialized);
+    }
+
+    public function test_own_app_route_naming_a_tenant_without_the_marker_fails_loudly(): void
+    {
+        $this->registerTenant('tenant-a');
+        Route::middleware(['api', 'auth:api'])->get('custom/{tenantId}/accounts', [AccountController::class, 'index']);
+
+        $this->withoutExceptionHandling();
+        $this->expectException(LegacyConfigException::class);
+        $this->getJson('/custom/tenant-a/accounts');
+    }
+
+    public function test_own_app_route_with_the_marker_resolves_the_tenant(): void
+    {
+        $this->registerTenant('tenant-a');
+        Route::group(PackageRoutes::marker('accounting') + ['middleware' => ['api', 'auth:api']], function () {
+            Route::get('custom/{tenantId}/accounts', [AccountController::class, 'index']);
+        });
+
+        $this->getJson('/custom/tenant-a/accounts')->assertOk();
+        $this->assertSame('tenant-a', tenancy()->tenant->getKey());
+    }
+
+    public function test_changed_tenant_route_parameter_fails_loudly_on_tenant_routes(): void
+    {
+        $this->registerTenant('tenant-a');
+        config()->set('elgibor.tenancy.route_parameter', 'tenant');
+
+        $this->getJson('/api/accounting/accounts')->assertOk();
+
+        // Package routes render it through the accounting responder: a logged 500, never central data.
+        Log::spy();
+        $this->getJson('/api/accounting/tenant-a/accounts')->assertStatus(500);
+        $this->assertFalse(tenancy()->initialized);
+        Log::shouldHaveReceived('error')->withArgs(fn ($msg, $ctx) => ($ctx['exception'] ?? null) === 'LegacyConfigException'
+            && str_contains($ctx['message'], 'route_parameter'))->once();
+    }
+
+    public function test_old_tenant_gate_without_the_new_one_fails_loudly(): void
+    {
+        $this->registerTenant('tenant-a');
+        $gate = $this->app->make(\Illuminate\Contracts\Auth\Access\Gate::class);
+        (fn () => $this->abilities = [])->call($gate);
+        Gate::define('accounting-tenant-access', fn () => true);
+
+        $this->getJson('/api/accounting/accounts')->assertOk(); // no tenant named: unaffected
+
+        Log::spy();
+        $this->getJson('/api/accounting/tenant-a/accounts')->assertStatus(500);
+        $this->assertFalse(tenancy()->initialized);
+        Log::shouldHaveReceived('error')->withArgs(fn ($msg, $ctx) => ($ctx['exception'] ?? null) === 'LegacyConfigException'
+            && str_contains($ctx['message'], 'elgibor.tenant-access'))->once();
+
+        Gate::define('elgibor.tenant-access', fn () => true);
+        $this->getJson('/api/accounting/tenant-a/accounts')->assertOk();
     }
 }

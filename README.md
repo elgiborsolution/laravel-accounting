@@ -96,7 +96,7 @@ The current codebase does not include invoice, tax, AR/AP, or payment controller
 
 ## Installation
 
-Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.0 (installed as a dependency).
+Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.1 (installed as a dependency).
 
 1. Require the package in your Laravel application.
 
@@ -177,7 +177,7 @@ return [
 - `journal.auto_post` determines whether a created journal is immediately posted.
 - `journal.number_format` is used by `JournalService::generateJournalNo()` to build the journal number.
 - `fiscal.start_month` is present for fiscal-year configuration.
-- `routes.enabled` set to `false` to skip the package routes and register your own.
+- `routes.enabled` set to `false` to skip the package routes and register your own; wrap them in `PackageRoutes::marker('accounting')` (laravel-support) so `{tenantId}` / `X-Tenant` are read (an unmarked route naming `{tenantId}` fails with `LegacyConfigException`).
 - `routes.prefix` (required while routes are enabled) and `routes.middleware` control package API routing. The default middleware is `['api', 'auth:api']`; `accounting.api.exceptions` is always appended.
 - `routes.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)). A permission missing from the config fails closed (`can:accounting-unconfigured-permission`, denied).
 - `permissions` maps each route to a `Module.Resource.Action` ability; rename to fit your app.
