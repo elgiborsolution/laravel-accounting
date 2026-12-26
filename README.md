@@ -139,6 +139,7 @@ The package configuration lives in [`config/accounting.php`](./config/accounting
 ```php
 return [
     'table_prefix' => 'acc_',
+    'max_per_page' => (int) env('ACCOUNTING_MAX_PER_PAGE', 100), // cap for ?per_page on GET journals
     'master_data' => [
         'use_shared_database' => env('ACCOUNTING_USE_SHARED_DATABASE', false),
         'connection' => env('ACCOUNTING_MASTER_CONNECTION'),

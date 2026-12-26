@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [3.1.0] - 2026-12-26
+
+### Added
+- `accounting.max_per_page` (env `ACCOUNTING_MAX_PER_PAGE`, default 100) caps the `per_page` query
+  parameter of `GET journals`. Values above the cap are clamped to it, values below 1 become 1.
+  Previously any size was accepted, so one request could load the whole journal table.
+
+### Fixed
+- Migrations `2026_12_25_000012` to `000014` can be re-run after a partial failure. MySQL DDL is not
+  transactional, so a run that stopped halfway left the database in a state the rerun failed on
+  (dropping an already-dropped foreign key, creating an existing table). Each step now checks
+  first. `000015` was already safe to repeat.
+
 ## [3.0.0] - 2026-12-26
 
 ### Changed (breaking)
