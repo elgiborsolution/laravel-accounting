@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
@@ -18,6 +20,13 @@ class AccountController extends BaseController
 {
     protected $cacheKey = 'acc_accounts';
 
+    /**
+     * List accounts (optionally with category, category tree and balance).
+     */
+    #[QueryParameter('with', 'Comma-separated or array: `category`, `tree_category`, `balance`.', type: 'string')]
+    #[QueryParameter('year', 'Balance year (default: current year).', type: 'int')]
+    #[QueryParameter('month', 'Balance month 1-12 (default: current month).', type: 'int')]
+    #[Response(200, type: 'array{status: int, message: string, data: list<Account>}')]
     public function index(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -69,6 +78,9 @@ class AccountController extends BaseController
         return $this->successResponse('Accounts retrieved successfully', $accounts);
     }
 
+    /**
+     * Create an account.
+     */
     public function store(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -87,6 +99,12 @@ class AccountController extends BaseController
         return $this->successResponse('Account created successfully', $account, 201);
     }
 
+    /**
+     * Show an account with its balance for the given period.
+     */
+    #[QueryParameter('year', 'Balance year (default: current year).', type: 'int')]
+    #[QueryParameter('month', 'Balance month 1-12 (default: current month).', type: 'int')]
+    #[Response(200, type: 'array{status: int, message: string, data: Account}')]
     public function show(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -121,6 +139,9 @@ class AccountController extends BaseController
         return $this->successResponse('Account retrieved successfully', $account);
     }
 
+    /**
+     * Update an account.
+     */
     public function update(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -145,6 +166,9 @@ class AccountController extends BaseController
         return $this->successResponse('Account updated successfully', $account);
     }
 
+    /**
+     * Delete an account; one with ledger history is deactivated instead.
+     */
     public function destroy(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -176,6 +200,9 @@ class AccountController extends BaseController
         return $this->successResponse('Account deleted successfully');
     }
 
+    /**
+     * Toggle an account's active status.
+     */
     public function toggleStatus(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {

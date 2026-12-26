@@ -2,6 +2,9 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response;
+use Illuminate\Pagination\LengthAwarePaginator;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -15,6 +18,9 @@ class JournalController extends BaseController
 {
     protected $cacheKey = 'acc_journals';
 
+    /**
+     * Create and post a balanced manual journal entry.
+     */
     public function store(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -41,6 +47,11 @@ class JournalController extends BaseController
         ], 201);
     }
 
+    /**
+     * List journal entries (paginated, newest first).
+     */
+    #[QueryParameter('per_page', 'Rows per page (1 to `accounting.max_per_page`).', type: 'int', default: 15)]
+    #[Response(200, 'Laravel paginator (not wrapped in status/message/data).', type: 'LengthAwarePaginator<int, JournalEntry>')]
     public function index(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -84,6 +95,10 @@ class JournalController extends BaseController
         return $journals;
     }
 
+    /**
+     * Show a journal entry with its lines.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: JournalEntry}')]
     public function show(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -101,6 +116,9 @@ class JournalController extends BaseController
         return $this->successResponse('Journal retrieved successfully', $journal);
     }
 
+    /**
+     * Reverse a posted journal entry with an opposite entry.
+     */
     public function reverse(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {

@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Dedoc\Scramble\Attributes\QueryParameter;
+use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
@@ -17,6 +19,11 @@ class AccountCategoryController extends BaseController
 {
     protected $cacheKey = 'acc_account_categories';
 
+    /**
+     * List account categories (flat or as a tree).
+     */
+    #[QueryParameter('with', 'Comma-separated or array: `accounts`, `children`.', type: 'string')]
+    #[Response(200, type: 'array{status: int, message: string, data: list<array<string, mixed>>}')]
     public function index(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -62,6 +69,9 @@ class AccountCategoryController extends BaseController
         return $this->successResponse('Account categories retrieved successfully', $categories);
     }
 
+    /**
+     * Create an account category.
+     */
     public function store(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -85,6 +95,10 @@ class AccountCategoryController extends BaseController
         return $this->successResponse('Account category created successfully', $category, 201);
     }
 
+    /**
+     * Show an account category node.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array<string, mixed>}')]
     public function show(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -106,6 +120,9 @@ class AccountCategoryController extends BaseController
         return $this->successResponse('Account category retrieved successfully', $category);
     }
 
+    /**
+     * Update an account category.
+     */
     public function update(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -140,6 +157,9 @@ class AccountCategoryController extends BaseController
         return $this->successResponse('Account category updated successfully', $category);
     }
 
+    /**
+     * Delete an account category.
+     */
     public function destroy(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -161,6 +181,9 @@ class AccountCategoryController extends BaseController
         return $this->successResponse('Account category deleted successfully');
     }
 
+    /**
+     * Toggle an account category's active status.
+     */
     public function toggleStatus(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {

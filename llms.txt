@@ -13,6 +13,7 @@
 - [AGENTS.md](https://github.com/elgiborsolution/laravel-accounting/blob/main/AGENTS.md): public API, invariants, bridge contract
 - [CHANGELOG](https://github.com/elgiborsolution/laravel-accounting/blob/main/CHANGELOG.md)
 - [Config](https://github.com/elgiborsolution/laravel-accounting/blob/main/config/accounting.php)
+- [OpenAPI](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/openapi.json): OpenAPI 3.1 spec of every route with request/response schemas and required permission (`x-permission`)
 - [Routes](https://github.com/elgiborsolution/laravel-accounting/blob/main/routes/api.php)
 - [Docs index](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/README.md)
 - [Journal engine](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/journal-engine.md)
@@ -26,4 +27,3 @@
 - [Technical design](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/technical-design.md)
 - [Extension guide](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/extension-guide.md)
 - [Sales with VAT example](https://github.com/elgiborsolution/laravel-accounting/blob/main/penjualan_ppn.md)
-- [Postman collection](https://github.com/elgiborsolution/laravel-accounting/blob/main/postman_collection.json)

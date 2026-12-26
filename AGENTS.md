@@ -44,7 +44,7 @@ Models (`Models\`): `Account`, `AccountCategory`, `Service`, `ServiceAccount`, `
 Command: `php artisan accounting:close-year {year} [--reopen] [--user=] [--tenant=]`.
 
 Routes (prefix `accounting.route.prefix`, default `api/accounting`; middleware `api, auth:api`; each route is
-also registered under `{tenantId}/`). Ability = value of `accounting.permissions.<key>`:
+also registered under `{tenantId}/`). Ability = value of `accounting.permissions.<key>`. Full spec with request/response schemas: `docs/openapi.json`.
 
 | Method | Path | Ability | Purpose |
 |---|---|---|---|
@@ -131,5 +131,6 @@ any store; caching is skipped on stores without tags. To bypass abilities in API
 
 - `composer install`, `composer test` (PHPUnit + Testbench, SQLite, real migrations), `composer validate --strict`, `composer audit`.
 - Tests: `tests/Feature`, helpers in `tests/Support` (`FakeTenancy`, `SeedsLedger`).
+- `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
 - CI (`.github/workflows/ci.yml`): PHP 8.3 / Laravel 12, PHP 8.4 / Laravel 13.
 - CHANGELOG.md (Keep a Changelog) entry per change; SemVer, tags without prefix (`3.1.0`). Breaking change -> major.

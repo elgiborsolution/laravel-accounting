@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\Service;
@@ -16,6 +17,10 @@ class ServiceController extends BaseController
 {
     protected $cacheKey = 'acc_services';
 
+    /**
+     * List services with their account mappings.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: list<Service>}')]
     public function index(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -27,6 +32,10 @@ class ServiceController extends BaseController
         return $this->successResponse('Services retrieved successfully', $services);
     }
 
+    /**
+     * Create a service with its account mappings.
+     */
+    #[Response(201, type: 'array{status: int, message: string, data: Service}')]
     public function store(Request $request, $tenantId = null)
     {
         $this->initializeTenantIfNeeded($tenantId);
@@ -70,6 +79,10 @@ class ServiceController extends BaseController
         });
     }
 
+    /**
+     * Show a service with its account mappings.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: Service}')]
     public function show(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -87,6 +100,10 @@ class ServiceController extends BaseController
         return $this->successResponse('Service retrieved successfully', $service);
     }
 
+    /**
+     * Update a service and its account mappings.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: Service}')]
     public function update(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -150,6 +167,9 @@ class ServiceController extends BaseController
         });
     }
 
+    /**
+     * Delete a service.
+     */
     public function destroy(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {
@@ -165,6 +185,9 @@ class ServiceController extends BaseController
         return $this->successResponse('Service and its mappings deleted successfully');
     }
 
+    /**
+     * Toggle a service's active status.
+     */
     public function toggleStatus(Request $request, $tenantId = null, $id = null)
     {
         if ($id === null) {

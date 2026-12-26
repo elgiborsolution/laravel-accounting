@@ -8,6 +8,9 @@ use Illuminate\Http\Request;
 
 class FiscalYearController extends BaseController
 {
+    /**
+     * Close a fiscal year (posts the closing journal).
+     */
     public function close(Request $request, $tenantId = null, $year = null)
     {
         [$tenantId, $year] = $year === null ? [null, $tenantId] : [$tenantId, $year];
@@ -21,6 +24,9 @@ class FiscalYearController extends BaseController
         ], 201);
     }
 
+    /**
+     * Reopen a closed fiscal year (reverses its closing journal).
+     */
     public function reopen(Request $request, $tenantId = null, $year = null)
     {
         [$tenantId, $year] = $year === null ? [null, $tenantId] : [$tenantId, $year];
