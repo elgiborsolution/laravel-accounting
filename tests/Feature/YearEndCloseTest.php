@@ -58,25 +58,25 @@ class YearEndCloseTest extends TestCase
 
         // P&L for the closed year is unchanged by the closing journal.
         $this->getJson('/api/accounting/reports/profit-loss?start_date=2025-01-01&end_date=2025-12-31')
-            ->assertJsonPath('data.net_income', 200);
+            ->assertJsonPath('data.net_income', '200.00');
 
         // Year end: profit sits in the retained-earnings account only.
         $this->getJson('/api/accounting/reports/balance-sheet?year=2025&month=12')
-            ->assertJsonPath('data.total_assets', 1200)
-            ->assertJsonPath('data.data.retained_earnings', 0)
-            ->assertJsonPath('data.data.current_year_earnings', 0)
-            ->assertJsonPath('data.total_equity', 1200);
+            ->assertJsonPath('data.total_assets', '1200.00')
+            ->assertJsonPath('data.data.retained_earnings', '0.00')
+            ->assertJsonPath('data.data.current_year_earnings', '0.00')
+            ->assertJsonPath('data.total_equity', '1200.00');
 
         // Next year: closed snapshot + open lines; current-year earnings only for 2026.
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
-            ->assertJsonPath('data.total_assets', 1700)
-            ->assertJsonPath('data.data.retained_earnings', 0)
-            ->assertJsonPath('data.data.current_year_earnings', 500)
-            ->assertJsonPath('data.total_equity', 1700);
+            ->assertJsonPath('data.total_assets', '1700.00')
+            ->assertJsonPath('data.data.retained_earnings', '0.00')
+            ->assertJsonPath('data.data.current_year_earnings', '500.00')
+            ->assertJsonPath('data.total_equity', '1700.00');
 
         // Cash flow across the close stays reconciled (closing journal excluded).
         $this->getJson('/api/accounting/reports/cash-flow?start_date=2025-01-01&end_date=2026-02-28')
-            ->assertJsonPath('data.data.operating.net_income', 700)
+            ->assertJsonPath('data.data.operating.net_income', '700.00')
             ->assertJsonPath('data.reconciliation.is_reconciled', true);
     }
 
@@ -104,9 +104,9 @@ class YearEndCloseTest extends TestCase
 
         $this->assertTrue((bool) $reversal->is_reversal);
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
-            ->assertJsonPath('data.data.retained_earnings', 200)
-            ->assertJsonPath('data.data.current_year_earnings', 500)
-            ->assertJsonPath('data.total_equity', 1700);
+            ->assertJsonPath('data.data.retained_earnings', '200.00')
+            ->assertJsonPath('data.data.current_year_earnings', '500.00')
+            ->assertJsonPath('data.total_equity', '1700.00');
 
         // Can be closed again.
         $this->assertNotNull($this->closing->closeYear(2025)->journal_entry_id);
@@ -130,17 +130,17 @@ class YearEndCloseTest extends TestCase
 
         // Later closed snapshots were shifted by the 2025 closing journal.
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
-            ->assertJsonPath('data.data.retained_earnings', 0)
-            ->assertJsonPath('data.data.current_year_earnings', 500)
-            ->assertJsonPath('data.total_equity', 1700)
-            ->assertJsonPath('data.total_assets', 1700);
+            ->assertJsonPath('data.data.retained_earnings', '0.00')
+            ->assertJsonPath('data.data.current_year_earnings', '500.00')
+            ->assertJsonPath('data.total_equity', '1700.00')
+            ->assertJsonPath('data.total_assets', '1700.00');
 
         $this->assertNotNull($this->closing->closeYear(2026)->journal_entry_id);
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=12')
-            ->assertJsonPath('data.data.current_year_earnings', 0)
-            ->assertJsonPath('data.total_equity', 1700);
+            ->assertJsonPath('data.data.current_year_earnings', '0.00')
+            ->assertJsonPath('data.total_equity', '1700.00');
         $this->getJson('/api/accounting/reports/trial-balance?year=2026&month=12')
-            ->assertJsonPath('data.total_equity', 1700);
+            ->assertJsonPath('data.total_equity', '1700.00');
     }
 
     public function test_concurrent_duplicate_close_maps_to_409_exception(): void

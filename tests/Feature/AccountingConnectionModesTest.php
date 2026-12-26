@@ -278,7 +278,7 @@ class AccountingConnectionModesTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.account.id', $account->id)
-            ->assertJsonPath('data.opening_balance', 150);
+            ->assertJsonPath('data.opening_balance', '150.00');
     }
 
     public function test_multi_tenant_without_shared_master_keeps_master_data_on_tenant_connection(): void

@@ -612,10 +612,10 @@ curl --location 'http://127.0.0.1:8000/api/accounting/accounts?with=balance&year
       "is_postable": true,
       "status": true,
       "balance": {
-        "opening_balance": 1000000,
-        "total_debit": 500000,
-        "total_credit": 250000,
-        "ending_balance": 1250000
+        "opening_balance": "1000000.00",
+        "total_debit": "500000.00",
+        "total_credit": "250000.00",
+        "ending_balance": "1250000.00"
       }
     }
   ]
@@ -1265,7 +1265,7 @@ Example response:
       "name": "Cash",
       "category_path": ["Asset", "Current Asset"]
     },
-    "opening_balance": 1000,
+    "opening_balance": "1000.00",
     "details": []
   }
 }
@@ -1295,9 +1295,9 @@ Example response:
   "message": "Trial Balance retrieved successfully",
   "data": {
     "data": [],
-    "total_assets": 0,
-    "total_liabilities": 0,
-    "total_equity": 0
+    "total_assets": "0.00",
+    "total_liabilities": "0.00",
+    "total_equity": "0.00"
   }
 }
 ```

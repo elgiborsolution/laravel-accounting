@@ -32,14 +32,14 @@ class CashFlowTest extends TestCase
         $response = $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')->assertOk();
 
         $response->assertJsonPath('data.method', 'indirect')
-            ->assertJsonPath('data.data.operating.net_income', 2100)
-            ->assertJsonPath('data.data.operating.total_operating', 1000) // 2100 - 2000 AR + 800 AP + 100 depreciation
-            ->assertJsonPath('data.data.investing.total_investing', -4000)
-            ->assertJsonPath('data.data.financing.total_financing', 12000)
-            ->assertJsonPath('data.net_change_in_cash', 9000)
-            ->assertJsonPath('data.reconciliation.opening_cash', 0)
-            ->assertJsonPath('data.reconciliation.closing_cash', 9000)
-            ->assertJsonPath('data.reconciliation.difference', 0)
+            ->assertJsonPath('data.data.operating.net_income', '2100.00')
+            ->assertJsonPath('data.data.operating.total_operating', '1000.00') // 2100 - 2000 AR + 800 AP + 100 depreciation
+            ->assertJsonPath('data.data.investing.total_investing', '-4000.00')
+            ->assertJsonPath('data.data.financing.total_financing', '12000.00')
+            ->assertJsonPath('data.net_change_in_cash', '9000.00')
+            ->assertJsonPath('data.reconciliation.opening_cash', '0.00')
+            ->assertJsonPath('data.reconciliation.closing_cash', '9000.00')
+            ->assertJsonPath('data.reconciliation.difference', '0.00')
             ->assertJsonPath('data.reconciliation.is_reconciled', true);
 
         $adjustments = collect($response->json('data.data.operating.adjustments'))->pluck('amount', 'code');
@@ -55,9 +55,9 @@ class CashFlowTest extends TestCase
         ]);
 
         $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
-            ->assertJsonPath('data.net_change_in_cash', 9000)
-            ->assertJsonPath('data.reconciliation.closing_cash', 9999)
-            ->assertJsonPath('data.reconciliation.difference', 999)
+            ->assertJsonPath('data.net_change_in_cash', '9000.00')
+            ->assertJsonPath('data.reconciliation.closing_cash', '9999.00')
+            ->assertJsonPath('data.reconciliation.difference', '999.00')
             ->assertJsonPath('data.reconciliation.is_reconciled', false);
     }
 
@@ -68,8 +68,8 @@ class CashFlowTest extends TestCase
         config()->set('accounting.cash_flow.cash_categories', ['CASH_CASH_EQUIVALENT', 'ACCOUNT_RECEIVABLE']);
 
         $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
-            ->assertJsonPath('data.reconciliation.closing_cash', 11000)
-            ->assertJsonPath('data.net_change_in_cash', 11000)
+            ->assertJsonPath('data.reconciliation.closing_cash', '11000.00')
+            ->assertJsonPath('data.net_change_in_cash', '11000.00')
             ->assertJsonPath('data.reconciliation.is_reconciled', true);
     }
 
@@ -77,9 +77,9 @@ class CashFlowTest extends TestCase
     {
         $this->getJson('/api/accounting/reports/cash-flow?start_date=2026-02-01&end_date=2026-02-28')
             ->assertOk()
-            ->assertJsonPath('data.reconciliation.opening_cash', 9000)
-            ->assertJsonPath('data.net_change_in_cash', 500)
-            ->assertJsonPath('data.reconciliation.closing_cash', 9500)
+            ->assertJsonPath('data.reconciliation.opening_cash', '9000.00')
+            ->assertJsonPath('data.net_change_in_cash', '500.00')
+            ->assertJsonPath('data.reconciliation.closing_cash', '9500.00')
             ->assertJsonPath('data.reconciliation.is_reconciled', true);
     }
 }

@@ -89,12 +89,6 @@ final class Money
             : self::sub(self::add($balance, $credit), $debit);
     }
 
-    /** JSON-friendly number for API output (value is already exact at the money scale). */
-    public static function toFloat(string $value): float
-    {
-        return (float) $value;
-    }
-
     private static function clean(string $value): string
     {
         // bcmath may return "-0.00"
