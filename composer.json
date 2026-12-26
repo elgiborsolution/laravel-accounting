@@ -1,7 +1,7 @@
 {
     "name": "elgibor-solution/laravel-accounting",
     "description": "Enterprise-grade accounting engine for Laravel applications.",
-    "license": "MIT",
+    "license": "Apache-2.0",
     "authors": [
         {
             "name": "E-Solution",
