@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [3.1.1] - 2026-12-26
+
+### Added
+- `AGENTS.md` (with `CLAUDE.md` pointing to it) and `llms.txt`: install, public API, routes and
+  permissions, config keys, money and ledger invariants, and the contract laravel-inventory relies on.
+  Documentation only; no code change.
+
 ## [3.1.0] - 2026-12-26
 
 ### Added
