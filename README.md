@@ -96,16 +96,20 @@ The current codebase does not include invoice, tax, AR/AP, or payment controller
 
 ## Installation
 
+Requires PHP ^8.3, Laravel 12 or 13 and `elgibor-solution/laravel-support` ^1.1 (installed as a dependency).
+
 1. Require the package in your Laravel application.
 
 ```bash
 composer require elgibor-solution/laravel-accounting
 ```
 
-2. Publish the configuration file if you want to customize defaults.
+2. Publish the configuration file (`accounting:install` publishes `accounting-config`, lists the permissions and prints
+   the next steps; it never migrates; rerun safely, `--force` overwrites).
 
 ```bash
-php artisan vendor:publish --tag=accounting-config
+php artisan accounting:install
+# or: php artisan vendor:publish --tag=accounting-config
 ```
 
 3. Publish the package migrations if you want them in your application database folder.
@@ -151,7 +155,7 @@ return [
     'fiscal' => [
         'start_month' => 1,
     ],
-    'route' => [
+    'routes' => [
         'enabled' => env('ACCOUNTING_ROUTES_ENABLED', true),
         'prefix' => 'api/accounting',
         'middleware' => ['api', 'auth:api'],
@@ -160,10 +164,6 @@ return [
     'permissions' => [
         'accounts' => ['view' => 'Accounting.Accounts.View', /* create, edit, delete */],
         // categories, services, journals (view, create, reverse), reports (view)
-    ],
-    'tenancy' => [
-        'gate' => 'accounting-tenant-access',
-        'require_gate' => env('ACCOUNTING_TENANCY_REQUIRE_GATE', true),
     ],
     'money' => [
         'scale' => 2,
@@ -177,17 +177,76 @@ return [
 - `journal.auto_post` determines whether a created journal is immediately posted.
 - `journal.number_format` is used by `JournalService::generateJournalNo()` to build the journal number.
 - `fiscal.start_month` is present for fiscal-year configuration.
-- `route.enabled` set to `false` to skip the package routes and register your own.
-- `route.prefix` and `route.middleware` control package API routing. The default middleware is `['api', 'auth:api']`.
-- `route.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)). A permission missing from the config fails closed (`can:accounting-unconfigured-permission`, denied).
+- `routes.enabled` set to `false` to skip the package routes and register your own; wrap them in `PackageRoutes::marker('accounting')` (laravel-support) so `{tenantId}` / `X-Tenant` are read (an unmarked route naming `{tenantId}` fails with `LegacyConfigException`).
+- `routes.prefix` (required while routes are enabled) and `routes.middleware` control package API routing. The default middleware is `['api', 'auth:api']`; `accounting.api.exceptions` is always appended.
+- `routes.authorize` adds a `can:<permission>` middleware to every route (see [Permissions](#permissions)). A permission missing from the config fails closed (`can:accounting-unconfigured-permission`, denied).
 - `permissions` maps each route to a `Module.Resource.Action` ability; rename to fit your app.
-- `tenancy.gate` / `tenancy.require_gate` control tenant access checks (see [Security](#security)).
+- Tenancy is configured once for all Elgibor packages in `config/elgibor.php` (laravel-support): `elgibor.tenancy.gate` (default Gate `elgibor.tenant-access`) and `elgibor.tenancy.user_attribute` (`ELGIBOR_TENANT_USER_ATTRIBUTE`, default `tenant_id`). See [Security](#security).
 - `money.scale` is the number of decimals used for bcmath money math; keep it equal to the `decimal(18,2)` columns.
 - `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
 
 In shared master mode the chart of accounts, categories and service mappings live in one database: edits (create, rename, deactivate, delete) affect **all tenants**. Grant the `Edit`/`Delete` permissions accordingly.
 
 Shared master mode does not change the public API. When it is disabled, the package keeps using the active application or tenant connection exactly as before.
+
+### Response envelope (optional)
+
+`ELGIBOR_RESPONSE_ENVELOPE` (`config('elgibor.responses.envelope')`, laravel-support) switches every Elgibor package in
+the app at once. Default `false`: responses are byte-identical to 3.x (see [API Reference](#api-reference)). With
+`true`, every package route answers `{status, message, data, errors}` (+ `meta` for the journal list, `code` for domain
+errors) and its errors are rendered as the envelope:
+
+```json
+{"status": 200, "message": "Accounts retrieved successfully", "data": [], "errors": null}
+{"status": 200, "message": "OK", "data": [{"id": "..."}], "errors": null, "meta": {"current_page": 1, "per_page": 15, "total": 42, "last_page": 3}}
+{"status": 409, "message": "This journal has already been reversed.", "data": null, "errors": null, "code": "JOURNAL_ALREADY_REVERSED"}
+{"status": 404, "message": "Not found.", "data": null, "errors": null}
+{"status": 500, "message": "Server error.", "data": null, "errors": null}
+```
+
+Report payloads (`data`) are unchanged in both modes.
+
+## Permissions
+
+Every route requires an authenticated user (`auth:api`) and the ability below
+(checked with `can:` middleware). Names come from `config('accounting.permissions')`.
+With [elgibor-solution/laravel-authentication](https://github.com/elgiborsolution) v2 these
+resolve through role permissions automatically; otherwise define Gates.
+
+| Permission | Allows |
+|---|---|
+| `Accounting.Categories.View` | `GET categories`, `GET categories/{id}` |
+| `Accounting.Categories.Create` | `POST categories` |
+| `Accounting.Categories.Edit` | `PUT/PATCH categories/{id}`, `PATCH categories/{id}/toggle-status` |
+| `Accounting.Categories.Delete` | `DELETE categories/{id}` |
+| `Accounting.Accounts.View` | `GET accounts`, `GET accounts/{id}` |
+| `Accounting.Accounts.Create` | `POST accounts` |
+| `Accounting.Accounts.Edit` | `PUT/PATCH accounts/{id}`, `PATCH accounts/{id}/toggle-status` |
+| `Accounting.Accounts.Delete` | `DELETE accounts/{id}` (accounts with ledger history are deactivated instead) |
+| `Accounting.Services.View` | `GET services`, `GET services/{id}` |
+| `Accounting.Services.Create` | `POST services` |
+| `Accounting.Services.Edit` | `PUT/PATCH services/{id}`, `PATCH services/{id}/toggle-status` |
+| `Accounting.Services.Delete` | `DELETE services/{id}` |
+| `Accounting.Journals.View` | `GET journals`, `GET journals/{id}` |
+| `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
+| `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
+| `Accounting.Reports.View` | `GET reports/*` |
+| `Accounting.Periods.CloseYear` | `POST periods/{year}/close-year` |
+| `Accounting.Periods.ReopenYear` | `POST periods/{year}/reopen-year` |
+
+Create them with:
+
+```bash
+php artisan authentication:sync-permissions \
+  Accounting.Categories.View Accounting.Categories.Create Accounting.Categories.Edit Accounting.Categories.Delete \
+  Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
+  Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
+  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
+  Accounting.Reports.View Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
+```
+
+Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
+
 
 ## Usage
 
@@ -508,7 +567,7 @@ $cashFlow = $reportService->cashFlow(2026, 1); // or cashFlow(null, null, '2026-
 
 ## API Reference
 
-All endpoints return the package response format from [`ApiResponse`](./src/Traits/ApiResponse.php):
+With the envelope off (default), endpoints return the package response format from [`ApiResponse`](./src/Traits/ApiResponse.php) (with it on, see [Response envelope](#response-envelope-optional)):
 
 ```json
 {
@@ -531,61 +590,20 @@ Validation failures use the same wrapper:
 }
 ```
 
-### Permissions
-
-Every route requires an authenticated user (`auth:api`) and the ability below
-(checked with `can:` middleware). Names come from `config('accounting.permissions')`.
-With [elgibor-solution/laravel-authentication](https://github.com/elgiborsolution) v2 these
-resolve through role permissions automatically; otherwise define Gates.
-
-| Permission | Allows |
-|---|---|
-| `Accounting.Categories.View` | `GET categories`, `GET categories/{id}` |
-| `Accounting.Categories.Create` | `POST categories` |
-| `Accounting.Categories.Edit` | `PUT/PATCH categories/{id}`, `PATCH categories/{id}/toggle-status` |
-| `Accounting.Categories.Delete` | `DELETE categories/{id}` |
-| `Accounting.Accounts.View` | `GET accounts`, `GET accounts/{id}` |
-| `Accounting.Accounts.Create` | `POST accounts` |
-| `Accounting.Accounts.Edit` | `PUT/PATCH accounts/{id}`, `PATCH accounts/{id}/toggle-status` |
-| `Accounting.Accounts.Delete` | `DELETE accounts/{id}` (accounts with ledger history are deactivated instead) |
-| `Accounting.Services.View` | `GET services`, `GET services/{id}` |
-| `Accounting.Services.Create` | `POST services` |
-| `Accounting.Services.Edit` | `PUT/PATCH services/{id}`, `PATCH services/{id}/toggle-status` |
-| `Accounting.Services.Delete` | `DELETE services/{id}` |
-| `Accounting.Journals.View` | `GET journals`, `GET journals/{id}` |
-| `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
-| `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
-| `Accounting.Reports.View` | `GET reports/*` |
-| `Accounting.Periods.CloseYear` | `POST periods/{year}/close-year` |
-| `Accounting.Periods.ReopenYear` | `POST periods/{year}/reopen-year` |
-
-Create them with:
-
-```bash
-php artisan authentication:sync-permissions \
-  Accounting.Categories.View Accounting.Categories.Create Accounting.Categories.Edit Accounting.Categories.Delete \
-  Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
-  Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
-  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
-  Accounting.Reports.View Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
-```
-
-Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
-
 ### Security
 
-- Routes are authenticated and authorized by default. Relax via `route.middleware` / `route.authorize` only if your app guards the prefix itself.
-- **Tenants.** A tenant named by the `{tenantId}` route segment or the `X-Tenant` header is only accepted when
-  stancl/tenancy (`tenancy()` + `tenancy.tenant_model`) can resolve it **and** the authenticated user passes the
-  `accounting-tenant-access` Gate for it. Unknown tenants return 404; denied tenants return 403; the request never
-  falls back to the default database. The package cannot know how users relate to tenants, so you must define the gate:
+- Routes are authenticated and authorized by default. Relax via `routes.middleware` / `routes.authorize` only if your app guards the prefix itself.
+- **Tenants.** A tenant named by the `{tenantId}` route segment or the `X-Tenant` header (read through
+  laravel-support's `TenantResolver`, only on the package routes; route and header naming different tenants = 403) is
+  first looked up with stancl/tenancy (`tenancy()` + `tenancy.tenant_model`; unknown = 404), then its tenant key is
+  authorized: an authenticated user must pass the `elgibor.tenant-access` Gate (receives the key **string**) or, when
+  no such Gate is defined, have `ELGIBOR_TENANT_USER_ATTRIBUTE` (default `tenant_id`) equal to it; a request without a
+  user must carry the same key in the request attribute `elgibor.trusted_tenant`, which only your own service-auth
+  middleware may set. Otherwise 403. The request never falls back to the default database; nothing named = central.
 
   ```php
-  Gate::define('accounting-tenant-access', fn ($user, $tenant) => $user->tenants()->whereKey($tenant->getKey())->exists());
+  Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->tenants()->whereKey($tenantId)->exists());
   ```
-
-  Without the gate, tenant-scoped requests are denied unless `tenancy.require_gate` is `false` (only do that when
-  tenancy is already initialized and verified by your own middleware).
 - **Ledger integrity.** Posted journals and their lines cannot be updated or deleted, and lines cannot be added to or moved into a posted journal (Eloquent model guards); corrections are made by reversal.
   The guards run on model events only: query-builder mass `update()`/`delete()` (e.g. `JournalEntry::query()->update(...)`, `DB::table(...)`) bypasses them, so do not write to the ledger tables that way.
   Journal lines reference accounts with `ON DELETE RESTRICT`. With a shared master database there is no cross-database FK,
@@ -594,7 +612,7 @@ Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting
 
 ### Base route
 
-Machine-readable spec: [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, generated by `composer openapi`; each operation lists its required permission in `x-permission`). Paths use the default prefix `api/accounting`; routes are absent at runtime when `accounting.route.enabled` is false. Tenant-aware variants are listed separately; the `X-Tenant` header alternative is not in the spec.
+Machine-readable spec: [`docs/openapi.json`](docs/openapi.json) (OpenAPI 3.1, generated by `composer openapi`; each operation lists its required permission in `x-permission`). Paths use the default prefix `api/accounting`; routes are absent at runtime when `accounting.routes.enabled` is false. Tenant-aware variants are listed separately; the `X-Tenant` header alternative is not in the spec.
 
 The package registers routes under the configured prefix:
 
@@ -973,12 +991,13 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
 ## Notes for Integrators
 
 - The package uses cache tags for accounts, categories, services, and journals. On stores without tag support (file, database) caching is skipped instead of failing.
-- Domain errors extend `ESolution\LaravelAccounting\Exceptions\AccountingException` and render on API routes as
-  `{"status", "message", "code", "errors": null, "data": null}`:
+- Domain errors extend `ESolution\LaravelAccounting\Exceptions\AccountingException` (implements laravel-support's
+  `ApiException`) and render on API routes as `{"status", "message", "code", "errors": null, "data": null}` (envelope
+  on: `{"status", "message", "data": null, "errors": null, "code"}`):
 
   | Exception | HTTP | `code` |
   |---|---|---|
-  | `PeriodLockedException` (and deprecated `AccountingPeriodLockedException`) | 409 | `ACCOUNTING_PERIOD_LOCKED` |
+  | `PeriodLockedException` | 409 | `ACCOUNTING_PERIOD_LOCKED` |
   | `JournalAlreadyReversedException` | 409 | `JOURNAL_ALREADY_REVERSED` |
   | `JournalNotReversibleException` | 409 | `JOURNAL_NOT_REVERSIBLE` |
   | `DuplicateJournalException` | 409 | `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY` |
@@ -992,6 +1011,10 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
 - The service layer currently shows a naming mismatch between controller or request fields (`status`, `mappings`) and the `Service` model or schema (`is_active`, `accounts()`), so confirm service create or update behavior against the live app before depending on it.
 - The VAT services (e.g. `SALES_CASH_VAT`) carry "11%" only in their names; the package never computes tax. Callers pass the VAT amount, so a rate change needs no code change (rename the seeded services if desired).
 
+## Events
+
+None.
+
 ## Testing
 
 ```bash
@@ -1003,35 +1026,6 @@ Tests run the real package migrations on SQLite through Orchestra Testbench.
 
 ## Upgrading
 
-### To 3.0
-
-Breaking change: every money amount in API and report JSON (account `balance.*`, general-ledger `opening_balance`,
-trial balance, profit & loss, balance sheet and cash flow `balance` / `total_*` / `net_income` / `amount` / reconciliation
-values) is now an exact decimal **string** at the money scale (`accounting.money.scale`, default 2), e.g. `"1234.50"`
-instead of the JSON number `1234.5`. JSON numbers are IEEE doubles and silently lose cents above about 2^53 / 100.
-
-- Frontends: parse amounts with a decimal library (e.g. `decimal.js`, `big.js`), not `parseFloat`/`Number`, when you do math on them; display them as-is.
-- PHP callers: `AccountBalanceService::getBalances()` now returns the same strings as `getExactBalances()`; use bcmath or `Support\Money` for math.
-- `Support\Money::toFloat()` was removed.
-- Flush the application cache after upgrading (`php artisan cache:clear`): cached account balances from 2.x hold floats.
-
-### To 2.0
-
-Breaking changes:
-
-1. **Routes require authentication and permissions.** Default middleware is now `['api', 'auth:api']` and each route
-   checks a `can:Accounting.*` ability (see [Permissions](#permissions)). If you published `config/accounting.php`,
-   update its `route` section and add `permissions`, `tenancy` and `money` (or re-publish). Grant the permissions to your roles.
-2. **Tenant requests fail closed.** Define the `accounting-tenant-access` Gate (see [Security](#security)). Unknown tenants now return 404 instead of silently using the default database.
-3. **Run the new migrations** (`php artisan migrate`):
-   - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
-   - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
-   - `2026_12_25_000014_create_acc_fiscal_year_closings_table`: year-end close records.
-   - `2026_12_25_000015_change_acc_journal_entries_source_id_to_string`: `source_id` becomes `string(64)` so integer document ids (e.g. from laravel-inventory) work on Postgres.
-4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
-5. Posted journals/lines throw `JournalImmutableException` on update or delete (the old guard never fired).
-6. `JournalService::journalByMapping()` throws `InvalidJournalLineException` / `UnbalancedJournalException` (both extend `AccountingException`, which extends `Exception`) for invalid input, including negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals; zero-amount lines are skipped. Signatures are unchanged. Reversal errors throw `JournalAlreadyReversedException` / `JournalNotReversibleException`; API responses use 409/422 with a stable `code` instead of 500.
-7. Reversals are checked against the period of the reversal date (today), not the original journal's period.
-8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` is now a real indirect-method statement with a different response shape (sections + `reconciliation`). Set `closing.retained_earnings_account` and review `cash_flow` classification if your chart of accounts differs from the seeded one.
-9. Requires `ext-bcmath` and Laravel 12 or 13 (Laravel 11 dropped).
-
+4.0 moves `route` to `routes`, replaces the `tenancy` block and the `accounting-tenant-access` Gate with laravel-support's
+`elgibor.tenant-access` Gate, removes `AccountingPeriodLockedException` and requires PHP ^8.3. Responses are unchanged
+unless you enable `ELGIBOR_RESPONSE_ENVELOPE`. See [UPGRADE.md](UPGRADE.md) for every step (also 3.0 and 2.0).

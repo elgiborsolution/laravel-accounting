@@ -2,7 +2,11 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers;
 
+use ElgiborSolution\Support\Exceptions\LegacyConfigException;
+use ElgiborSolution\Support\Tenancy\DefaultTenantResolver;
+use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Traits\ApiResponse;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -15,18 +19,38 @@ abstract class BaseController extends Controller
     use ApiResponse;
 
     /**
-     * Initialize tenancy for the tenant named by the route or X-Tenant header.
+     * Initialize tenancy for the tenant the request names ({tenantId} route segment or X-Tenant header,
+     * read by laravel-support's TenantResolver::named() on package routes only; both given and different = 403).
+     * Nothing named = central, as before. The named identifier is looked up first (404 when unknown), then the
+     * tenant model's key is authorized: user -> TenantResolver::allows() (Gate elgibor.tenant-access, else the
+     * user's tenant attribute); no user -> it must equal the app-set trusted tenant attribute; else 403.
+     * Fails closed: never continues on the default database for a named tenant.
      *
-     * Fails closed: when a tenant identifier is supplied but cannot be resolved,
-     * or the authenticated user is not allowed to access it, the request is
-     * aborted instead of silently continuing on the default database.
+     * $tenantId (the controller's {tenantId} argument) is only used to detect a tenant the resolver cannot see:
+     * a route not registered by the package (an app's own route without PackageRoutes::marker('accounting')) or
+     * a changed elgibor.tenancy.route_parameter. Such requests throw LegacyConfigException instead of running
+     * against the central database.
      */
     protected function initializeTenantIfNeeded($tenantId = null): ?object
     {
-        $tenantIdentifier = $this->resolveTenantIdentifier($tenantId);
+        $request = request();
+        $resolver = app(TenantResolver::class);
+        $tenantIdentifier = $resolver->named($request);
 
-        if (! $tenantIdentifier) {
+        if ($tenantIdentifier === null) {
+            $unseen = $tenantId ?? $request->route('tenantId');
+            if (is_scalar($unseen) && trim((string) $unseen) !== '') {
+                throw new LegacyConfigException('elgibor-solution/laravel-accounting: this route names a tenant ({tenantId}) that TenantResolver does not read. '
+                    .'Mark your own accounting routes with PackageRoutes::marker(\'accounting\') and keep elgibor.tenancy.route_parameter = tenantId (see UPGRADE.md).');
+            }
+
             return null;
+        }
+
+        // 3.x apps defined accounting-tenant-access; skipping it silently could widen access (UPGRADE.md).
+        if (Gate::has('accounting-tenant-access') && ! Gate::has('elgibor.tenant-access')) {
+            throw new LegacyConfigException('elgibor-solution/laravel-accounting: the accounting-tenant-access Gate is no longer consulted. '
+                .'Define elgibor.tenant-access (receives the tenant key string) instead (see UPGRADE.md).');
         }
 
         $tenantModel = config('tenancy.tenant_model');
@@ -46,7 +70,15 @@ abstract class BaseController extends Controller
             abort(404, 'Tenant not found.');
         }
 
-        $this->authorizeTenantAccess($tenant);
+        $key = (string) $this->tenantKeyOf($tenant);
+        $user = $request->user();
+        $allowed = $user !== null
+            ? $resolver->allows($user, $key)
+            : $key === (string) $request->attributes->get(DefaultTenantResolver::TRUSTED_ATTRIBUTE);
+
+        if (! $allowed) {
+            throw new AuthorizationException('You do not have access to this tenant.');
+        }
 
         if (! tenancy()->initialized || tenancy()->tenant?->getKey() !== $tenant->getKey()) {
             tenancy()->initialize($tenant);
@@ -55,60 +87,19 @@ abstract class BaseController extends Controller
         return $tenant;
     }
 
-    /**
-     * The authenticated user must be allowed to access the tenant through the
-     * configured Gate (default "accounting-tenant-access"). If the gate is not
-     * defined the request is denied unless accounting.tenancy.require_gate is false.
-     */
-    protected function authorizeTenantAccess(object $tenant): void
-    {
-        $gate = (string) config('accounting.tenancy.gate', 'accounting-tenant-access');
-
-        if ($gate !== '' && Gate::has($gate)) {
-            if (Gate::denies($gate, [$tenant])) {
-                abort(403, 'You do not have access to this tenant.');
-            }
-
-            return;
-        }
-
-        if (config('accounting.tenancy.require_gate', true)) {
-            abort(403, 'Tenant access is not configured. Define the "'.$gate.'" gate.');
-        }
-    }
-
-    /** Tenant key used to scope cache tags; prefers the initialized tenancy tenant. */
+    /** Tenant key used to scope cache tags (canonical key of the initialized tenancy tenant). */
     protected function tenantTag($tenantId = null): ?string
     {
         if (function_exists('tenancy') && tenancy()->initialized && tenancy()->tenant) {
-            return (string) tenancy()->tenant->getKey();
-        }
-
-        return $tenantId !== null && $tenantId !== '' ? (string) $tenantId : null;
-    }
-
-    protected function resolveTenantIdentifier($tenantId = null): ?string
-    {
-        if ($tenantId !== null && $tenantId !== '') {
-            return (string) $tenantId;
-        }
-
-        $request = request();
-        if (! $request instanceof Request) {
-            return null;
-        }
-
-        $headerTenant = $request->header('X-Tenant');
-        if ($headerTenant !== null && $headerTenant !== '') {
-            return (string) $headerTenant;
-        }
-
-        $routeTenant = $request->route('tenantId');
-        if ($routeTenant !== null && $routeTenant !== '') {
-            return (string) $routeTenant;
+            return (string) $this->tenantKeyOf(tenancy()->tenant);
         }
 
         return null;
+    }
+
+    protected function tenantKeyOf(object $tenant): mixed
+    {
+        return method_exists($tenant, 'getTenantKey') ? $tenant->getTenantKey() : $tenant->getKey();
     }
 
     protected function findTenantModel(string $tenantModel, string $tenantIdentifier): ?Model

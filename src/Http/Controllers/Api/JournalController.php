@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\Response;
+use ElgiborSolution\Support\Http\ApiResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\Account;
@@ -92,7 +93,7 @@ class JournalController extends BaseController
             return $data;
         }, now()->addHours(24));
 
-        return $journals;
+        return ApiResponse::enabled() ? ApiResponse::paginated($journals) : $journals;
     }
 
     /**

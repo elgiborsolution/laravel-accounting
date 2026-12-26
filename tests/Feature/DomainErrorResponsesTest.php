@@ -2,7 +2,6 @@
 
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
-use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
@@ -40,7 +39,6 @@ class DomainErrorResponsesTest extends TestCase
     {
         return [
             'period locked' => [PeriodLockedException::class, 409, 'ACCOUNTING_PERIOD_LOCKED'],
-            'legacy period locked' => [AccountingPeriodLockedException::class, 409, 'ACCOUNTING_PERIOD_LOCKED'],
             'already reversed' => [JournalAlreadyReversedException::class, 409, 'JOURNAL_ALREADY_REVERSED'],
             'not reversible' => [JournalNotReversibleException::class, 409, 'JOURNAL_NOT_REVERSIBLE'],
             'immutable' => [JournalImmutableException::class, 409, 'JOURNAL_IMMUTABLE'],

@@ -10,7 +10,7 @@ class RoutesDisabledTest extends TestCase
     {
         parent::defineEnvironment($app);
 
-        $app['config']->set('accounting.route.enabled', false);
+        $app['config']->set('accounting.routes.enabled', false);
     }
 
     public function test_routes_can_be_disabled(): void

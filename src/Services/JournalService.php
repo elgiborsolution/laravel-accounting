@@ -4,7 +4,6 @@ namespace ESolution\LaravelAccounting\Services;
 
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
-use ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
@@ -487,7 +486,7 @@ class JournalService
             ->first();
 
         if ($period && $period->is_closed) {
-            throw new AccountingPeriodLockedException;
+            throw new PeriodLockedException;
         }
     }
 

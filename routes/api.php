@@ -6,15 +6,12 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
+use ElgiborSolution\Support\Http\PackageRoutes;
 use Illuminate\Support\Facades\Route;
-
-if (! config('accounting.route.enabled', true)) {
-    return;
-}
 
 // `can:<ability>` middleware for a permission key from config('accounting.permissions').
 $can = function (string $key): array {
-    if (! config('accounting.route.authorize', true)) {
+    if (! config('accounting.routes.authorize', true)) {
         return [];
     }
 
@@ -64,12 +61,13 @@ $defineRoutes = function (bool $tenant) use ($can) {
     });
 };
 
-Route::prefix(config('accounting.route.prefix', 'api/accounting'))
-    ->middleware(array_values(array_unique(array_merge(
-        (array) config('accounting.route.middleware', ['api', 'auth:api']),
+// routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.
+PackageRoutes::api('accounting', function () use ($defineRoutes) {
+    $defineRoutes(false);
+    $defineRoutes(true);
+}, [
+    'middleware' => array_values(array_unique(array_merge(
+        (array) config('accounting.routes.middleware', ['api', 'auth:api']),
         ['accounting.api.exceptions']
-    ))))
-    ->group(function () use ($defineRoutes) {
-        $defineRoutes(false);
-        $defineRoutes(true);
-    });
+    ))),
+]);

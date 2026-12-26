@@ -23,12 +23,16 @@ use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\ServiceAccountTemplateRegistry;
 use ESolution\LaravelAccounting\Support\ServiceCatalog;
 use ESolution\LaravelAccounting\Http\Middleware\HandleAccountingApiExceptions;
+use ElgiborSolution\Support\Config\LegacyConfig;
 use Illuminate\Support\ServiceProvider;
 
 class AccountingServiceProvider extends ServiceProvider
 {
     public function register()
     {
+        // Stale 3.x config only warns while accounting:install runs (so it can republish); every other command throws.
+        LegacyConfig::installCommand('accounting', 'accounting:install');
+
         // Merge configuration
         $this->mergeConfigFrom(
             __DIR__.'/../config/accounting.php', 'accounting'
@@ -138,6 +142,20 @@ class AccountingServiceProvider extends ServiceProvider
 
     public function boot()
     {
+        // Removed in 4.0 (UPGRADE.md): customized values fail loudly; only maintenance commands warn.
+        // `route.enabled` / `route.authorize` read the same env vars as their `routes.*` successors, so a
+        // value equal to the new one changes nothing and stays inert.
+        LegacyConfig::assertAbsent('elgibor-solution/laravel-accounting', 'accounting', [
+            'route.enabled' => ['moved to routes.enabled', config('accounting.routes.enabled')],
+            'route.prefix' => ['moved to routes.prefix', 'api/accounting'],
+            'route.middleware' => ['moved to routes.middleware', ['api', 'auth:api']],
+            'route.authorize' => ['moved to routes.authorize', config('accounting.routes.authorize')],
+            'tenancy.gate' => ['removed; define the elgibor.tenant-access Gate (receives the tenant key string) instead', 'accounting-tenant-access'],
+            'tenancy.require_gate' => ['removed; without the elgibor.tenant-access Gate the user attribute ELGIBOR_TENANT_USER_ATTRIBUTE must equal the tenant key', true],
+        ], [
+            'ACCOUNTING_TENANCY_REQUIRE_GATE' => 'removed (see tenancy.require_gate); delete it',
+        ]);
+
         $this->registerAccountingExceptionRendering();
 
         // Load routes
@@ -145,7 +163,7 @@ class AccountingServiceProvider extends ServiceProvider
 
         // Load migrations
         if ($this->app->runningInConsole()) {
-            $this->commands([Console\CloseYearCommand::class]);
+            $this->commands([Console\CloseYearCommand::class, Console\InstallCommand::class]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
 

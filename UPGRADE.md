@@ -1,0 +1,139 @@
+# Upgrade guide
+
+## From 3.x to 4.0
+
+Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.
+
+### Config
+
+`route` is renamed to `routes` (same keys and env vars; defaults keep every URL, route name and middleware):
+
+```diff
+- 'route' => [
++ 'routes' => [
+      'enabled' => env('ACCOUNTING_ROUTES_ENABLED', true),
+      'prefix' => 'api/accounting',
+      'middleware' => ['api', 'auth:api'],
+      'authorize' => env('ACCOUNTING_ROUTES_AUTHORIZE', true),
+  ],
+```
+
+The `tenancy` block and the `ACCOUNTING_TENANCY_REQUIRE_GATE` env var are removed (tenancy is configured once in
+`config/elgibor.php`, see below):
+
+```diff
+- 'tenancy' => [
+-     'gate' => 'accounting-tenant-access',
+-     'require_gate' => env('ACCOUNTING_TENANCY_REQUIRE_GATE', true),
+- ],
++ 'removed_env' => ElgiborSolution\Support\Config\LegacyConfig::env(['ACCOUNTING_TENANCY_REQUIRE_GATE']),
+```
+
+Republish (`php artisan accounting:install --force`) or edit your `config/accounting.php`. Customized removed keys
+(`route.*` with values other than the new `routes.*` ones, `tenancy.gate` other than `accounting-tenant-access`,
+`tenancy.require_gate` false) and a set `ACCOUNTING_TENANCY_REQUIRE_GATE` throw `LegacyConfigException` until they
+are moved (HTTP, queue workers, scheduled commands, `route:cache`, `config:cache`, `migrate`); only maintenance commands
+(`package:discover`, `vendor:publish`, `config:clear`, `accounting:install`, ...) warn. An untouched 3.x file is inert.
+A config whose `routes` array has no `prefix` throws as well (no route table is cached without the package routes).
+
+### Tenancy
+
+The tenant named by `{tenantId}` / `X-Tenant` is resolved through laravel-support's `TenantResolver` (only on the
+package routes), looked up with stancl/tenancy (404 when unknown, as before), then authorized with **one Gate shared
+by all Elgibor packages** that receives the tenant key **string** (not the model):
+
+```diff
+- Gate::define('accounting-tenant-access', fn ($user, $tenant) => $user->tenants()->whereKey($tenant->getKey())->exists());
++ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->tenants()->whereKey($tenantId)->exists());
+```
+
+- Without the Gate, the user's tenant attribute decides (`ELGIBOR_TENANT_USER_ATTRIBUTE`, default `tenant_id`, must
+  equal the tenant key). 3.x denied every tenant request without its gate; `require_gate => false` (any user, any
+  tenant) no longer exists.
+- An `accounting-tenant-access` Gate is no longer consulted. Rename it to `elgibor.tenant-access`: while the old Gate
+  is defined and the new one is not, every request naming a tenant fails with `LegacyConfigException` (500).
+- Route segment and `X-Tenant` naming different tenants is now 403 (3.x used the route segment).
+- Requests without an authenticated user (relaxed middleware) may name a tenant only when your own service-auth
+  middleware sets the request attribute `elgibor.trusted_tenant` to the same key.
+- Cache tags use the tenant key (`getTenantKey()`) of the initialized tenant.
+- Your own routes to the accounting controllers (`routes.enabled => false`) must be marked, or `{tenantId}` / `X-Tenant`
+  are not read; a route that passes `{tenantId}` without the marker fails with `LegacyConfigException` instead of using
+  the central database:
+
+  ```diff
+- Route::middleware(['api', 'auth:api'])->prefix('custom')->group(fn () => ...);
++ Route::group(PackageRoutes::marker('accounting') + ['middleware' => ['api', 'auth:api'], 'prefix' => 'custom'], fn () => ...);
+  ```
+
+  (`ElgiborSolution\Support\Http\PackageRoutes`). Keep `elgibor.tenancy.route_parameter` = `tenantId` (the package's
+  route segment); another value makes tenant routes fail the same way.
+- `accounting:close-year --tenant` is unchanged.
+
+### Exceptions
+
+`ESolution\LaravelAccounting\Exceptions\AccountingPeriodLockedException` (deprecated since 2.x) is removed:
+
+```diff
+- } catch (AccountingPeriodLockedException $e) {
++ } catch (PeriodLockedException $e) {
+```
+
+`AccountingException` now implements `ElgiborSolution\Support\Contracts\ApiException` (`status()`, `errorCode()`,
+unchanged).
+
+### Responses (optional)
+
+Unchanged by default (off = byte-identical to 3.3.1, pinned by golden tests). With `ELGIBOR_RESPONSE_ENVELOPE=true`:
+
+```diff
+- {"status": 200, "message": "Accounts retrieved successfully", "data": [...]}
++ {"status": 200, "message": "Accounts retrieved successfully", "data": [...], "errors": null}
+- {"current_page": 1, "data": [...], "first_page_url": "...", "per_page": 15, "total": 42, ...}
++ {"status": 200, "message": "OK", "data": [...], "errors": null, "meta": {"current_page": 1, "per_page": 15, "total": 42, "last_page": 3}}
+- {"status": 409, "message": "...", "code": "JOURNAL_ALREADY_REVERSED", "errors": null, "data": null}
++ {"status": 409, "message": "...", "data": null, "errors": null, "code": "JOURNAL_ALREADY_REVERSED"}
+- {"success": false, "message": "Accounting data is not available. ...", "error_code": "ACCOUNTING_DATABASE_ERROR"}
++ {"status": 500, "message": "Server error.", "data": null, "errors": null}
+- {"message": "No query results for model [ESolution\\LaravelAccounting\\Models\\Account] ..."}
++ {"status": 404, "message": "Not found.", "data": null, "errors": null}
+```
+
+Validation errors become `{"status": 422, "message", "data": null, "errors": {...}}`, 401 `Unauthenticated.`.
+Host-app routes (even under the accounting prefix) keep the 3.x error bodies.
+
+### Commands
+
+New `php artisan accounting:install [--force]`: publishes `accounting-config`, lists the permissions, prints the next
+steps (never migrates).
+
+## From 2.x to 3.0
+
+Breaking change: every money amount in API and report JSON (account `balance.*`, general-ledger `opening_balance`,
+trial balance, profit & loss, balance sheet and cash flow `balance` / `total_*` / `net_income` / `amount` / reconciliation
+values) is now an exact decimal **string** at the money scale (`accounting.money.scale`, default 2), e.g. `"1234.50"`
+instead of the JSON number `1234.5`. JSON numbers are IEEE doubles and silently lose cents above about 2^53 / 100.
+
+- Frontends: parse amounts with a decimal library (e.g. `decimal.js`, `big.js`), not `parseFloat`/`Number`, when you do math on them; display them as-is.
+- PHP callers: `AccountBalanceService::getBalances()` now returns the same strings as `getExactBalances()`; use bcmath or `Support\Money` for math.
+- `Support\Money::toFloat()` was removed.
+- Flush the application cache after upgrading (`php artisan cache:clear`): cached account balances from 2.x hold floats.
+
+## From 1.x to 2.0
+
+Breaking changes:
+
+1. **Routes require authentication and permissions.** Default middleware is now `['api', 'auth:api']` and each route
+   checks a `can:Accounting.*` ability (see README "Permissions"). If you published `config/accounting.php`,
+   update its `route` section and add `permissions`, `tenancy` and `money` (or re-publish). Grant the permissions to your roles.
+2. **Tenant requests fail closed.** Define the `accounting-tenant-access` Gate (see README "Security"). Unknown tenants now return 404 instead of silently using the default database.
+3. **Run the new migrations** (`php artisan migrate`):
+   - `2026_12_25_000012_harden_acc_ledger_constraints`: account FKs on `acc_journal_entry_details` / `acc_monthly_balances` become `RESTRICT`; `posted_by` / `closed_by` become `string(36)` so integer user ids work on Postgres.
+   - `2026_12_25_000013_create_acc_journal_sequences_table`: journal number counters. Existing numbers are picked up automatically the first time a month is used.
+   - `2026_12_25_000014_create_acc_fiscal_year_closings_table`: year-end close records.
+   - `2026_12_25_000015_change_acc_journal_entries_source_id_to_string`: `source_id` becomes `string(64)` so integer document ids (e.g. from laravel-inventory) work on Postgres.
+4. `DELETE accounts/{id}` deactivates (does not delete) accounts with journal lines or monthly balances and returns `data.deleted = false`.
+5. Posted journals/lines throw `JournalImmutableException` on update or delete (the old guard never fired).
+6. `JournalService::journalByMapping()` throws `InvalidJournalLineException` / `UnbalancedJournalException` (both extend `AccountingException`, which extends `Exception`) for invalid input, including negative or non-numeric amounts, inactive/non-postable/missing accounts and all-zero journals; zero-amount lines are skipped. Signatures are unchanged. Reversal errors throw `JournalAlreadyReversedException` / `JournalNotReversibleException`; API responses use 409/422 with a stable `code` instead of 500.
+7. Reversals are checked against the period of the reversal date (today), not the original journal's period.
+8. Reports now use posted journal lines for open months; P&L is per period (not cumulative); the balance sheet adds `retained_earnings`, `current_year_earnings` and `total_liabilities_and_equity`, and `total_equity` includes earnings. `cash-flow` is now a real indirect-method statement with a different response shape (sections + `reconciliation`). Set `closing.retained_earnings_account` and review `cash_flow` classification if your chart of accounts differs from the seeded one.
+9. Requires `ext-bcmath` and Laravel 12 or 13 (Laravel 11 dropped).

@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Support;
 
+use ElgiborSolution\Support\Http\ApiResponse;
+use ElgiborSolution\Support\Http\PackageRoutes;
 use ESolution\LaravelAccounting\Exceptions\AccountingException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -18,9 +20,10 @@ use Throwable;
 
 class AccountingExceptionResponder
 {
+    /** Legacy error bodies; with the envelope on, laravel-support renders the errors of the package routes. */
     public function render(Request $request, Throwable $e): ?JsonResponse
     {
-        if ($this->shouldPassThrough($e) || ! $this->isAccountingRequest($request)) {
+        if ((ApiResponse::enabled() && PackageRoutes::packageOf($request) !== null) || $this->shouldPassThrough($e) || ! $this->isAccountingRequest($request)) {
             return null;
         }
 
@@ -54,7 +57,7 @@ class AccountingExceptionResponder
 
     public function isAccountingRequest(Request $request): bool
     {
-        $prefix = trim((string) config('accounting.route.prefix', 'api/accounting'), '/');
+        $prefix = trim((string) config('accounting.routes.prefix', 'api/accounting'), '/');
 
         return $prefix !== '' && str_starts_with(trim($request->path(), '/'), $prefix);
     }

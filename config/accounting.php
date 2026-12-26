@@ -108,13 +108,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Route Settings
+    | Routes
     |--------------------------------------------------------------------------
     |
-    | Configurations related to package routes.
+    | Every route is registered twice: under the prefix and under
+    | "{prefix}/{tenantId}/". The `accounting.api.exceptions` middleware is
+    | always appended (legacy error bodies when the envelope is off).
     |
     */
-    'route' => [
+    'routes' => [
         // Set to false to register your own routes (e.g. with custom guards).
         'enabled' => env('ACCOUNTING_ROUTES_ENABLED', true),
         'prefix' => 'api/accounting',
@@ -167,23 +169,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Tenancy
-    |--------------------------------------------------------------------------
-    |
-    | When a request names a tenant ({tenantId} route segment or X-Tenant
-    | header) the authenticated user must pass this Gate for that tenant:
-    |   Gate::define('accounting-tenant-access', fn ($user, $tenant) => ...);
-    | Without the gate such requests are denied (fail closed) unless
-    | require_gate is false.
-    |
-    */
-    'tenancy' => [
-        'gate' => 'accounting-tenant-access',
-        'require_gate' => env('ACCOUNTING_TENANCY_REQUIRE_GATE', true),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Money
     |--------------------------------------------------------------------------
     |
@@ -194,4 +179,20 @@ return [
     'money' => [
         'scale' => 2,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tenancy
+    |--------------------------------------------------------------------------
+    |
+    | Configured once for every Elgibor package in config/elgibor.php
+    | (elgibor-solution/laravel-support). A request naming a tenant
+    | ({tenantId} route segment or X-Tenant header) must pass the
+    | `elgibor.tenant-access` Gate (receives the tenant key string), or the
+    | user's ELGIBOR_TENANT_USER_ATTRIBUTE must equal it; else 403.
+    |
+    */
+
+    // Names of removed env vars that are still set (names only, never values; see UPGRADE.md).
+    'removed_env' => ElgiborSolution\Support\Config\LegacyConfig::env(['ACCOUNTING_TENANCY_REQUIRE_GATE']),
 ];
