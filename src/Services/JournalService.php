@@ -25,6 +25,7 @@ use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use InvalidArgumentException;
 use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\AccountingCache;
@@ -45,12 +46,45 @@ class JournalService
 
     /**
      * Create a journal entry using account mapping.
+     *
+     * Optional $data['idempotency_key'] (string, max 191): a repeated call with the same key returns the
+     * journal created by the first call and writes nothing (safe for retried webhooks, also under concurrency).
      */
     public function journalByMapping(array $data)
     {
         $this->logConnectionSnapshot('journalByMapping:start');
 
-        return DB::connection($this->transactionConnection())->transaction(function () use ($data) {
+        $idempotencyKey = isset($data['idempotency_key']) && $data['idempotency_key'] !== '' ? (string) $data['idempotency_key'] : null;
+
+        if ($idempotencyKey !== null && strlen($idempotencyKey) > 191) {
+            throw new InvalidJournalLineException('idempotency_key may not be longer than 191 characters');
+        }
+
+        // Before validation: a retry must succeed even if the period closed or mappings changed since.
+        if ($idempotencyKey !== null && $existing = $this->findByIdempotencyKey($idempotencyKey)) {
+            return $existing;
+        }
+
+        try {
+            return $this->createJournalByMapping($data, $idempotencyKey);
+        } catch (UniqueConstraintViolationException $e) {
+            // A concurrent call with the same key committed first; our transaction (or savepoint) rolled back.
+            if ($idempotencyKey !== null && $existing = $this->findByIdempotencyKey($idempotencyKey)) {
+                return $existing;
+            }
+
+            throw $e;
+        }
+    }
+
+    protected function findByIdempotencyKey(string $idempotencyKey): ?JournalEntry
+    {
+        return JournalEntry::query()->where('idempotency_key', $idempotencyKey)->first();
+    }
+
+    protected function createJournalByMapping(array $data, ?string $idempotencyKey)
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($data, $idempotencyKey) {
             // 1. Validate service_code exists
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
@@ -166,6 +200,7 @@ class JournalService
                 'source_type' => $data['source_type'] ?? null,
                 'source_id' => $data['source_id'] ?? null,
                 'reference_no' => $data['reference_no'] ?? null,
+                'idempotency_key' => $idempotencyKey,
                 'description' => $data['description'] ?? null,
                 'status' => JournalStatus::DRAFT,
             ]);

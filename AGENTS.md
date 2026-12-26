@@ -29,7 +29,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 
 | Class | Purpose / key methods |
 |---|---|
-| `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines); `reverse($journalId, string $reason)`; `post($id)`; `nextJournalNo($date)` |
+| `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`, `idempotency_key?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines); `reverse($journalId, string $reason)`; `post($id)`; `nextJournalNo($date)` |
 | `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `reopenMonth($year, $month, $userId = null)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry`, `fiscalYearRange(int $fiscalYear): array` |
 | `Services\ReportService` | `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow($year, $month, $startDate = null, $endDate = null)` |
 | `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection` / `getExactBalances(` same `)` (decimal strings) |
@@ -107,8 +107,11 @@ any store; caching is skipped on stores without tags. To bypass abilities in API
   never write ledger tables that way.
 - Journal numbers come from the locked `acc_journal_sequences` counter. Posting/closing lock the fiscal
   period row; closed periods reject postings (`PeriodLockedException`).
-- `journalByMapping()` is **not** idempotent: it does not check `source_type`/`source_id`. Callers dedupe
-  (laravel-inventory checks `acc_journal_entries` by `source_type`+`source_id` under a lock before posting).
+- `journalByMapping()` is idempotent only when the caller passes `idempotency_key` (string, max 191; unique
+  index on `acc_journal_entries.idempotency_key`): the same key returns the first journal and writes nothing,
+  also under concurrency and after the period closed. Without a key it does not dedupe (it does not check
+  `source_type`/`source_id`); laravel-inventory checks `acc_journal_entries` by `source_type`+`source_id`
+  under a lock before posting. Use a stable key per external event (e.g. `bca:<transaction id>`).
 - Inventory bridge contract (used by `elgibor-solution/laravel-inventory`'s `LaravelAccountingJournalGateway`):
   `JournalService::journalByMapping($payload)` returning a model with `id`; `JournalService::reverse($id,
   $reason)`; direct reads of `<table_prefix>journal_entries` columns `id`, `source_type`, `source_id`

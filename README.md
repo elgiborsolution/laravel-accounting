@@ -255,6 +255,8 @@ $journal = app(JournalService::class)->journalManual([
 
 [`JournalService::journalByMapping()`](./src/Services/JournalService.php) resolves the service and its mappings through repositories, validates `service_code`, checks mapping keys, and can auto-post when enabled in configuration. The method does not rely on cross-connection eager loading or `whereHas()` against master tables.
 
+Pass an optional `idempotency_key` (string, max 191 characters) when the call can be retried, for example from a bank webhook: a second call with the same key returns the journal created by the first one and writes nothing, even when two calls race (unique index on `idempotency_key`) or the period has closed since. The payload of the retry is not compared with the original. Without a key nothing is deduplicated.
+
 ```php
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Services\JournalService;
@@ -263,6 +265,7 @@ $journal = app(JournalService::class)->journalByMapping([
     'service_code' => AccountingServiceCode::SALES_CREDIT,
     'trx_date' => '2026-01-15',
     'reference_no' => 'INV-0001',
+    'idempotency_key' => 'invoice:INV-0001', // optional: a retry with the same key returns this journal
     'description' => 'Sales invoice INV-0001',
     'items' => [
         [
