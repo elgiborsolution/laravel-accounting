@@ -74,7 +74,8 @@ class JournalService
             return $this->createJournalByMapping($data, $idempotencyKey);
         } catch (UniqueConstraintViolationException $e) {
             // A concurrent call with the same key committed first; our transaction (or savepoint) rolled back.
-            if ($idempotencyKey === null) {
+            // Driver message only (the SQL text lists every column): MySQL/PG name the index, SQLite the column.
+            if ($idempotencyKey === null || ! str_contains((string) ($e->errorInfo[2] ?? ''), 'idempotency_key')) {
                 throw $e;
             }
 

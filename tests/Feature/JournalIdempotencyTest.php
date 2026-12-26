@@ -88,6 +88,23 @@ class JournalIdempotencyTest extends TestCase
         $this->assertSame(1, JournalEntry::count());
     }
 
+    public function test_other_unique_violations_are_not_reported_as_idempotency_duplicates(): void
+    {
+        $first = $this->journal('key-a');
+        // A drifted journal number collides on journal_no's unique index, not on idempotency_key.
+        CollidingJournalNoService::$journalNo = $first->journal_no;
+        $this->app->bind(JournalService::class, CollidingJournalNoService::class);
+
+        try {
+            $this->journal('key-b');
+            $this->fail('Expected the raw unique violation.');
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            $this->assertStringContainsString('journal_no', (string) $e->errorInfo[2]);
+        }
+
+        $this->assertSame(1, JournalEntry::count());
+    }
+
     public function test_non_scalar_or_too_long_keys_are_rejected(): void
     {
         foreach ([['a'], str_repeat('x', 192), 1.5, true] as $bad) {
@@ -161,5 +178,15 @@ class BlindJournalService extends JournalService
     protected function findByIdempotencyKey(string $key): ?JournalEntry
     {
         return null;
+    }
+}
+
+class CollidingJournalNoService extends JournalService
+{
+    public static string $journalNo = '';
+
+    protected function generateJournalNo($date = null)
+    {
+        return static::$journalNo;
     }
 }
