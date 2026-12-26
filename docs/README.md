@@ -7,6 +7,7 @@ This documentation is the main technical reference for the package. It now uses 
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)
 - [Public API Reference](./reference.md)
+- [OpenAPI spec](./openapi.json) (generated: `composer openapi`)
 - [Available Services](./services.md)
 - [Journal Engine](./journal-engine.md)
 - [Account Mapping Engine](./mapping-engine.md)

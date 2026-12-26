@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-26
+
+### Added
+- `docs/openapi.json`: OpenAPI 3.1 spec of every package route, plain and `{tenantId}/` variants (request/response schemas, bearer auth, required permission in `x-permission`), generated with dedoc/scramble (dev-only, pinned `0.13.55`) via `tools/openapi.php`.
+- `composer openapi` (regenerate) and `composer openapi:check` (fails on drift; runs in CI on PHP 8.4 / Laravel 13).
+- One-line PHPDoc summaries on every API controller action, plus Scramble `#[QueryParameter]` / `#[Response]` attributes for unvalidated query parameters (`with`, `year`, `month`, `per_page`) and for response bodies Scramble cannot infer (cached lookups, reports, services, journal paginator). Attributes are inert at runtime (no behaviour change; scramble is not required in apps).
+
+### Removed
+- `postman_collection.json`, superseded by `docs/openapi.json`.
+
 ## [3.2.0] - 2026-12-26
 
 ### Added

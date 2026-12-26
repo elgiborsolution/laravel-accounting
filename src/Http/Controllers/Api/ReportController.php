@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Services\ReportService;
 use Illuminate\Http\Request;
@@ -15,6 +16,10 @@ class ReportController extends BaseController
         $this->reportService = $reportService;
     }
 
+    /**
+     * General ledger of one account for a date range.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{account: array<string, mixed>, opening_balance: string, details: list<array<string, mixed>>}}')]
     public function generalLedger(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
@@ -34,6 +39,10 @@ class ReportController extends BaseController
         return $this->successResponse('General Ledger retrieved successfully', $data);
     }
 
+    /**
+     * Trial balance as of the end of a month.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{data: list<array<string, mixed>>, total_assets: string, total_liabilities: string, total_equity: string}}')]
     public function trialBalance(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
@@ -48,6 +57,10 @@ class ReportController extends BaseController
         return $this->successResponse('Trial Balance retrieved successfully', $data);
     }
 
+    /**
+     * Profit and loss for a month or date range.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{period: array{start_date: string, end_date: string}, data: array{revenue: list<array<string, mixed>>, expense: list<array<string, mixed>>}, net_income: string}}')]
     public function profitLoss(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
@@ -69,6 +82,10 @@ class ReportController extends BaseController
         return $this->successResponse('Profit & Loss retrieved successfully', $data);
     }
 
+    /**
+     * Balance sheet as of the end of a month.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{data: array{asset: list<array<string, mixed>>, liability: list<array<string, mixed>>, equity: list<array<string, mixed>>, retained_earnings: string, current_year_earnings: string}, total_assets: string, total_liabilities: string, total_equity: string, total_liabilities_and_equity: string}}')]
     public function balanceSheet(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
@@ -83,6 +100,10 @@ class ReportController extends BaseController
         return $this->successResponse('Balance Sheet retrieved successfully', $data);
     }
 
+    /**
+     * Cash flow statement (indirect method) for a month or date range.
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{method: string, period: array{start_date: string, end_date: string}, data: array{operating: array{net_income: string, adjustments: list<array{account_id: string, code: string, name: string, amount: string}>, total_operating: string}, investing: array{items: list<array{account_id: string, code: string, name: string, amount: string}>, total_investing: string}, financing: array{items: list<array{account_id: string, code: string, name: string, amount: string}>, total_financing: string}}, net_change_in_cash: string, reconciliation: array{opening_cash: string, net_change_in_cash: string, closing_cash: string, difference: string, is_reconciled: bool}}}')]
     public function cashFlow(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
