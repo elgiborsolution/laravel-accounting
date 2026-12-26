@@ -255,6 +255,10 @@ $journal = app(JournalService::class)->journalManual([
 
 [`JournalService::journalByMapping()`](./src/Services/JournalService.php) resolves the service and its mappings through repositories, validates `service_code`, checks mapping keys, and can auto-post when enabled in configuration. The method does not rely on cross-connection eager loading or `whereHas()` against master tables.
 
+Pass an optional `idempotency_key` (string or integer, max 191 characters; anything else throws `InvalidJournalLineException`) when the call can be retried, for example from a bank webhook: a second call with the same key returns the journal created by the first one and writes nothing, even if the period has closed since. The retry returns the original journal **even if it was reversed since**, and the retry payload is not compared with the original. Without a key (or with an empty string) nothing is deduplicated. Unique violations on other indexes (e.g. `journal_no`) are rethrown as-is.
+
+Concurrency: a unique index on `idempotency_key` rejects the second insert. Outside a caller transaction the losing call returns the winner's journal. Inside your own `DB::transaction` (MySQL REPEATABLE READ, PostgreSQL REPEATABLE READ/SERIALIZABLE) the winner may be invisible to your snapshot: the call then throws `DuplicateJournalException` (409, code `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `$e->idempotencyKey`); retry after your transaction ends. Keyless calls also work before the migration has run.
+
 ```php
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Services\JournalService;
@@ -263,6 +267,7 @@ $journal = app(JournalService::class)->journalByMapping([
     'service_code' => AccountingServiceCode::SALES_CREDIT,
     'trx_date' => '2026-01-15',
     'reference_no' => 'INV-0001',
+    'idempotency_key' => 'invoice:INV-0001', // optional: a retry with the same key returns this journal
     'description' => 'Sales invoice INV-0001',
     'items' => [
         [
@@ -974,6 +979,7 @@ In this documentation baseline, account hierarchy is modeled only in `AccountCat
   | `PeriodLockedException` (and deprecated `AccountingPeriodLockedException`) | 409 | `ACCOUNTING_PERIOD_LOCKED` |
   | `JournalAlreadyReversedException` | 409 | `JOURNAL_ALREADY_REVERSED` |
   | `JournalNotReversibleException` | 409 | `JOURNAL_NOT_REVERSIBLE` |
+  | `DuplicateJournalException` | 409 | `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY` |
   | `JournalImmutableException` | 409 | `JOURNAL_IMMUTABLE` |
   | `UnbalancedJournalException` | 422 | `JOURNAL_UNBALANCED` |
   | `InvalidJournalLineException` | 422 | `JOURNAL_INVALID_LINE` |

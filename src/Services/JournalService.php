@@ -20,11 +20,13 @@ use ESolution\LaravelAccounting\Support\ServiceCatalog;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\Money;
 use Exception;
+use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use InvalidArgumentException;
 use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\AccountingCache;
@@ -45,12 +47,51 @@ class JournalService
 
     /**
      * Create a journal entry using account mapping.
+     *
+     * Optional $data['idempotency_key'] (string|int, max 191): a repeated call with the same key returns the
+     * journal created by the first call (even if it was reversed since) and writes nothing. Concurrent calls
+     * resolve to the winner when not inside a caller's transaction; inside one, the loser may get
+     * DuplicateJournalException and should retry after its transaction ends.
      */
     public function journalByMapping(array $data)
     {
         $this->logConnectionSnapshot('journalByMapping:start');
 
-        return DB::connection($this->transactionConnection())->transaction(function () use ($data) {
+        $idempotencyKey = $data['idempotency_key'] ?? null;
+
+        if ($idempotencyKey !== null && (! (is_string($idempotencyKey) || is_int($idempotencyKey)) || strlen((string) $idempotencyKey) > 191)) {
+            throw new InvalidJournalLineException('idempotency_key must be a string or integer of at most 191 characters');
+        }
+
+        $idempotencyKey = $idempotencyKey === null || $idempotencyKey === '' ? null : (string) $idempotencyKey;
+
+        // Before validation: a retry must succeed even if the period closed or mappings changed since.
+        if ($idempotencyKey !== null && $existing = $this->findByIdempotencyKey($idempotencyKey)) {
+            return $existing;
+        }
+
+        try {
+            return $this->createJournalByMapping($data, $idempotencyKey);
+        } catch (UniqueConstraintViolationException $e) {
+            // A concurrent call with the same key committed first; our transaction (or savepoint) rolled back.
+            // Driver message only (the SQL text lists every column): MySQL/PG name the index, SQLite the column.
+            if ($idempotencyKey === null || ! str_contains((string) ($e->errorInfo[2] ?? ''), 'idempotency_key')) {
+                throw $e;
+            }
+
+            // Invisible winner: the caller's outer transaction snapshot predates it.
+            return $this->findByIdempotencyKey($idempotencyKey) ?? throw new DuplicateJournalException($idempotencyKey, $e);
+        }
+    }
+
+    protected function findByIdempotencyKey(string $idempotencyKey): ?JournalEntry
+    {
+        return JournalEntry::query()->where('idempotency_key', $idempotencyKey)->first();
+    }
+
+    protected function createJournalByMapping(array $data, ?string $idempotencyKey)
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($data, $idempotencyKey) {
             // 1. Validate service_code exists
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
@@ -159,7 +200,8 @@ class JournalService
                 throw new UnbalancedJournalException("Journal is not balanced. Total debit: {$totalDebit}, total credit: {$totalCredit}.");
             }
 
-            $journal = JournalEntry::create([
+            // Key column only when used: keyless calls keep working before the migration ran (e.g. tenant DBs).
+            $journal = JournalEntry::create(($idempotencyKey === null ? [] : ['idempotency_key' => $idempotencyKey]) + [
                 'journal_no' => $this->generateJournalNo($trxDate),
                 'trx_date' => $trxDate,
                 'service_id' => $service->id,

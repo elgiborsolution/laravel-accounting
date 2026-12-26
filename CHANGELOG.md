@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [3.2.0] - 2026-12-26
+
+### Added
+- `JournalService::journalByMapping()` accepts an optional `idempotency_key` (string or integer, max 191;
+  other types throw `InvalidJournalLineException`). A repeated call with the same key (e.g. a retried bank
+  webhook) returns the journal from the first call, even if reversed since, and writes nothing, also when
+  the period closed in between. Concurrent duplicates resolve to the winner outside a caller transaction;
+  inside one they may throw the new `DuplicateJournalException` (409) and should be retried afterwards.
+  Calls without a key are unchanged and work before the migration has run.
+- Migration `2026_12_26_000016_add_idempotency_key_to_acc_journal_entries_table`: nullable
+  `idempotency_key` column with a unique index (NULLs never collide). Rerun-safe. Run `php artisan migrate`
+  (apps that published the migrations: publish again with `--tag=accounting-migrations`).
+
 ## [3.1.1] - 2026-12-26
 
 ### Added

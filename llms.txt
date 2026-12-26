@@ -4,7 +4,7 @@
 
 - Migrations are auto-loaded; seed `AccountingSeeder` for the default COA and ERP service catalog.
 - Posted journals are immutable; corrections are reversals.
-- No events. `journalByMapping()` is not idempotent; callers dedupe by `source_type`/`source_id`.
+- No events. `journalByMapping()` dedupes only via the optional `idempotency_key` (same key returns the existing journal); without it callers dedupe themselves.
 - laravel-inventory posts stock journals through `JournalService::journalByMapping()` / `reverse()`.
 
 ## Docs

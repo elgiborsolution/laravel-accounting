@@ -16,6 +16,7 @@ class JournalEntry extends TransactionDataModel
         'source_type',
         'source_id',
         'reference_no',
+        'idempotency_key',
         'description',
         'status',
         'posted_by',
