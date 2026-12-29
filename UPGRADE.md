@@ -1,5 +1,66 @@
 # Upgrade guide
 
+## From 4.x to 5.0
+
+### Chart of accounts (G2)
+
+Run `php artisan migrate`. Migration `2026_12_30_000017` adds the account attribute columns (`account_type`,
+`normal_balance`, `is_contra`, `current_class`, `cash_flow_activity`, `cash_flow_tag`, `expense_function`,
+`expense_nature`, `oci_recycle`, `fiscal_treatment`, `fiscal_line`, `psak118_category`, `sak_tiers`, `template_key`)
+and `acc_account_categories.account_defaults`, and fills them for existing accounts from their category lineage
+(the 4.x seed categories are known; `config('accounting.cash_flow')` lists are used once if still present).
+Nothing is renumbered or renamed. `2026_12_30_000018` adds `acc_account_roles` and `acc_service_accounts.role_key`.
+
+Then review the classification and map the account roles:
+
+```bash
+php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv --dry-run   # 4.x seed chart
+php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv
+# SAK EMKM: --tier=sak_emkm --map=database/seeders/data/coa/legacy-4x-map-emkm.csv
+```
+
+The backfill uses the category defaults plus the untouched 4.x seed accounts (matched by code and seed name);
+renamed or custom accounts (e.g. a custom "Pendapatan Potongan ..." revenue) are not reclassified by name, so
+check contra revenue and accumulated depreciation accounts in the `--dry-run` table.
+
+`MONTH_END_CLOSING` from the 4.x seed stays in `acc_services` (the migration does not touch services). Month
+closing posts no journal, so deactivate it (`PATCH services/{id}/toggle-status`) unless you post through it
+yourself; journals already posted with it are unaffected.
+
+For a customised chart copy the CSV and edit it (columns in [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)).
+Check `GET account-roles` -> `missing_required` is empty.
+
+Breaking:
+
+- `AccountingSeeder` installs the 5.0 template (codes `1`, `11`, `110101`, ...; template keys) instead of the 4.x
+  flat seed and **refuses to run on a 4.x chart** (`AccountingConfigurationException`) unless
+  `withOptions(['allow_legacy' => true])` / `--allow-legacy`. The 4.x seeders (`AccountCategorySeeder`,
+  `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`, `ReportMappingSeeder`) still exist, deprecated.
+- `Account` validates on every save: `account_type` must match the category element, `normal_balance` must match
+  the type (opposite for `is_contra`), attributes that do not apply to the type are rejected, `parent_id` must be a
+  non-postable header of the same element. Invalid writes throw `ValidationException` (422 over HTTP).
+- Config `cash_flow` is removed; the cash flow reads `cash_flow_tag` (`cash` = cash and cash equivalents) and
+  `cash_flow_activity` per account. Set them on accounts you added after the upgrade migration.
+- `Support\ServiceAccountTemplateRegistry` is removed (template data: `database/seeders/data/coa/services.php`).
+- `MONTH_END_CLOSING` is no longer seeded or listed in `ServiceCatalog::closing()`; the enum case stays, deprecated.
+  VAT service names no longer contain "11%".
+- 4.x seed data uses SAK terms: categories `Kewajiban` -> `Liabilitas`, `Harga Pokok Penjualan` ->
+  `Beban Pokok Penjualan`, `Laba Ditahan` -> `Saldo Laba`, `Hutang` -> `Utang`, `Dibayar Dimuka` -> `Dibayar di Muka`.
+  Only fresh seeds are affected; existing rows are not renamed.
+- New JSON keys on accounts (the attribute columns) and categories (`account_defaults`).
+- Year-end close posts into the account mapped to the `saldo_laba` role. `accounting.closing.retained_earnings_account`
+  now defaults to null and is only used while the chart has no template accounts (null = the 4.x seed code `3101`);
+  once any template account exists, an unmapped `saldo_laba` role makes the close fail (500 `ACCOUNTING_MISCONFIGURED`).
+  Required roles cannot be unmapped through `assign()` / `PUT account-roles`.
+- `journalByMapping()`: a non-dynamic line still on its role default takes a scoped role override for the payload's
+  `entity_id`, `branch_id`, `counterparty_id`, `product_id`; a line pointed at another account keeps it. Without
+  overrides nothing changes. `mappings.*.role_key` (nullable) is accepted by the services API.
+- `PUT services/{id}` only updates mappings of that service (a mapping id of another service is 404).
+
+Not breaking: the 4.x `reports/*` endpoints keep their responses and are deprecated in favour of `statements/*`
+(new permission `Accounting.Reports.Export` for CSV, `Accounting.Roles.View` / `Accounting.Roles.Edit` for
+`account-roles`; add them to your permission sync).
+
 ## From 3.x to 4.0
 
 Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.

@@ -315,7 +315,14 @@ class ClosingService
             }
 
             if (! Money::isZero($profit)) {
-                $lines[] = $this->line($retainedEarnings->id, Money::cmp($profit, '0') < 0, $this->abs($profit), 'Year-end closing - retained earnings');
+                $loss = Money::cmp($profit, '0') < 0;
+                $summary = $this->incomeSummaryAccountId();
+                if ($summary !== null) {
+                    // Ikhtisar Laba Rugi: P&L closes into the summary, the summary into saldo laba (nets to zero).
+                    $lines[] = $this->line($summary, $loss, $this->abs($profit), 'Year-end closing - income summary');
+                    $lines[] = $this->line($summary, ! $loss, $this->abs($profit), 'Year-end closing - income summary');
+                }
+                $lines[] = $this->line($retainedEarnings->id, $loss, $this->abs($profit), 'Year-end closing - retained earnings');
             }
 
             $journal = $lines === []
@@ -417,17 +424,39 @@ class ClosingService
         }
     }
 
+    /**
+     * The saldo_laba role. Only a pure 4.x chart (no template accounts) falls back to the configured code (default
+     * the 4.x seed's 3101); on a 5.0 chart 3101 is share capital, so an unmapped role fails instead.
+     */
     protected function retainedEarningsAccount(): Account
     {
-        $code = (string) config('accounting.closing.retained_earnings_account', '');
-        $account = $code !== '' ? Account::where('code', $code)->first() : null;
+        $roleAccount = app(AccountRoleService::class)->resolve('saldo_laba');
+        if ($roleAccount !== null) {
+            $account = Account::find($roleAccount);
+        } elseif (Account::query()->whereNotNull('template_key')->exists()) {
+            throw new AccountingConfigurationException(__('accounting::messages.roles.unmapped', ['role' => 'saldo_laba']));
+        } else {
+            $code = (string) (config('accounting.closing.retained_earnings_account') ?? '3101');
+            $account = $code !== '' ? Account::where('code', $code)->first() : null;
+        }
         $type = $account ? strtoupper((string) $this->categories->findById($account->category_id)?->type) : null;
 
         if (! $account || $type !== 'EQUITY' || ! $account->status || ! $account->is_postable) {
-            throw new AccountingConfigurationException('The retained earnings account (accounting.closing.retained_earnings_account) must be an active, postable equity account.');
+            throw new AccountingConfigurationException('The retained earnings account (saldo_laba role, or accounting.closing.retained_earnings_account) must be an active, postable equity account.');
         }
 
         return $account;
+    }
+
+    /** Ikhtisar Laba Rugi account when accounting.closing.use_income_summary is on (role ikhtisar_laba_rugi). */
+    protected function incomeSummaryAccountId(): ?string
+    {
+        if (! filter_var(config('accounting.closing.use_income_summary', false), FILTER_VALIDATE_BOOL)) {
+            return null;
+        }
+
+        return app(AccountRoleService::class)->resolve('ikhtisar_laba_rugi')
+            ?? throw new AccountingConfigurationException(__('accounting::messages.roles.unmapped', ['role' => 'ikhtisar_laba_rugi']));
     }
 
     /**

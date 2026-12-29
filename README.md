@@ -26,7 +26,9 @@ The package also ships with API controllers, reusable services, seeders, a facto
 - Journal number generation using a configurable format
 - Fiscal period locking to prevent posting into closed periods
 - Monthly closing and reopening
-- General ledger, trial balance, profit & loss, balance sheet, and cash flow reports aggregated through the category tree
+- Indonesian standard chart-of-accounts templates (industry x entity x SAK tier) with explicit account classification and account roles
+- SAK statements: Laporan Posisi Keuangan, Laporan Laba Rugi dan PKL, Laporan Perubahan Ekuitas, Laporan Arus Kas (indirect and direct), Neraca Saldo, Buku Besar, Jurnal Umum; comparative column, JSON and CSV
+- 4.x reports (general ledger, trial balance, profit & loss, balance sheet, cash flow), deprecated
 - Tenant-aware routes when a `{tenantId}` segment is used
 
 ## Technical Design Summary
@@ -124,15 +126,16 @@ php artisan vendor:publish --tag=accounting-migrations
 php artisan migrate --path database/migrations/accounting
 ```
 
-5. Seed the default chart of accounts, account categories, and ERP accounting services.
+5. Seed the Indonesian standard chart of accounts template, account roles and ERP accounting services.
 
 ```bash
-php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder"
+php artisan accounting:coa:seed --industry=dagang --entity=pt --tier=sak_ep
+# or: php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder" (uses config accounting.coa)
 ```
 
 The service provider also loads the package migrations automatically when Laravel is running in console.
 
-`AccountingSeeder` now includes the default ERP accounting service catalog, so a fresh installation starts with standard transaction services in `acc_services`.
+`AccountingSeeder` installs the template from `config('accounting.coa')` (see [docs/coa.md](docs/coa.md)). It only inserts what is missing and refuses to mix with a 4.x chart; upgrade those with `accounting:coa:migrate`.
 
 ## Configuration
 
@@ -168,6 +171,17 @@ return [
     'money' => [
         'scale' => 2,
     ],
+    'coa' => [ // default template for AccountingSeeder / accounting:coa:seed
+        'industry' => env('ACCOUNTING_COA_INDUSTRY', 'dagang'), // dagang | jasa | manufaktur
+        'entity' => env('ACCOUNTING_COA_ENTITY', 'pt'),         // pt | cv | ud | koperasi
+        'tier' => env('ACCOUNTING_COA_TIER', 'sak_ep'),         // sak_indonesia | sak_ep | sak_emkm
+    ],
+    'roles' => ['extra' => []], // app-defined account roles
+    'closing' => [
+        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT'), // pure 4.x charts only (null = 3101)
+        'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
+    ],
+    'statements' => ['max_per_page' => 500],
 ];
 ```
 
@@ -183,6 +197,10 @@ return [
 - `permissions` maps each route to a `Module.Resource.Action` ability; rename to fit your app.
 - Tenancy is configured once for all Elgibor packages in `config/elgibor.php` (laravel-support): `elgibor.tenancy.gate` (default Gate `elgibor.tenant-access`) and `elgibor.tenancy.user_attribute` (`ELGIBOR_TENANT_USER_ATTRIBUTE`, default `tenant_id`). See [Security](#security).
 - `money.scale` is the number of decimals used for bcmath money math; keep it equal to the `decimal(18,2)` columns.
+- `coa.*` selects the chart-of-accounts template (see [Chart of accounts](#chart-of-accounts-roles-and-statements-50)); `roles.extra` adds app roles (`['my_role' => ['type' => 'asset', 'label' => '...']]`).
+- `closing.retained_earnings_account` is only used on a pure 4.x chart (no template accounts; null = the 4.x seed code `3101`); a 5.0 chart with an unmapped `saldo_laba` role refuses to close; `closing.use_income_summary` routes the year-end close through the `ikhtisar_laba_rugi` role.
+- `statements.max_per_page` caps `per_page` on the Buku Besar and Jurnal Umum statements.
+- The 4.x `cash_flow` config block is removed: the cash flow statement reads each account's `cash_flow_tag`.
 - `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
 
 In shared master mode the chart of accounts, categories and service mappings live in one database: edits (create, rename, deactivate, delete) affect **all tenants**. Grant the `Edit`/`Delete` permissions accordingly.
@@ -230,7 +248,10 @@ resolve through role permissions automatically; otherwise define Gates.
 | `Accounting.Journals.View` | `GET journals`, `GET journals/{id}` |
 | `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
 | `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
-| `Accounting.Reports.View` | `GET reports/*` |
+| `Accounting.Reports.View` | `GET reports/*`, `GET statements/*` |
+| `Accounting.Reports.Export` | `format=csv` on `GET statements/*` (in addition to `Reports.View`) |
+| `Accounting.Roles.View` | `GET account-roles` |
+| `Accounting.Roles.Edit` | `PUT account-roles/{role}` |
 | `Accounting.Periods.CloseYear` | `POST periods/{year}/close-year` |
 | `Accounting.Periods.ReopenYear` | `POST periods/{year}/reopen-year` |
 
@@ -242,7 +263,8 @@ php artisan authentication:sync-permissions \
   Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
   Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
   Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
-  Accounting.Reports.View Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
+  Accounting.Reports.View Accounting.Reports.Export Accounting.Roles.View Accounting.Roles.Edit \
+  Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
 ```
 
 Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
@@ -389,16 +411,38 @@ fiscal year starts in (`fiscal.start_month`).
   (409 `FISCAL_YEAR_NOT_CLOSABLE`). Later months may already be closed; their snapshots are adjusted. Concurrent closes
   of the same year return 409 `FISCAL_YEAR_CLOSED`.
 - Posts one `YEAR_END_CLOSING` journal dated on the fiscal year's last day that zeroes every revenue/expense balance
-  into `closing.retained_earnings_account` (default code `3101`; must be an active, postable EQUITY account, else
-  500 `ACCOUNTING_MISCONFIGURED`). The closed month's (and later months') snapshots are updated with it.
+  into the account mapped to the `saldo_laba` role (must be an active, postable EQUITY account, else
+  500 `ACCOUNTING_MISCONFIGURED`). Only a pure 4.x chart without template accounts falls back to
+  `closing.retained_earnings_account` (default: the 4.x seed code `3101`). The closed month's (and later months') snapshots are updated with it.
 - Closing twice returns 409 `FISCAL_YEAR_CLOSED`; months of a closed year cannot be reopened until the year is reopened.
 - `reopenYear` posts a reversal of the closing journal (same date) and keeps the months closed.
 - P&L and cash flow ignore `YEAR_END_CLOSING` journals, so period performance is unchanged by the close.
 
 If a fiscal period does not exist yet, the package now creates it automatically from the earliest journal date through the current month before closing.
 
-### Generate reports
+### Generate statements
 
+[`StatementService`](./src/Services/StatementService.php) builds the SAK statements with official captions and a
+comparative column (details in [docs/coa.md](docs/coa.md#statements)):
+
+```php
+use ESolution\LaravelAccounting\Services\StatementService;
+
+$statements = app(StatementService::class);
+
+$statements->financialPosition('2026-12-31');                    // Laporan Posisi Keuangan (vs 2025-12-31)
+$statements->profitOrLoss('2026-01-01', '2026-12-31');           // Laporan Laba Rugi dan Penghasilan Komprehensif Lain
+$statements->changesInEquity('2026-01-01', '2026-12-31');        // Laporan Perubahan Ekuitas
+$statements->cashFlow('2026-01-01', '2026-12-31', 'direct');     // Laporan Arus Kas (indirect by default)
+$statements->trialBalance('2026-01-01', '2026-12-31');           // Neraca Saldo
+$statements->generalLedger($accountId, '2026-01-01', '2026-12-31', page: 1, perPage: 100); // Buku Besar
+$statements->generalJournal('2026-01-01', '2026-01-31');         // Jurnal Umum
+$statements->statementSet('sak_emkm');                           // statements required for a tier
+```
+
+### Generate reports (4.x, deprecated)
+
+The 4.x `reports/*` endpoints keep their response shape in 5.x and are deprecated in favour of `statements/*`.
 [`ReportService`](./src/Services/ReportService.php) provides report methods that are also exposed through the API. General Ledger stays account-based for detail lookup, while Trial Balance, Profit Loss, Balance Sheet, and Cash Flow are documented as category-tree driven reports.
 
 ```php
@@ -414,156 +458,32 @@ $profitLossRange = $reportService->profitLoss(null, null, '2026-01-01', '2026-03
 $cashFlow = $reportService->cashFlow(2026, 1); // or cashFlow(null, null, '2026-01-01', '2026-03-31')
 ```
 
-## Default ERP Accounting Services
+## Chart of accounts, roles and statements (5.0)
 
-`DefaultAccountingServicesSeeder` seeds `acc_services` with a standard ERP-ready service catalog. The seeder is idempotent and uses `updateOrCreate()` so rerunning seeds updates definitions without creating duplicates.
+Full reference: [docs/coa.md](docs/coa.md) (attributes, all template accounts, roles, service lines, statements,
+4.x to 5.0 mapping).
 
-### Module grouping
+- **Templates.** `AccountingSeeder` / `php artisan accounting:coa:seed` install the Indonesian standard chart for
+  `--industry=dagang|jasa|manufaktur`, `--entity=pt|cv|ud|koperasi`, `--tier=sak_indonesia|sak_ep|sak_emkm`, in
+  Indonesian (default) or English. Insert-missing only; `--sync` resets template rows; a 4.x chart is refused
+  unless `--allow-legacy`.
+- **Explicit classification.** Every account stores `account_type`, `normal_balance`, `current_class`,
+  `cash_flow_tag`, `expense_function`, fiscal attributes and its parent header; the model validates them on save.
+  Nothing is derived from the code's first digit.
+- **Account roles.** Services and apps resolve stable role keys (`kas`, `bank`, `piutang_usaha`, `ppn_keluaran`,
+  `saldo_laba`, ...) with overrides per entity, branch, counterparty or product (`AccountRoleService`,
+  `GET/PUT account-roles`). `journalByMapping()` resolves mapping lines through roles; existing calls are unchanged.
+- **Services.** The default catalog lives in [`ServiceCatalog`](./src/Support/ServiceCatalog.php) and
+  `database/seeders/data/coa/services.php` (lines reference roles). Added `PURCHASE_CASH_VAT`,
+  `PURCHASE_CREDIT_VAT`; `STOCK_TRANSFER` has inventory lines; `MONTH_END_CLOSING` is deprecated and no longer
+  seeded (month closing posts no journal).
+- **Statements.** `statements/*` endpoints (see [Generate statements](#generate-statements)), JSON or CSV.
+- **4.x charts.** The upgrade migration classifies existing accounts from their categories;
+  `php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv` refines the
+  classification and maps roles without renumbering.
 
-| Module | Service Codes |
-| --- | --- |
-| SALES | `SALES_CASH`, `SALES_CASH_VAT`, `SALES_CREDIT`, `SALES_CREDIT_VAT`, `SALES_RETURN`, `SALES_DISCOUNT`, `SALES_WRITE_OFF` |
-| PURCHASE | `PURCHASE_CASH`, `PURCHASE_CREDIT`, `PURCHASE_RETURN` |
-| INVENTORY | `STOCK_OPENING`, `STOCK_ADJUSTMENT_PLUS`, `STOCK_ADJUSTMENT_MINUS`, `STOCK_TRANSFER`, `STOCK_OPNAME_GAIN`, `STOCK_OPNAME_LOSS` |
-| FINANCE | `CASH_IN`, `CASH_OUT`, `BANK_TRANSFER`, `JOURNAL_MANUAL`, `PETTY_CASH` |
-| EXPENSE | `EXPENSE`, `PREPAID_EXPENSE` |
-| PAYROLL | `PAYROLL`, `PAYROLL_ACCRUAL` |
-| ASSET | `ASSET_PURCHASE`, `ASSET_DEPRECIATION`, `ASSET_DISPOSAL`, `ASSET_REVALUATION` |
-| ACCOUNT_RECEIVABLE | `CUSTOMER_RECEIVABLE_PAYMENT`, `CUSTOMER_RECEIVABLE_WRITE_OFF` |
-| ACCOUNT_PAYABLE | `VENDOR_PAYMENT`, `VENDOR_PAYABLE_WRITE_OFF` |
-| TAX | `TAX_OUTPUT`, `TAX_INPUT`, `VAT_PAYMENT`, `TAX_PAYMENT` |
-| CLOSING | `MONTH_END_CLOSING`, `YEAR_END_CLOSING` |
-
-### Purpose of each service
-
-| Service Code | Purpose |
-| --- | --- |
-| `SALES_CASH` | Cash sales recognized immediately without creating receivables. |
-| `SALES_CASH_VAT` | Cash sales with output VAT recognition and VAT payable. |
-| `SALES_CREDIT` | Sales invoices that create customer receivables. |
-| `SALES_CREDIT_VAT` | Credit sales with output VAT recognition and VAT payable. |
-| `SALES_RETURN` | Reversals for goods returned by customers. |
-| `SALES_DISCOUNT` | Discounts granted on sales transactions. |
-| `SALES_WRITE_OFF` | Sales-related balances written off after approval. |
-| `PURCHASE_CASH` | Purchases paid immediately by cash or bank. |
-| `PURCHASE_CREDIT` | Purchases that create vendor payables. |
-| `PURCHASE_RETURN` | Returns of purchased goods to vendors. |
-| `STOCK_OPENING` | Initial inventory balance recognition. |
-| `STOCK_ADJUSTMENT_PLUS` | Positive inventory adjustments. |
-| `STOCK_ADJUSTMENT_MINUS` | Negative inventory adjustments. |
-| `STOCK_TRANSFER` | Inventory movement between locations. |
-| `STOCK_OPNAME_GAIN` | Surplus stock found during stock count. |
-| `STOCK_OPNAME_LOSS` | Missing stock found during stock count. |
-| `CASH_IN` | General non-sales cash receipts. |
-| `CASH_OUT` | General non-purchase cash disbursements. |
-| `BANK_TRANSFER` | Transfers between cash and bank accounts. |
-| `JOURNAL_MANUAL` | Manual accounting adjustments entered by finance users. |
-| `PETTY_CASH` | Petty cash funding, usage, and replenishment. |
-| `EXPENSE` | Standard operating expense recognition. |
-| `PREPAID_EXPENSE` | Prepaid expense acquisition and amortization flows. |
-| `PAYROLL` | Payroll payment transactions. |
-| `PAYROLL_ACCRUAL` | Payroll accrual and liability recognition. |
-| `ASSET_PURCHASE` | Fixed asset acquisitions and capitalization. |
-| `ASSET_DEPRECIATION` | Periodic depreciation entries. |
-| `ASSET_DISPOSAL` | Disposal or retirement of fixed assets. |
-| `ASSET_REVALUATION` | Approved asset revaluation entries. |
-| `CUSTOMER_RECEIVABLE_PAYMENT` | Customer payments against receivables. |
-| `CUSTOMER_RECEIVABLE_WRITE_OFF` | Write-off of uncollectible receivables. |
-| `VENDOR_PAYMENT` | Vendor payments against payables. |
-| `VENDOR_PAYABLE_WRITE_OFF` | Write-off of payable balances after reconciliation. |
-| `TAX_OUTPUT` | Output tax recognition from taxable sales. |
-| `TAX_INPUT` | Input tax recognition from taxable purchases or expenses. |
-| `VAT_PAYMENT` | Settlement of output VAT payable to the tax authority. |
-| `TAX_PAYMENT` | Settlement of tax liabilities. |
-| `MONTH_END_CLOSING` | Month-end adjustment and closing entries. |
-| `YEAR_END_CLOSING` | Year-end closing and retained earnings transfer. |
-
-### Service catalog registry
-
-[`ServiceCatalog`](./src/Support/ServiceCatalog.php) is the central registry for default services. It groups services by module through `all()`, `sales()`, `purchase()`, `inventory()`, `finance()`, `expense()`, `payroll()`, `asset()`, `receivable()`, `payable()`, `tax()`, and `closing()`. The sales module now includes VAT-aware entries, and the tax module includes a dedicated VAT payment service.
-
-## Default ERP Journal Templates
-
-`DefaultServiceAccountMappingsSeeder` seeds `acc_service_accounts` with production-ready journal templates for the default ERP services. The seeder resolves `account_id` from seeded `account_code`, never hardcodes account IDs, and uses `updateOrCreate()` for idempotent installs and upgrades. In shared master mode, the seeders write master data through `ACCOUNTING_MASTER_CONNECTION`; otherwise they use the active application or tenant connection.
-
-### What `acc_service_accounts` does
-
-- Journal template registry
-- Account mapping engine
-- Auto journal generator blueprint
-- Dynamic account resolver
-- Validation layer for required mapping keys
-
-### Default category and posting account examples
-
-| Type | Category path | Example posting accounts |
-| --- | --- | --- |
-| `ASSET` | `Current Asset > Cash & Cash Equivalent` | `Kas`, `Bank BCA`, `Bank Mandiri` |
-| `ASSET` | `Current Asset > Account Receivable` | `Piutang Dagang`, `Piutang Karyawan` |
-| `ASSET` | `Current Asset > Inventory` | `Persediaan Barang Dagang`, `Inventory In Transit` |
-| `ASSET` | `Current Asset > Prepaid Expense` | `Uang Muka Pembelian`, `Pajak Dibayar Dimuka` |
-| `ASSET` | `Fixed Asset > Land / Building / Vehicle / Equipment` | `Tanah`, `Bangunan`, `Kendaraan`, `Peralatan Kantor` |
-| `LIABILITY` | `Current Liability` | `Hutang Dagang`, `Hutang Pajak`, `Uang Muka Penjualan` |
-| `EQUITY` | `Owner Equity` | `Modal Pemilik`, `Saldo Laba Tahun Berjalan` |
-| `REVENUE` | `Sales Revenue` | `Penjualan Retail`, `Penjualan Online` |
-| `EXPENSE` | `Operating Expense > Salary / Electricity / Water` | `Salary Expense`, `Electricity Expense`, `Water Expense` |
-
-### Template registry
-
-[`ServiceAccountTemplateRegistry`](./src/Support/ServiceAccountTemplateRegistry.php) centralizes the default mapping blueprints. Each template definition includes:
-
-- `mapping_key`
-- `mapping_name`
-- `position`
-- `account_code`
-- `sequence_no`
-- `is_dynamic`
-- `is_required`
-- `is_active`
-
-### Default mapping matrix
-
-| Service Code | Default Mappings | Dynamic |
-| --- | --- | --- |
-| `SALES_CASH` | `sales_cash_cash_d`, `sales_cash_sales_k`, `sales_cash_cogs_d`, `sales_cash_inventory_k` | Cash/Bank |
-| `SALES_CASH_VAT` | `sales_cash_vat_cash_d`, `sales_cash_vat_sales_k`, `sales_cash_vat_vat_k`, `sales_cash_vat_cogs_d`, `sales_cash_vat_inventory_k` | Cash/Bank |
-| `SALES_CREDIT` | `sales_credit_ar_d`, `sales_credit_sales_k`, `sales_credit_cogs_d`, `sales_credit_inventory_k` | No |
-| `SALES_CREDIT_VAT` | `sales_credit_vat_ar_d`, `sales_credit_vat_sales_k`, `sales_credit_vat_vat_k`, `sales_credit_vat_cogs_d`, `sales_credit_vat_inventory_k` | No |
-| `SALES_RETURN` | `sales_return_sales_return_d`, `sales_return_receivable_k`, `sales_return_inventory_d`, `sales_return_cogs_k` | Receivable/Cash |
-| `SALES_DISCOUNT` | `sales_discount_discount_d`, `sales_discount_receivable_k` | Receivable/Cash |
-| `SALES_WRITE_OFF` | `sales_writeoff_bad_debt_d`, `sales_writeoff_ar_k` | No |
-| `PURCHASE_CASH` | `purchase_cash_inventory_d`, `purchase_cash_cash_k` | Cash/Bank |
-| `PURCHASE_CREDIT` | `purchase_credit_inventory_d`, `purchase_credit_ap_k` | No |
-| `PURCHASE_RETURN` | `purchase_return_ap_d`, `purchase_return_inventory_k` | No |
-| `STOCK_OPENING` | `stock_opening_inventory_d`, `stock_opening_opening_balance_k` | No |
-| `STOCK_ADJUSTMENT_PLUS` | `stock_adjustment_plus_inventory_d`, `stock_adjustment_plus_gain_k` | No |
-| `STOCK_ADJUSTMENT_MINUS` | `stock_adjustment_minus_loss_d`, `stock_adjustment_minus_inventory_k` | No |
-| `STOCK_TRANSFER` | No default journal mapping | Future customization |
-| `STOCK_OPNAME_GAIN` | `stock_opname_gain_inventory_d`, `stock_opname_gain_gain_k` | No |
-| `STOCK_OPNAME_LOSS` | `stock_opname_loss_loss_d`, `stock_opname_loss_inventory_k` | No |
-| `CASH_IN` | `cash_in_cash_d`, `cash_in_other_income_k` | Cash/Bank |
-| `CASH_OUT` | `cash_out_expense_d`, `cash_out_cash_k` | Expense Account, Cash/Bank |
-| `BANK_TRANSFER` | `bank_transfer_destination_bank_d`, `bank_transfer_source_bank_k` | Source Bank, Destination Bank |
-| `JOURNAL_MANUAL` | No default mapping | Manual journal engine |
-| `PETTY_CASH` | `petty_cash_fund_d`, `petty_cash_cash_k` | Cash/Bank |
-| `EXPENSE` | `expense_expense_d`, `expense_cash_k` | Expense Account, Cash/Bank |
-| `PREPAID_EXPENSE` | `prepaid_expense_asset_d`, `prepaid_expense_cash_k`, `prepaid_expense_amortization_d`, `prepaid_expense_asset_k` | Expense Account on amortization, optional customization |
-| `PAYROLL` | `payroll_salary_expense_d`, `payroll_cash_k` | Cash/Bank |
-| `PAYROLL_ACCRUAL` | `payroll_accrual_expense_d`, `payroll_accrual_payable_k` | No |
-| `ASSET_PURCHASE` | `asset_purchase_asset_d`, `asset_purchase_cash_k` | Asset Account, Cash/Bank/AP |
-| `ASSET_DEPRECIATION` | `asset_depreciation_expense_d`, `asset_depreciation_accumulated_k` | No |
-| `ASSET_DISPOSAL` | `asset_disposal_accumulated_d`, `asset_disposal_asset_k` | No |
-| `ASSET_REVALUATION` | `asset_revaluation_asset_d`, `asset_revaluation_reserve_k` | No |
-| `CUSTOMER_RECEIVABLE_PAYMENT` | `receivable_payment_cash_d`, `receivable_payment_ar_k` | Cash/Bank |
-| `CUSTOMER_RECEIVABLE_WRITE_OFF` | `receivable_writeoff_bad_debt_d`, `receivable_writeoff_ar_k` | No |
-| `VENDOR_PAYMENT` | `vendor_payment_ap_d`, `vendor_payment_cash_k` | Cash/Bank |
-| `VENDOR_PAYABLE_WRITE_OFF` | `vendor_writeoff_ap_d`, `vendor_writeoff_income_k` | No |
-| `TAX_OUTPUT` | `tax_output_receivable_d`, `tax_output_vat_k` | Cash/Receivable |
-| `TAX_INPUT` | `tax_input_vat_d`, `tax_input_payable_k` | Cash/AP |
-| `VAT_PAYMENT` | `vat_payment_vat_d`, `vat_payment_cash_k` | Cash/Bank |
-| `TAX_PAYMENT` | `tax_payment_payable_d`, `tax_payment_cash_k` | Cash/Bank |
-| `MONTH_END_CLOSING` | `month_closing_revenue_d`, `month_closing_income_summary_k`, `month_closing_income_summary_d`, `month_closing_expense_k` | Revenue Accounts, Expense Accounts |
-| `YEAR_END_CLOSING` | `year_closing_income_summary_d`, `year_closing_retained_earnings_k` | No |
+The 4.x flat seeders (`AccountCategorySeeder`, `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`,
+`ReportMappingSeeder`) remain available and are deprecated.
 
 ## API Reference
 
@@ -648,6 +568,16 @@ The current route set is:
 - `GET /api/accounting/reports/profit-loss`
 - `GET /api/accounting/reports/balance-sheet`
 - `GET /api/accounting/reports/cash-flow`
+- `GET /api/accounting/statements`
+- `GET /api/accounting/statements/financial-position`
+- `GET /api/accounting/statements/profit-or-loss`
+- `GET /api/accounting/statements/changes-in-equity`
+- `GET /api/accounting/statements/cash-flow`
+- `GET /api/accounting/statements/trial-balance`
+- `GET /api/accounting/statements/general-ledger`
+- `GET /api/accounting/statements/general-journal`
+- `GET /api/accounting/account-roles`
+- `PUT /api/accounting/account-roles/{role}`
 - `POST /api/accounting/periods/{year}/close-year`
 - `POST /api/accounting/periods/{year}/reopen-year`
 
@@ -904,9 +834,10 @@ Indirect method, computed from posted lines (year-end closing journals excluded)
 - **Investing:** other (non-current) assets.
 - **Financing:** other liabilities and equity.
 
-Classification uses `config('accounting.cash_flow')`: an account matches a category list when its category or any
-ancestor category code is listed (`cash_categories` default `CASH_CASH_EQUIVALENT`, `current_asset_categories`
-`CURRENT_ASSET`, `current_liability_categories` `CURRENT_LIABILITY`); `noncash_adjustment_accounts` lists account codes.
+Classification (5.0) uses each account's attributes: `cash_flow_tag = cash` marks cash and cash equivalents,
+`cash_flow_activity` / the tag's default activity picks the section, and non-cash adjustment tags (`depreciation`,
+`amortisation`, `impairment`, `deferred_tax`) go to operating adjustments. The 4.x `config('accounting.cash_flow')`
+lists are no longer read (the upgrade migration copies them onto the accounts once).
 
 ```json
 {

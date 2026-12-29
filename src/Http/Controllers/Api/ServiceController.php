@@ -11,6 +11,7 @@ use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use Illuminate\Http\Request;
 use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
+use ESolution\LaravelAccounting\Services\AccountRoleService;
 use Illuminate\Validation\Rule;
 
 class ServiceController extends BaseController
@@ -54,6 +55,7 @@ class ServiceController extends BaseController
             'mappings.*.sequence_no' => 'nullable|integer',
             'mappings.*.is_dynamic' => 'nullable|boolean',
             'mappings.*.is_required' => 'nullable|boolean',
+            'mappings.*.role_key' => ['nullable', Rule::in(array_keys(app(AccountRoleService::class)->catalog()))], // null opts the line out of role resolution
         ]);
 
         return DB::connection((new Service)->getConnectionName())->transaction(function () use ($validated, $tenantId) {
@@ -129,6 +131,7 @@ class ServiceController extends BaseController
             'mappings.*.sequence_no' => 'nullable|integer',
             'mappings.*.is_dynamic' => 'nullable|boolean',
             'mappings.*.is_required' => 'nullable|boolean',
+            'mappings.*.role_key' => ['nullable', Rule::in(array_keys(app(AccountRoleService::class)->catalog()))], // null opts the line out of role resolution
             'mappings.*.status' => 'nullable|boolean',
         ]);
 
@@ -145,7 +148,7 @@ class ServiceController extends BaseController
                 $existingMappingIds = [];
                 foreach ($validated['mappings'] as $mappingData) {
                     if (isset($mappingData['id'])) {
-                        $mapping = ServiceAccount::findOrFail($mappingData['id']);
+                        $mapping = ServiceAccount::where('service_id', $service->id)->findOrFail($mappingData['id']);
                         $mapping->update($mappingData);
                         $existingMappingIds[] = $mapping->id;
                     } else {

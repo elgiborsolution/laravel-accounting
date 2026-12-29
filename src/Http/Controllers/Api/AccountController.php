@@ -14,6 +14,7 @@ use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use Illuminate\Http\Request;
 use ESolution\LaravelAccounting\Support\AccountingCache;
+use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
 use Illuminate\Validation\Rule;
 
 class AccountController extends BaseController
@@ -91,7 +92,7 @@ class AccountController extends BaseController
             'name' => 'required|string|max:200',
             'is_postable' => 'nullable|boolean',
             'status' => 'nullable|boolean',
-        ]);
+        ] + AccountAttributes::rules());
 
         $account = Account::create($validated);
         $this->clearCache($tenantId);
@@ -158,7 +159,7 @@ class AccountController extends BaseController
             'name' => 'nullable|string|max:200',
             'is_postable' => 'nullable|boolean',
             'status' => 'nullable|boolean',
-        ]);
+        ] + AccountAttributes::rules());
 
         $account->update($validated);
         $this->clearCache($tenantId);

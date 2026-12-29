@@ -35,7 +35,7 @@ trait SeedsLedger
                 'name' => $name,
                 'is_postable' => true,
                 'status' => true,
-            ]);
+            ] + ($key === 'depreciation' ? ['is_contra' => true, 'cash_flow_tag' => 'depreciation', 'cash_flow_activity' => 'operating'] : []));
         }
     }
 

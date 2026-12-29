@@ -100,7 +100,8 @@ The facade exposes the package entry points:
 - `FiscalPeriodService`
 - `ReportService`
 - `ServiceCatalog`
-- `ServiceAccountTemplateRegistry`
+- `Contracts\AccountRoleResolver`
+- `AccountRoleService`, `StatementService`
 
 This is the main package extension point for overriding behavior through the Laravel container.
 
