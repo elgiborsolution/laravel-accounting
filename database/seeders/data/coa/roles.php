@@ -30,6 +30,8 @@ return [
     'pph22_dibayar_di_muka' => ['account' => 'pph22_dibayar_di_muka', 'type' => 'asset'],
     'pph23_dibayar_di_muka' => ['account' => 'pph23_dibayar_di_muka', 'type' => 'asset'],
     'pph25_dibayar_di_muka' => ['account' => 'pph25_dibayar_di_muka', 'type' => 'asset'],
+    'pph24_dibayar_di_muka' => ['account' => 'pph24_dibayar_di_muka', 'type' => 'asset'],
+    'pph_lebih_bayar' => ['account' => 'pph_lebih_bayar', 'type' => 'asset'],
     'pph_final_dibayar_di_muka' => ['account' => 'pph_final_dibayar_di_muka', 'type' => 'asset'],
     'akun_kliring' => ['account' => 'akun_kliring', 'type' => 'asset'],
     'aset_tetap' => ['account' => 'peralatan_kantor', 'type' => 'asset'],

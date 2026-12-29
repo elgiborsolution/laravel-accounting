@@ -28,6 +28,7 @@ The package also ships with API controllers, reusable services, seeders, a facto
 - Monthly closing and reopening
 - Indonesian standard chart-of-accounts templates (industry x entity x SAK tier) with explicit account classification and account roles
 - SAK statements: Laporan Posisi Keuangan, Laporan Laba Rugi dan PKL, Laporan Perubahan Ekuitas, Laporan Arus Kas (indirect and direct), Neraca Saldo, Buku Besar, Jurnal Umum; comparative column, JSON and CSV
+- Indonesian tax (5.0): date-effective tax codes (PPN, PPnBM, PPh 21/22/23/4(2)/15/26/25, PPh Badan), tax lines on journals with faktur/bupot data, calculator, posting templates, PPN/PPh masa reports, fiscal reconciliation and tax calendar
 - 4.x reports (general ledger, trial balance, profit & loss, balance sheet, cash flow), deprecated
 - Tenant-aware routes when a `{tenantId}` segment is used
 - Two tenancy modes: database per tenant (`connection`) or one shared database with `tenant_id` on every row (`column`)
@@ -100,7 +101,7 @@ acc_account_categories (Tree)
 
 ### What is not in this package
 
-The current codebase does not include invoice, tax, AR/AP, or payment controllers/routes. Those concepts may exist in a larger application, but they are not implemented here.
+The current codebase does not include invoice, AR/AP, or payment controllers/routes. Those concepts may exist in a larger application, but they are not implemented here. Tax is covered as accounting data (codes, tax lines, posting templates, reports; see [Tax](#tax-50)); faktur and bupot numbers are issued by DJP Coretax and only stored, and the Coretax XML export is not included yet.
 
 ## Installation
 
@@ -188,6 +189,10 @@ return [
         'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
     ],
     'statements' => ['max_per_page' => 500],
+    'tax' => [
+        'rounding' => env('ACCOUNTING_TAX_ROUNDING', 'half_up'),                 // half_up | half_down | down | up
+        'ppn_umum_kode_transaksi' => env('ACCOUNTING_TAX_PPN_KODE', '04'),     // 04 or 01 for 12% x 11/12 sales
+    ],
 ];
 ```
 
@@ -206,6 +211,7 @@ return [
 - `coa.*` selects the chart-of-accounts template (see [Chart of accounts](#chart-of-accounts-roles-and-statements-50)); `roles.extra` adds app roles (`['my_role' => ['type' => 'asset', 'label' => '...']]`).
 - `closing.retained_earnings_account` is only used on a pure 4.x chart (no template accounts; null = the 4.x seed code `3101`); a 5.0 chart with an unmapped `saldo_laba` role refuses to close; `closing.use_income_summary` routes the year-end close through the `ikhtisar_laba_rugi` role.
 - `statements.max_per_page` caps `per_page` on the Buku Besar and Jurnal Umum statements.
+- `tax.rounding` is the whole-rupiah rounding of tax amounts; `tax.ppn_umum_kode_transaksi` is the faktur kode transaksi for `PPN_UMUM` sales with DPP Nilai Lain 11/12 (see [docs/tax.md](docs/tax.md)).
 - The 4.x `cash_flow` config block is removed: the cash flow statement reads each account's `cash_flow_tag`.
 - `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
 
@@ -268,6 +274,11 @@ resolve through role permissions automatically; otherwise define Gates.
 | `Accounting.Roles.Edit` | `PUT account-roles/{role}` |
 | `Accounting.Periods.CloseYear` | `POST periods/{year}/close-year` |
 | `Accounting.Periods.ReopenYear` | `POST periods/{year}/reopen-year` |
+| `Accounting.TaxCodes.View` | `GET tax-codes`, `GET tax-codes/{id}` |
+| `Accounting.TaxCodes.Create` | `POST tax-codes` (new code or new version) |
+| `Accounting.TaxCodes.Edit` | `PUT/PATCH tax-codes/{id}` (only codes without tax lines) |
+| `Accounting.TaxReports.View` | `GET tax/reports/*` |
+| `Accounting.TaxReports.Export` | `format=csv` on `GET tax/reports/*` (in addition to `TaxReports.View`) |
 
 Create them with:
 
@@ -281,6 +292,11 @@ php artisan authentication:sync-permissions \
   Accounting.Periods.View Accounting.Periods.Close Accounting.Periods.Reopen Accounting.Periods.PostSoftClosed \
   Accounting.AuditLogs.View Accounting.Reports.View Accounting.Reports.Export Accounting.Roles.View Accounting.Roles.Edit \
   Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
+  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
+  Accounting.Reports.View Accounting.Reports.Export Accounting.Roles.View Accounting.Roles.Edit \
+  Accounting.Periods.CloseYear Accounting.Periods.ReopenYear \
+  Accounting.TaxCodes.View Accounting.TaxCodes.Create Accounting.TaxCodes.Edit \
+  Accounting.TaxReports.View Accounting.TaxReports.Export
 ```
 
 Apps without laravel-authentication define Gates, e.g. `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
@@ -598,6 +614,29 @@ Full reference: [docs/coa.md](docs/coa.md) (attributes, all template accounts, r
 The 4.x flat seeders (`AccountCategorySeeder`, `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`,
 `ReportMappingSeeder`) remain available and are deprecated.
 
+## Tax (5.0)
+
+Full reference (Indonesian + English): [docs/tax.md](docs/tax.md).
+
+- **Tax codes.** `acc_tax_codes` holds date-effective codes (rate, DPP fraction, Coretax object code, faktur kode
+  transaksi, document type, GL roles), seeded by `AccountingSeeder` (insert-missing). A code that has tax lines is
+  never edited: `POST tax-codes` with the same `code` and a later `effective_from` creates a new version.
+- **Tax lines.** `journalByMapping()` accepts `items[].tax_lines[]`; each is validated (NPWP, NIK, NITKU, faktur
+  number, masa, credit window) and stored in `acc_journal_tax_lines` in the same transaction as the journal.
+- **Calculator.** `Accounting::tax()`: `ppn()`, `withholding()`, `pph21Monthly()`, `pph21Daily()`, `pph21Annual()`,
+  `corporateIncomeTax()`, `pph25Installment()`, `deferredTax()`; whole-rupiah rounding (`accounting.tax.rounding`).
+- **Posting templates.** `Accounting::taxPosting()`: sales/purchase with PPN and returns, PPN netting per masa,
+  withholding on vendor and customer payments, payroll PPh 21, PPh 25, current and deferred income tax,
+  `attachDocument()` for numbers issued after posting.
+- **Reports.** `Accounting::taxReports()` and `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}`,
+  JSON or CSV with Indonesian headers.
+
+```php
+Accounting::tax()->ppn('1000000', 'PPN_UMUM', '2026-03-10')['ppn'];   // "110000.00"
+Accounting::taxPosting()->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'counterparty' => ['name' => 'PT Pembeli']]);
+Accounting::taxReports()->ppnSummary('2026-03');
+```
+
 ## API Reference
 
 With the envelope off (default), endpoints return the package response format from [`ApiResponse`](./src/Traits/ApiResponse.php) (with it on, see [Response envelope](#response-envelope-optional)):
@@ -693,6 +732,9 @@ The current route set is:
 - `PUT /api/accounting/account-roles/{role}`
 - `POST /api/accounting/periods/{year}/close-year`
 - `POST /api/accounting/periods/{year}/reopen-year`
+- `GET /api/accounting/tax-codes`, `POST /api/accounting/tax-codes`
+- `GET /api/accounting/tax-codes/{id}`, `PUT/PATCH /api/accounting/tax-codes/{id}`
+- `GET /api/accounting/tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}`
 
 ### Accounts API
 
@@ -1029,6 +1071,8 @@ The package defines these main Eloquent models:
 - [`FiscalPeriod`](./src/Models/FiscalPeriod.php)
 - [`MonthlyBalance`](./src/Models/MonthlyBalance.php)
 - [`ReportMapping`](./src/Models/ReportMapping.php)
+- [`TaxCode`](./src/Models/TaxCode.php) (date-effective tax master)
+- [`JournalTaxLine`](./src/Models/JournalTaxLine.php) (tax data of a journal line)
 
 In this documentation baseline, account hierarchy is modeled only in `AccountCategory`, while `Account` is treated as a posting leaf with mandatory `category_id`.
 

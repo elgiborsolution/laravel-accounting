@@ -207,9 +207,13 @@ class JournalController extends BaseController
                     $fail(Trans::get('messages.reversal_date_invalid'));
                 }
             }],
+            'tax_document' => 'nullable|array',
+            'tax_document.type' => 'nullable|in:pembatalan,nota_retur',
+            'tax_document.number' => 'nullable|string|max:40',
+            'tax_document.date' => 'nullable|date',
         ]);
 
-        $reversal = app(JournalService::class)->reverse($id, $validated['reason'], $validated['date'] ?? null);
+        $reversal = app(JournalService::class)->reverse($id, $validated['reason'], $validated['date'] ?? null, array_intersect_key($validated, ['tax_document' => true]));
 
         return $this->successResponse('Journal reversed successfully', [
             'original_journal_id' => $id,

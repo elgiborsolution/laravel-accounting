@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\Response;
+use ESolution\LaravelAccounting\Http\Concerns\StreamsCsv;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Services\StatementService;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class StatementController extends BaseController
 {
+    use StreamsCsv;
+
     public function __construct(protected StatementService $statements) {}
 
     /**
@@ -177,15 +180,7 @@ class StatementController extends BaseController
         $columns = array_values(array_unique(array_merge(...array_map('array_keys', $lines ?: [[]]))));
         $filename = $statement['statement'].'-'.now()->format('Ymd-His').'.csv';
 
-        return response()->streamDownload(function () use ($columns, $lines) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // BOM: spreadsheet apps read UTF-8 correctly
-            fputcsv($out, array_map(fn (string $column) => $this->caption($column), $columns), escape: '');
-            foreach ($lines as $line) {
-                fputcsv($out, array_map(fn (string $column) => $this->cell($line[$column] ?? ''), $columns), escape: '');
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return $this->streamCsv($filename, $columns, array_map(fn (string $column) => $this->caption($column), $columns), $lines);
     }
 
     /** Header caption of a flattened key (amounts.current -> "Periode Berjalan"), in accounting.default_language. */
@@ -207,15 +202,5 @@ class StatementController extends BaseController
         }
 
         return implode(' - ', $parts);
-    }
-
-    /** Neutralise spreadsheet formula injection in text cells, also behind leading whitespace (amounts are plain decimals). */
-    protected function cell(mixed $value): string
-    {
-        $value = is_array($value) ? '' : (is_bool($value) ? ($value ? '1' : '0') : (string) $value);
-        $first = ltrim($value, " \t\r\n")[0] ?? '';
-        $risky = in_array($first, ['=', '+', '@'], true) || ($first === '-' && ! is_numeric($value)) || ($value !== '' && in_array($value[0], ["\t", "\r"], true));
-
-        return $risky ? "'".$value : $value;
     }
 }

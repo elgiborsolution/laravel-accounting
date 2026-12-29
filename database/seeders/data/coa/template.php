@@ -74,6 +74,7 @@ return [
         ['code' => '110706', 'key' => 'pph25_dibayar_di_muka', 'parent' => '1107'],
         ['code' => '110707', 'key' => 'pph24_dibayar_di_muka', 'parent' => '1107'],
         ['code' => '110708', 'key' => 'pph_final_dibayar_di_muka', 'parent' => '1107'],
+        ['code' => '110709', 'key' => 'pph_lebih_bayar', 'parent' => '1107'],
         ['code' => '1108', 'key' => 'aset_kontrak', 'parent' => '11', 'tag' => 'receivables', 'tiers' => ['sak_indonesia']],
         ['code' => '1109', 'key' => 'akun_kliring', 'parent' => '11', 'tag' => 'other_current_assets'],
 

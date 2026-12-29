@@ -113,6 +113,28 @@ Breaking:
 - New package messages (and enum labels) are Indonesian by default (`ACCOUNTING_LOCALE=en` for English); existing
   4.x English messages are unchanged.
 - `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal.
+### Tax (G3)
+
+Run `php artisan migrate`. Migration `2026_12_30_000019` adds `acc_tax_codes` (master connection) and
+`acc_journal_tax_lines` (transaction connection). Then rerun the seeder (insert-missing, existing rows untouched):
+
+```bash
+php artisan accounting:coa:seed     # or db:seed --class=...AccountingSeeder
+```
+
+It adds the tax codes, the `TAX_*` services, the account `110709` (PPh Lebih Bayar / Klaim PPh Badan Lebih Bayar)
+and the roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`. On a chart without the template accounts, map those roles
+(`PUT account-roles/{role}`) before using the tax posting templates. Add the permissions
+`Accounting.TaxCodes.{View,Create,Edit}` and `Accounting.TaxReports.{View,Export}` to your permission sync. Optional
+config: `accounting.tax.rounding` (`ACCOUNTING_TAX_ROUNDING`), `accounting.tax.ppn_umum_kode_transaksi`
+(`ACCOUNTING_TAX_PPN_KODE`). Reference: [docs/tax.md](docs/tax.md).
+
+Breaking only if you already sent an item key named `tax_lines` to `journalByMapping()`: it was ignored, it is now
+validated and stored (an invalid entry rejects the journal with a 422).
+
+`JournalService::reverse()` takes an optional third argument (`['tax_document' => [...]]`); a subclass overriding
+`reverse($journalId, string $reason)` must add it. Reversals now copy the original's tax lines (negated) into the
+reversal masa.
 
 ## From 3.x to 4.0
 
