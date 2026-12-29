@@ -116,7 +116,7 @@ Kunci umum: `trx_date`, `idempotency_key`, `reference_no`, `description`, `sourc
 | `purchaseWithPpn(['price' => 10000000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK']])` (§3.8) | Dr Beban Jasa 10.000.000 / Dr PPN Masukan 1.100.000 / Cr Utang Usaha 10.900.000 / Cr Utang PPh 23 200.000 |
 | `purchaseWithPpn([... 'creditable' => false])` | PPN dikapitalisasi/dibebankan ke akun biaya: Dr Beban 11.100.000 / Cr Utang Usaha |
 | `purchaseReturn(['price' => 1000000, ...])` | Dr Utang Usaha 1.110.000 / Cr Persediaan 1.000.000 / Cr PPN Masukan 110.000 |
-| `ppnNetting('2026-03')` | Dr PPN Keluaran (neto retur) / Cr PPN Masukan (dikreditkan masa ini) / Cr PPN Dipungut oleh Pemungut / Cr PPN Lebih Bayar (kompensasi) / Cr PPN Kurang Bayar; bila negatif Dr PPN Lebih Bayar. Angka neto negatif (pembalikan di masa berikutnya) dibalik sisinya. Tanggal akhir masa, idempoten per masa (dan `entity_id`) |
+| `ppnNetting('2026-03')` (lihat catatan netting di bawah) | Dr PPN Keluaran (neto retur) / Cr PPN Masukan (dikreditkan masa ini) / Cr PPN Dipungut oleh Pemungut / Cr PPN Lebih Bayar (kompensasi) / Cr PPN Kurang Bayar; bila negatif Dr PPN Lebih Bayar. Angka neto negatif (pembalikan di masa berikutnya) dibalik sisinya. Tanggal akhir masa, idempoten per masa (dan `entity_id`) |
 | `vendorPaymentWithholding(['amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'gross' => 10000000]])` (`gross` = DPP, wajib) | Dr Utang Usaha 10.000.000 / Cr Bank 9.000.000 / Cr Utang PPh 4(2) 1.000.000 |
 | `customerPaymentWithholding(['amount' => 11100000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK', 'gross' => 10000000]])` | Dr Bank 10.900.000 / Dr PPh 23 Dibayar di Muka 200.000 / Cr Piutang 11.100.000 (PPh final: Dr Beban PPh Final) |
 | `payroll(['employees' => [...]])` | Dr Beban Gaji (bruto + BPJS pemberi kerja) / Cr Utang PPh 21 / Cr Utang BPJS / Cr Utang Gaji (neto); masa terakhir via `annual` (BPA1, bisa lebih potong: Dr Utang PPh 21); `dtp` = PPh 21 DTP dibayarkan ke pegawai |
@@ -124,6 +124,19 @@ Kunci umum: `trx_date`, `idempotency_key`, `reference_no`, `description`, `sourc
 | `currentIncomeTax(['year' => 2026, 'current_tax' => 30000000])` | Dr Beban Pajak Kini 30.000.000 / Cr PPh 22/23/24/25 Dibayar di Muka (saldo akhir tahun) / Cr Utang PPh 29 (atau Dr Klaim PPh Badan Lebih Bayar) |
 | `deferredTax(['kind' => 'asset', 'temporary_difference' => 1000000])` | Dr Aset Pajak Tangguhan 220.000 / Cr Beban (Manfaat) Pajak Tangguhan 220.000 (tidak untuk SAK EMKM) |
 | `attachDocument($taxLineId, $nomor, $tanggal)` | mengisi nomor faktur/bupot yang diterbitkan DJP setelah posting (sekali, bila masih kosong) |
+
+**Netting dan PPh kini dihitung ulang setiap kali / settlements are always recomputed.** `ppnNetting` dan
+`currentIncomeTax`: angka sama -> jurnal yang sudah diposting dikembalikan; angka berbeda (posting terlambat) -> 409
+`TAX_NETTING_OUTDATED` dengan angka terposting, angka sekarang dan selisih per peran akun (field JSON `posted`,
+`current`, `delta` pada body error, di kedua mode envelope); balik jurnal itu, lalu
+jalankan ulang -> jurnal baru dengan kunci `...:v2`, `:v3`. Kompensasi lebih bayar dan kredit PPh dihitung tanpa semua
+jurnal keluarga kunci itu (semua versi dan pembaliknya, apa pun tanggal pembalikannya). Netting PPN per NPWP (`entity_id`); `branch_id` ditolak (422).
+*Same figures return the posted journal; different figures are a 409 with the delta; after reversing, the period is
+re-settled under a versioned key.*
+
+**Draf / drafts.** `journalManual()` dan `updateDraft()` menerima `details.*.tax_lines`. `updateDraft()` pada draf yang
+punya baris pajak wajib mengirim ulang `tax_lines` (array kosong untuk menghapus), selain itu 409 `TAX_LINES_REQUIRED`;
+`deleteDraft()` ikut menghapus baris pajaknya.
 
 Catatan: PPnBM tidak ikut dikompensasikan pada `ppnNetting` (disetor terpisah). Pada pemungut (02/03) hanya PPN
 yang ke akun kliring; PPnBM tetap di piutang. Penjualan harga termasuk PPN belum didukung (hitung DPP dulu).

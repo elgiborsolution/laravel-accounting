@@ -3,7 +3,12 @@
 namespace ESolution\LaravelAccounting\Services;
 
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
+use Closure;
+use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Exceptions\TaxSettlementOutdatedException;
 use ESolution\LaravelAccounting\Models\JournalEntry;
+use ESolution\LaravelAccounting\Models\Service;
+use ESolution\LaravelAccounting\Models\ServiceAccount;
 use ESolution\LaravelAccounting\Models\JournalTaxLine;
 use ESolution\LaravelAccounting\Models\TaxCode;
 use ESolution\LaravelAccounting\Support\Money;
@@ -131,10 +136,18 @@ class TaxPostingService
         if ($error = TaxIdentity::masaError($masa)) {
             throw ValidationException::withMessages(['masa' => [$error]]);
         }
-        $key = (string) ($data['idempotency_key'] ?? 'tax:ppn-netting:'.$masa.(empty($data['entity_id']) ? '' : ':'.$data['entity_id']));
-        if ($existing = $this->postedWithKey($key)) {
-            return $existing;
+        // PPN is settled per NPWP (entity); a branch-level netting would collide with the entity's.
+        if (! empty($data['branch_id'])) {
+            throw ValidationException::withMessages(['branch_id' => [__('accounting::tax.errors.netting_branch')]]);
         }
+        $key = (string) ($data['idempotency_key'] ?? 'tax:ppn-netting:'.$masa.(empty($data['entity_id']) ? '' : ':'.$data['entity_id']));
+
+        return $this->settle(AccountingServiceCode::TAX_PPN_NETTING, $key, fn (?JournalEntry $existing) => $this->nettingItems($masa, $data, $existing, $key));
+    }
+
+    /** @return array{0: array<string, mixed>, 1: list<array<string, mixed>>} header data and items of a masa's netting */
+    protected function nettingItems(string $masa, array $data, ?JournalEntry $existing, string $baseKey): array
+    {
         $date = Carbon::parse($masa.'-01')->endOfMonth()->startOfDay();
         $sum = app(TaxReportService::class)->ppnSummary($masa, $this->dimensions($data));
         $output = $sum['keluaran_net'];
@@ -144,16 +157,18 @@ class TaxPostingService
         $negative = fn (string $v) => Money::cmp($v, '0') < 0 ? Money::sub('0', $v) : '0';
 
         $overpaidAccount = app(AccountRoleService::class)->resolve('ppn_lebih_bayar');
-        $broughtForward = $overpaidAccount === null ? '0' : Money::of(app(StatementService::class)->totals(null, $date, $this->dimensions($data))[$overpaidAccount] ?? '0');
+        // Excluding every netting of this masa (all versions and their reversals, whatever their date): the carry-forward
+        // is what earlier masa left, not what a previous version of this netting used.
+        $broughtForward = $overpaidAccount === null ? '0' : Money::sub(Money::of(app(StatementService::class)->totals(null, $date, $this->dimensions($data))[$overpaidAccount] ?? '0'), $this->familyEffect($baseKey, $date, $overpaidAccount));
         $broughtForward = Money::cmp($broughtForward, '0') > 0 ? $broughtForward : '0';
         $balance = Money::sub(Money::sub($output, $collected), $input);
         $used = Money::cmp($balance, '0') > 0 ? (Money::cmp($balance, $broughtForward) < 0 ? $balance : $broughtForward) : '0';
 
-        if (Money::isZero($output) && Money::isZero($input) && Money::isZero($collected)) {
+        if ($existing === null && Money::isZero($output) && Money::isZero($input) && Money::isZero($collected)) {
             throw ValidationException::withMessages(['masa' => [__('accounting::tax.errors.netting_empty', ['masa' => $masa])]]);
         }
 
-        return $this->post(AccountingServiceCode::TAX_PPN_NETTING, ['trx_date' => $date->toDateString(), 'idempotency_key' => $key] + $data, [
+        return [['trx_date' => $date->toDateString()] + $data, [
             $this->item('tax_ppn_netting_output_d', $positive($output)),
             $this->item('tax_ppn_netting_output_k', $negative($output)),
             $this->item('tax_ppn_netting_overpaid_d', $negative($balance)),
@@ -163,7 +178,7 @@ class TaxPostingService
             $this->item('tax_ppn_netting_collected_d', $negative($collected)),
             $this->item('tax_ppn_netting_overpaid_k', $used),
             $this->item('tax_ppn_netting_payable_k', Money::cmp($balance, '0') > 0 ? Money::sub($balance, $used) : '0'),
-        ]);
+        ]];
     }
 
     /**
@@ -299,9 +314,13 @@ class TaxPostingService
     {
         $this->validate($data, ['year' => 'required|integer|min:2000|max:2999', 'current_tax' => 'nullable|numeric|min:0', 'pkp' => 'nullable|numeric', 'turnover' => 'nullable|numeric|min:0', 'credits' => 'nullable|array']);
         $idempotencyKey = (string) ($data['idempotency_key'] ?? 'tax:current-income-tax:'.$data['year'].(empty($data['entity_id']) ? '' : ':'.$data['entity_id']));
-        if ($existing = $this->postedWithKey($idempotencyKey)) {
-            return $existing;
-        }
+
+        return $this->settle(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, $idempotencyKey, fn () => $this->currentTaxItems($data, $idempotencyKey));
+    }
+
+    /** @return array{0: array<string, mixed>, 1: list<array<string, mixed>>} */
+    protected function currentTaxItems(array $data, string $baseKey): array
+    {
         [, $end] = app(ClosingService::class)->fiscalYearRange((int) $data['year']);
         $end = Carbon::parse($end)->startOfDay();
         $pkp = null;
@@ -324,14 +343,14 @@ class TaxPostingService
             }
             $account = $roles->resolve($key.'_dibayar_di_muka');
             $balances ??= app(StatementService::class)->totals(null, $end->copy()->endOfDay(), $this->dimensions($data));
-            $credits[$key] = $account === null ? '0.00' : Money::of($balances[$account] ?? '0');
+            $credits[$key] = $account === null ? '0.00' : Money::sub(Money::of($balances[$account] ?? '0'), $this->familyEffect($baseKey, $end, $account));
             $credits[$key] = Money::cmp($credits[$key], '0') > 0 ? $credits[$key] : '0.00';
         }
         $balance = Money::sub($currentTax, Money::sum($credits));
         $taxLine = array_filter(['tax_code' => 'PPH_BADAN', 'direction' => 'output', 'dpp' => $pkp ?? '0', 'amount' => $currentTax, 'masa' => $end->format('Y-m'), 'document_number' => $data['document_number'] ?? null, 'document_date' => $data['document_date'] ?? null], fn ($v) => $v !== null);
         $positive = Money::cmp($balance, '0') > 0;
 
-        return $this->post(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, ['trx_date' => $end->toDateString(), 'idempotency_key' => $idempotencyKey] + $data, [
+        return [['trx_date' => $end->toDateString()] + $data, [
             $this->item('tax_current_expense_d', $currentTax, null, Money::isZero($currentTax) ? [] : [$taxLine]),
             $this->item('tax_current_overpaid_d', $positive ? '0' : Money::sub('0', $balance)),
             $this->item('tax_current_pph22_k', $credits['pph22']),
@@ -339,7 +358,7 @@ class TaxPostingService
             $this->item('tax_current_pph24_k', $credits['pph24']),
             $this->item('tax_current_pph25_k', $credits['pph25']),
             $this->item('tax_current_payable_k', $positive ? $balance : '0'),
-        ]);
+        ]];
     }
 
     /**
@@ -392,18 +411,105 @@ class TaxPostingService
 
     protected function post(AccountingServiceCode $service, array $data, array $items): JournalEntry
     {
+        return $this->journals->journalByMapping($this->payload($service, $data, $items));
+    }
+
+    protected function payload(AccountingServiceCode $service, array $data, array $items): array
+    {
         $header = array_intersect_key($data, array_flip(['trx_date', 'idempotency_key', 'reference_no', 'description', 'source_type', 'source_id', 'entity_id', 'branch_id', 'counterparty_id']));
 
-        return $this->journals->journalByMapping(['service_code' => $service->value, 'items' => $items] + $header);
+        return ['service_code' => $service->value, 'items' => $items] + $header;
     }
 
     /**
-     * State-derived templates (netting, current tax) recompute their amounts from balances that their own journal
-     * changes, so a replay would hash differently: the key alone identifies the period's journal.
+     * Period settlements (PPN netting, current income tax) are always recomputed. Same figures: the posted journal.
+     * Other figures while it is posted: TaxSettlementOutdatedException (reverse it, then run again). Reversed: a new
+     * journal under the next versioned key (`<key>:v2`, `:v3`, ...).
+     *
+     * @param  Closure(?JournalEntry): array{0: array<string, mixed>, 1: list<array<string, mixed>>}  $build
      */
-    protected function postedWithKey(string $key): ?JournalEntry
+    protected function settle(AccountingServiceCode $service, string $baseKey, Closure $build): JournalEntry
     {
-        return JournalEntry::query()->where('idempotency_key', $key)->first();
+        for ($version = 1; ; $version++) {
+            $key = $version === 1 ? $baseKey : $baseKey.':v'.$version;
+            $existing = JournalEntry::query()->where('idempotency_key', $key)->first();
+            if ($existing !== null && $existing->status === JournalStatus::REVERSED) {
+                continue;
+            }
+            [$data, $items] = $build($existing);
+            $payload = $this->payload($service, ['idempotency_key' => $key] + $data, $items);
+            if ($existing === null) {
+                return $this->journals->journalByMapping($payload);
+            }
+            if (hash_equals((string) $existing->idempotency_hash, JournalService::payloadHash($payload))) {
+                return $existing;
+            }
+
+            throw new TaxSettlementOutdatedException((string) $existing->journal_no, $this->postedFigures($service, $existing), $this->itemFigures($service, $items));
+        }
+    }
+
+    /**
+     * Debit - credit on an account of every journal of a settlement key family (base key, `:vN` versions and their
+     * reversals) dated up to $asOf: the part of a balance that the settlement itself put there.
+     */
+    protected function familyEffect(string $baseKey, Carbon $asOf, string $accountId): string
+    {
+        // LIKE wildcards in the key may over-match; the exact family is filtered in PHP.
+        $family = JournalEntry::query()->where('idempotency_key', 'like', $baseKey.'%')->get(['id', 'idempotency_key'])
+            ->filter(fn (JournalEntry $j) => $j->idempotency_key === $baseKey || preg_match('/^'.preg_quote($baseKey, '/').':v\d+$/', (string) $j->idempotency_key) === 1)
+            ->pluck('id');
+        if ($family->isEmpty()) {
+            return '0';
+        }
+        $journals = JournalEntry::query()->whereIn('status', JournalStatus::ledgerValues())->where('trx_date', '<', $asOf->copy()->startOfDay()->addDay())
+            ->where(fn ($q) => $q->whereIn('id', $family)->orWhereIn('reversal_of_id', $family))->get();
+
+        return Money::sum($journals->map(fn (JournalEntry $journal) => $this->effect($journal, $accountId)));
+    }
+
+    /** Debit - credit of a journal on an account ('0' without a journal). */
+    protected function effect(?JournalEntry $journal, ?string $accountId): string
+    {
+        if ($journal === null || $accountId === null) {
+            return '0';
+        }
+
+        return Money::sum($journal->details()->where('account_id', $accountId)->get()->map(fn ($d) => Money::sub(Money::of($d->getRawOriginal('debit') ?? 0), Money::of($d->getRawOriginal('credit') ?? 0))));
+    }
+
+    /** @return array<string, string> role => debit - credit of the posted journal */
+    protected function postedFigures(AccountingServiceCode $service, JournalEntry $journal): array
+    {
+        $roles = app(AccountRoleService::class);
+        $figures = [];
+        foreach ($this->mappingRoles($service) as $role) {
+            $figures[$role] = Money::of($this->effect($journal, $roles->resolve($role)));
+        }
+
+        return $figures;
+    }
+
+    /** @return array<string, string> role => debit - credit of the recomputed items */
+    protected function itemFigures(AccountingServiceCode $service, array $items): array
+    {
+        $lines = ServiceAccount::query()->whereIn('service_id', Service::query()->where('service_code', $service->value)->select('id'))->get()->keyBy('mapping_key');
+        $figures = array_fill_keys($this->mappingRoles($service), '0.00');
+        foreach ($items as $item) {
+            $line = $lines->get($item['mapping_key']);
+            if ($line?->role_key !== null) {
+                $figures[$line->role_key] = Money::add($figures[$line->role_key], $line->position === 'D' ? $item['amount'] : Money::sub('0', $item['amount']));
+            }
+        }
+
+        return $figures;
+    }
+
+    /** @return list<string> */
+    protected function mappingRoles(AccountingServiceCode $service): array
+    {
+        return ServiceAccount::query()->whereIn('service_id', Service::query()->where('service_code', $service->value)->select('id'))
+            ->whereNotNull('role_key')->orderBy('mapping_key')->pluck('role_key')->unique()->values()->all();
     }
 
     protected function item(string $key, string $amount, ?string $accountId = null, array $taxLines = []): array

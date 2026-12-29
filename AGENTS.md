@@ -76,7 +76,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
@@ -227,7 +227,12 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
   include reversals (mirrored lines in the reversal masa; a filed masa is never restated). Kode 07/08 input is never credited. Tax amounts round to whole rupiah, PKP floors to thousands.
   `acc_tax_codes` / `acc_journal_tax_lines` have `tenant_id` (unique `(tenant_id, code, effective_from)`); `TaxCode` is
   `Audited`; the MySQL/PG triggers (`LedgerDatabaseGuards::installTaxLineGuards()`) freeze posted tax lines except the
-  fill-once columns. `ppnNetting` / `currentIncomeTax` replay by idempotency key alone (their amounts are state-derived).
+  fill-once columns. `ppnNetting` / `currentIncomeTax` always recompute: same figures return the posted journal, other figures throw
+  `TaxSettlementOutdatedException` (409 `TAX_NETTING_OUTDATED`, `posted` / `current` / `delta` per role, also as
+  top-level JSON fields via `AccountingException::responseData()`), a reversed one
+  is redone under `<key>:v2`, `:v3`. `ppnNetting` refuses `branch_id` (PPN per NPWP). Drafts: `journalManual` /
+  `updateDraft` take `details.*.tax_lines`; `updateDraft` of a draft with tax lines must resend them (409
+  `TAX_LINES_REQUIRED`); `deleteDraft` cascades to its tax lines.
 - Opening balances: at most one active (non-reversed) `OPENING_BALANCE` journal per date + entity + branch; replace =
   reverse + post. Legacy imports: idempotency key `legacy:{source}:{legacy id}`, balanced journals only.
 - Idempotency: the key is stored with `idempotency_hash` (sha256 of the normalised input minus the key); same key +

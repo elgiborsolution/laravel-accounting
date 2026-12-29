@@ -84,6 +84,9 @@ return [
         'reversal_document_required' => 'Nota retur pembalikan memerlukan nomor dokumen.',
     ],
     'errors' => [
+        'tax_lines_required' => 'Draf ini memiliki baris pajak; kirim ulang details.*.tax_lines (boleh kosong untuk menghapusnya) agar tidak hilang diam-diam.',
+        'settlement_outdated' => 'Jurnal :journal sudah diposting dengan angka berbeda dari buku besar saat ini (selisih: :delta). Balik jurnal itu lalu jalankan ulang.',
+        'netting_branch' => 'Netting PPN dilakukan per NPWP (entitas), bukan per cabang.',
         'code_not_effective' => 'Kode pajak :code tidak berlaku pada tanggal :date.',
         'code_in_use' => 'Kode pajak :code sudah dipakai pada baris pajak jurnal; buat versi baru dengan tanggal berlaku baru, jangan mengubahnya.',
         'not_type' => 'Kode pajak :code bukan kode :type.',

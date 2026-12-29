@@ -49,7 +49,9 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   NITKU / faktur / masa validation, PPN credit window), also over `POST journals/mapped`; reversals mirror tax lines
   (pembatalan or nota retur); `Accounting::tax()` calculator, `Accounting::taxPosting()` templates (`TAX_*`
   services), `Accounting::taxReports()` and `tax/reports/*` (PPN masa, PPh masa, bupot, fiscal reconciliation,
-  calendar); `tax-codes` API with versioning; `docs/tax.md`.
+  calendar); `tax-codes` API with versioning; `docs/tax.md`. `ppnNetting` / `currentIncomeTax` recompute on every call
+  (409 `TAX_NETTING_OUTDATED` with the delta when the posted journal is stale; versioned key after a reversal); draft
+  create/update carry `tax_lines` (409 `TAX_LINES_REQUIRED`).
 - Integration: `accounting:install` (interactive or `--industry --entity --tier --tenancy --locale --tenant
   --tenants`; idempotent; migrates, seeds, syncs permissions, runs the doctor); `accounting:doctor` (`--json --tenant
   --deep`; 15 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances

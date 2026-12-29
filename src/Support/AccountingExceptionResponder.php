@@ -43,7 +43,7 @@ class AccountingExceptionResponder
             'code' => $e->errorCode(),
             'errors' => null,
             'data' => null,
-        ], $e->status());
+        ] + $e->responseData(), $e->status());
     }
 
     public function shouldPassThrough(Throwable $e): bool

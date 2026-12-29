@@ -12,6 +12,8 @@ use ESolution\LaravelAccounting\Services\StatementService;
 use ESolution\LaravelAccounting\Services\TaxPostingService;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\TaxLinesRequiredException;
+use ESolution\LaravelAccounting\Exceptions\TaxSettlementOutdatedException;
 use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -510,5 +512,154 @@ class TaxPostingTest extends TestCase
         $journal = $this->post->purchaseWithPpn(['trx_date' => '2026-03-12', 'price' => 1000000, 'tax_code' => 'PPN_MEWAH', 'kode_transaksi' => '07']);
         $this->assertSame(['0.00', '0.00'], [$this->balance('110701'), Accounting::taxReports()->ppnSummary('2026-03')['masukan_net']]);
         $this->assertArrayNotHasKey('110701', $this->lines($journal));
+    }
+
+    public function test_updating_a_draft_never_drops_its_tax_lines_silently(): void
+    {
+        $line = ['tax_code' => 'PPN_UMUM', 'direction' => 'output', 'dpp' => 1000000, 'amount' => 110000];
+        $draft = Accounting::journal()->journalByMapping(['service_code' => 'TAX_SALES_PPN', 'trx_date' => '2026-03-10', 'post' => false, 'items' => [
+            ['mapping_key' => 'tax_sales_receivable_d', 'amount' => 1110000],
+            ['mapping_key' => 'tax_sales_revenue_k', 'amount' => 1000000, 'tax_lines' => [$line]],
+            ['mapping_key' => 'tax_sales_ppn_k', 'amount' => 110000],
+        ]]);
+        $details = [
+            ['account_id' => $this->id('110201'), 'type' => 'D', 'amount' => 2220000],
+            ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => 2000000],
+            ['account_id' => $this->id('210501'), 'type' => 'K', 'amount' => 220000],
+        ];
+
+        try {
+            Accounting::journal()->updateDraft($draft->id, ['trx_date' => '2026-03-10', 'details' => $details]);
+            $this->fail('tax lines must not be dropped by a draft update');
+        } catch (TaxLinesRequiredException $e) {
+            $this->assertSame([409, 'TAX_LINES_REQUIRED'], [$e->status(), $e->errorCode()]);
+        }
+        $this->assertSame(1, JournalTaxLine::query()->count());
+
+        $details[1]['tax_lines'] = [['dpp' => 2000000, 'amount' => 220000] + $line];
+        Accounting::journal()->updateDraft($draft->id, ['trx_date' => '2026-03-10', 'details' => $details]);
+        Accounting::journal()->post($draft->id);
+        $this->assertSame('220000.00', (string) JournalTaxLine::query()->sole()->amount);
+        $this->assertSame('220000.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran']);
+
+        $this->expectException(ValidationException::class);
+        $other = Accounting::journal()->journalByMapping(['service_code' => 'TAX_SALES_PPN', 'trx_date' => '2026-03-10', 'post' => false, 'items' => [
+            ['mapping_key' => 'tax_sales_receivable_d', 'amount' => 1000],
+            ['mapping_key' => 'tax_sales_revenue_k', 'amount' => 1000],
+        ]]);
+        $details[1]['tax_lines'] = [['counterparty_npwp' => '123'] + $line];
+        Accounting::journal()->updateDraft($other->id, ['trx_date' => '2026-03-10', 'details' => $details]);
+    }
+
+    public function test_netting_is_recomputed_outdated_figures_are_refused_and_a_reversed_netting_is_redone(): void
+    {
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000]);
+        $first = $this->post->ppnNetting('2026-03');
+        $this->assertSame($first->id, $this->post->ppnNetting('2026-03')->id, 'same figures: the posted netting');
+
+        $this->post->salesWithPpn(['trx_date' => '2026-03-20', 'price' => 1000000]);   // late posting
+        try {
+            $this->post->ppnNetting('2026-03');
+            $this->fail('stale netting returned');
+        } catch (TaxSettlementOutdatedException $e) {
+            $this->assertSame([409, 'TAX_NETTING_OUTDATED'], [$e->status(), $e->errorCode()]);
+            $this->assertSame(['110000.00', '-110000.00'], [$e->delta['ppn_keluaran'], $e->delta['ppn_kurang_bayar']]);
+            $this->assertSame('110000.00', $e->posted['ppn_keluaran']);
+            $this->assertStringContainsString('Balik jurnal', $e->getMessage());
+        }
+
+        Accounting::journal()->reverse($first->id, 'netting ulang', 'original');
+        $again = $this->post->ppnNetting('2026-03');
+        $this->assertSame('tax:ppn-netting:2026-03:v2', $again->idempotency_key);
+        $this->assertSame(['210501' => ['220000.00', '0.00'], '210502' => ['0.00', '220000.00']], $this->lines($again));
+        $this->assertSame($again->id, $this->post->ppnNetting('2026-03')->id);
+    }
+
+    public function test_current_income_tax_is_recomputed_the_same_way(): void
+    {
+        $this->post->pph25Installment(['trx_date' => '2026-02-15', 'amount' => 8000000]);
+        $first = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->assertSame($first->id, $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000])->id);
+
+        $this->post->pph25Installment(['trx_date' => '2026-03-15', 'amount' => 8000000]);   // late credit
+        try {
+            $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+            $this->fail('stale current tax returned');
+        } catch (TaxSettlementOutdatedException $e) {
+            $this->assertSame('-8000000.00', $e->delta['pph25_dibayar_di_muka']);
+        }
+
+        Accounting::journal()->reverse($first->id, 'hitung ulang', 'original');
+        $again = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->assertSame('tax:current-income-tax:2026:v2', $again->idempotency_key);
+        $this->assertSame(['110706' => ['0.00', '16000000.00'], '210511' => ['0.00', '14000000.00'], '9101' => ['30000000.00', '0.00']], $this->lines($again));
+    }
+
+    public function test_netting_refuses_a_branch(): void
+    {
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'branch_id' => 'B1']);
+        try {
+            $this->post->ppnNetting('2026-03', ['branch_id' => 'B1']);
+            $this->fail('PPN is netted per entity (NPWP), not per branch');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('branch_id', $e->errors());
+        }
+    }
+
+    public function test_re_netting_after_a_later_dated_reversal_keeps_the_earlier_carry_forward(): void
+    {
+        $this->post->purchaseWithPpn(['trx_date' => '2026-02-10', 'price' => 1000000]);   // Feb: lebih bayar 110.000
+        $this->post->ppnNetting('2026-02');
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 2000000]);     // 220.000
+        $first = $this->post->ppnNetting('2026-03');                                      // uses 110.000 -> KB 110.000
+        $this->assertSame(['110703' => ['0.00', '110000.00'], '210501' => ['220000.00', '0.00'], '210502' => ['0.00', '110000.00']], $this->lines($first));
+
+        $this->post->salesWithPpn(['trx_date' => '2026-03-20', 'price' => 1000000]);     // late: +110.000
+        Carbon::setTestNow('2026-04-10 09:00:00');
+        try {
+            Accounting::journal()->reverse($first->id, 'netting ulang');                  // default date: April
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $again = $this->post->ppnNetting('2026-03');
+        $this->assertSame(['110703' => ['0.00', '110000.00'], '210501' => ['330000.00', '0.00'], '210502' => ['0.00', '220000.00']], $this->lines($again));
+        $this->assertSame('0.00', $this->balance('110703'));
+    }
+
+    public function test_current_tax_after_a_later_dated_reversal_keeps_the_credits(): void
+    {
+        $this->post->pph25Installment(['trx_date' => '2026-02-15', 'amount' => 8000000]);
+        $first = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->post->pph25Installment(['trx_date' => '2026-03-15', 'amount' => 8000000]);
+        Carbon::setTestNow('2027-01-15 09:00:00');
+        try {
+            Accounting::journal()->reverse($first->id, 'hitung ulang');                  // default date: January
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $again = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->assertSame(['110706' => ['0.00', '16000000.00'], '210511' => ['0.00', '14000000.00'], '9101' => ['30000000.00', '0.00']], $this->lines($again));
+    }
+
+    public function test_outdated_settlement_figures_are_in_the_http_error_body(): void
+    {
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000]);
+        $this->post->ppnNetting('2026-03');
+        $this->post->salesWithPpn(['trx_date' => '2026-03-20', 'price' => 1000000]);
+        try {
+            $this->post->ppnNetting('2026-03');
+            $this->fail('outdated');
+        } catch (TaxSettlementOutdatedException $e) {
+            $body = app(\ESolution\LaravelAccounting\Support\AccountingExceptionResponder::class)->domainResponse($e)->getData(true);
+            $this->assertSame([409, 'TAX_NETTING_OUTDATED', '110000.00', '220000.00', '110000.00'], [$body['status'], $body['code'], $body['posted']['ppn_keluaran'], $body['current']['ppn_keluaran'], $body['delta']['ppn_keluaran']]);
+
+            config(['elgibor.responses.envelope' => true]);
+            $request = \Illuminate\Http\Request::create('/api/accounting/tax/reports/ppn-masa');
+            $request->setRouteResolver(fn () => app('router')->getRoutes()->match($request));
+            $enveloped = $e->render($request)?->getData(true);
+            $this->assertSame(['110000.00', 'TAX_NETTING_OUTDATED'], [$enveloped['delta']['ppn_keluaran'] ?? null, $enveloped['code'] ?? null]);
+        }
     }
 }

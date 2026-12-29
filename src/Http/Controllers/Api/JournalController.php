@@ -242,6 +242,8 @@ class JournalController extends BaseController
             'details.*.type' => 'required|in:D,K',
             'details.*.amount' => 'nullable|required_without:details.*.amount_foreign|numeric|gt:0',
             'details.*.description' => 'nullable|string',
+            // Draft update: tax lines of each line (validated by TaxLineData; required when the draft has some).
+            'details.*.tax_lines' => 'sometimes|array',
         ] + $this->lineDimensionRules('details');
     }
 
