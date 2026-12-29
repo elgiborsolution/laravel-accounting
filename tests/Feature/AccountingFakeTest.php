@@ -158,6 +158,16 @@ class AccountingFakeTest extends TestCase
         ]]);
 
         Accounting::assertJournalPosted('MANUAL_JOURNAL', fn (RecordedJournal $j) => $j->amount('110101') === '250000.00');
+
+        // Like the real service: spelled-out defaults replay, other values under the same key are refused.
+        $manual = ['trx_date' => '2026-01-02', 'idempotency_key' => 'ju-1', 'details' => [
+            ['account_code' => '110101', 'type' => 'D', 'amount' => '1000'],
+            ['account_code' => '3101', 'type' => 'K', 'amount' => '1000'],
+        ]];
+        $first = Accounting::journal()->journalManual($manual);
+        $this->assertSame($first->id, Accounting::journal()->journalManual(['post' => true] + $manual)->id);
+        $this->expectException(IdempotencyKeyReusedException::class);
+        Accounting::journal()->journalManual(['post' => false] + $manual);
     }
 
     public function test_tax_posting_works_without_database_and_assert_tax_line(): void

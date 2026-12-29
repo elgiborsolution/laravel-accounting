@@ -138,7 +138,7 @@ class JournalServiceFake extends JournalService
 
     public function journalManual(array $data)
     {
-        if ($replay = $this->recordedReplay($data)) {
+        if ($replay = $this->recordedReplay(self::withoutManualDefaults($data))) {
             return $replay;
         }
 
@@ -189,7 +189,12 @@ class JournalServiceFake extends JournalService
         }
         $this->assertBalanced($lines, true);
 
-        return $this->record($data['source_type'] ?? 'MANUAL_JOURNAL', $lines, $data, (bool) ($data['post'] ?? true));
+        $journal = $this->record($data['source_type'] ?? 'MANUAL_JOURNAL', $lines, $data, (bool) ($data['post'] ?? true));
+        if (isset($this->hashes[(string) ($data['idempotency_key'] ?? '')])) {
+            $this->hashes[(string) $data['idempotency_key']] = self::payloadHash(self::withoutManualDefaults($data));
+        }
+
+        return $journal;
     }
 
     public function reverse($journalId, string $reason, ReversalDate|string|array|null $date = null, array $options = [])

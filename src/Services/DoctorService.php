@@ -21,6 +21,7 @@ use ESolution\LaravelAccounting\Support\AccountingCache;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\DateRange;
 use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Support\Money;
@@ -73,6 +74,7 @@ class DoctorService
         $this->unbalancedJournals();
         $this->balanceDrift($deep);
         $this->taxCodes();
+        $this->taxServices();
 
         return $this->findings;
     }
@@ -314,6 +316,30 @@ class DoctorService
             'accounts' => collect($drift)->map(fn ($d) => $codes[$d['account_id']] ?? $d['account_id'])->take(10)->implode(', '),
             'from' => $from->toDateString(), 'to' => $to->toDateString(),
         ], ['range' => [$from->toDateString(), $to->toDateString()], 'deep' => $deep, 'accounts' => $drift]);
+    }
+
+    /** 4.x chart (no template accounts): the TAX_* services exist and their roles are mapped. */
+    protected function taxServices(): void
+    {
+        if (! Account::query()->exists() || Account::query()->whereNotNull('template_key')->exists()) {
+            $this->add('tax_services', 'ok', [], ['skipped' => 'template chart: seeded with the template']);
+
+            return;
+        }
+
+        $template = array_filter(CoaTemplate::make()->services(), fn ($code) => str_starts_with((string) $code, 'TAX_'), ARRAY_FILTER_USE_KEY);
+        $missing = array_values(array_diff(array_keys($template), Service::query()->whereIn('service_code', array_keys($template))->pluck('service_code')->all()));
+        if ($missing !== []) {
+            $this->add('tax_services', 'warning', ['services' => implode(', ', $missing)], ['services' => $missing], 'missing');
+
+            return;
+        }
+
+        $roles = app(AccountRoleService::class);
+        $unmapped = collect($template)->flatMap(fn ($service) => array_column($service['lines'], 'role'))->unique()
+            ->reject(fn ($role) => $roles->resolve($role) !== null)->sort()->values()->all();
+
+        $this->add('tax_services', $unmapped === [] ? 'ok' : 'warning', ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped]);
     }
 
     protected function taxCodes(): void

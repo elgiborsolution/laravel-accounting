@@ -41,6 +41,26 @@ class CoaInstaller
         return $this->report;
     }
 
+    /**
+     * Only the template services whose code starts with $prefix (e.g. "TAX_"), insert-missing, for a 4.x chart that
+     * must not get template accounts. Lines carry their role; map the roles with accounting:coa:migrate or
+     * PUT account-roles. Existing services are never touched.
+     */
+    public function installServices(CoaTemplate $template, string $prefix): array
+    {
+        $this->report = ['template' => $template->id(), 'created' => [], 'updated' => [], 'conflicts' => []];
+        $services = array_filter($template->services(), fn ($code) => str_starts_with((string) $code, $prefix), ARRAY_FILTER_USE_KEY);
+        $services = array_diff_key($services, array_flip(Service::query()->whereIn('service_code', array_keys($services))->pluck('service_code')->all()));
+
+        DB::connection((new Account)->getConnectionName())->transaction(function () use ($template, $services) {
+            $roleAccounts = AccountRole::query()->where('scope_type', '')->where('scope_id', '')->whereNotNull('account_id')
+                ->pluck('account_id', 'role_key')->map(fn ($id) => (string) $id)->all();
+            $this->services($template, false, $roleAccounts, $services);
+        });
+
+        return $this->report;
+    }
+
     /** @return array<string, string> category code => id */
     protected function categories(CoaTemplate $template, bool $sync): array
     {
@@ -144,9 +164,9 @@ class CoaInstaller
         return $result;
     }
 
-    protected function services(CoaTemplate $template, bool $sync, array $roleAccounts): void
+    protected function services(CoaTemplate $template, bool $sync, array $roleAccounts, ?array $only = null): void
     {
-        foreach ($template->services() as $code => $definition) {
+        foreach ($only ?? $template->services() as $code => $definition) {
             $values = ['service_name' => $definition['name'], 'module_name' => $definition['module'], 'description' => $definition['description']];
             $service = Service::query()->where('service_code', $code)->first();
 

@@ -137,10 +137,19 @@ return [
             'message' => 'Saldo harian berbeda dari baris jurnal (:from s.d. :to) untuk akun: :accounts.',
             'hint' => 'Jalankan php artisan accounting:rebuild-balances, lalu cari penulisan langsung ke database.',
         ],
+        'tax_services' => [
+            'title' => 'Layanan pajak TAX_* (bagan akun 4.x)',
+            'message' => 'Peran akun untuk layanan pajak TAX_* belum dipetakan: :roles. Template posting pajak akan gagal.',
+            'hint' => 'Petakan peran itu dengan php artisan accounting:coa:migrate --map=... (kolom roles) atau PUT account-roles/{role}. Lihat UPGRADE.md.',
+            'missing' => [
+                'message' => 'Bagan akun 4.x tanpa layanan pajak: :services.',
+                'hint' => 'Jalankan php artisan accounting:install --no-interaction (menambah layanan TAX_* tanpa akun template), lalu petakan peran pajak dengan accounting:coa:migrate.',
+            ],
+        ],
         'tax_codes' => [
             'title' => 'Kode pajak berlaku hari ini',
             'message' => 'Kode pajak yang seharusnya berlaku hari ini belum ada atau tidak aktif: :codes.',
-            'hint' => 'Jalankan php artisan accounting:coa:seed (hanya menambah yang belum ada).',
+            'hint' => 'Jalankan php artisan accounting:install --no-interaction (hanya menambah yang belum ada; juga pada bagan akun 4.x).',
             'none' => [
                 'message' => 'Belum ada kode pajak.',
                 'hint' => 'Jalankan php artisan accounting:coa:seed (atau accounting:install).',

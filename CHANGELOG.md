@@ -22,7 +22,8 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   `GET journals?status=` validated.
 - Balances and reports read `acc_daily_balances` (rebuild after raw SQL writes); MySQL / PostgreSQL CHECK constraint
   and triggers refuse raw changes to posted journals.
-- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED`; reserved `source_type` values
+- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED` (manual journals ignore
+  keys equal to their default, e.g. `post: true`); reserved `source_type` values
   refused from callers; closing journals only undone by reopen-year.
 - Month close / reopen state errors are `PeriodStateException` (409); cache flush and events after commit.
 - `JournalService::reverse()` takes `$date` and `$options` (`tax_document`); `ReportService::applyBalances()` static.
@@ -54,7 +55,7 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   create/update carry `tax_lines` (409 `TAX_LINES_REQUIRED`).
 - Integration: `accounting:install` (interactive or `--industry --entity --tier --tenancy --locale --tenant
   --tenants`; idempotent; migrates, seeds, syncs permissions, runs the doctor); `accounting:doctor` (`--json --tenant
-  --deep`; 15 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances
+  --deep`; 16 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances
   (`accounting:opening-balance`, `POST opening-balances`, permission `Accounting.OpeningBalances.Create`, config
   `opening_balance.difference_role`); legacy import (`Contracts\LegacyJournalSource`, CSV and database sources,
   config `legacy_sources`, `accounting:import-legacy` with verification report, resumable); `Accounting::fake()` with

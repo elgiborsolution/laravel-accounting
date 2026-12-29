@@ -325,6 +325,7 @@ only). Each finding has a code, a severity, an Indonesian message and a fix hint
 | `unbalanced_periods` | Every period balances (debit = kredit) |
 | `balance_drift` | Daily balances match journal lines (last 3 months, `--deep` = whole ledger); fix with `accounting:rebuild-balances` |
 | `tax_codes` | Tax codes that should be effective today exist |
+| `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |
 
 ### Tutup buku (closing)
 

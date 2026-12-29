@@ -100,6 +100,7 @@ class InstallCommandTest extends TestCase
         $this->assertSame($legacy, Account::query()->count(), 'No template account mixed into a 4.x chart.');
         $this->assertNull(Account::query()->whereNotNull('template_key')->first());
         $this->assertGreaterThan(0, TaxCode::query()->count());
+        $this->assertNotNull(Service::query()->where('service_code', 'TAX_SALES_PPN')->first(), 'TAX_* services are added without template accounts.');
     }
 
     public function test_invalid_choice_is_refused(): void

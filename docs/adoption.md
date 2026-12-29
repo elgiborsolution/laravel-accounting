@@ -39,6 +39,14 @@ legacy_code,account_code
 Errors name the line (key `map.3`, message `Baris 3: akun 9999 tidak ditemukan.`); nothing is imported until the map is valid.
 Journals that use a code missing from the map are reported as unmapped and skipped.
 
+### Bagan akun 4.x dan pajak (4.x chart and tax)
+
+If the old chart is a laravel-accounting 4.x chart kept in place, the template seeder refuses it, so the tax posting
+templates have no `TAX_*` services yet. `php artisan accounting:install --no-interaction` adds only those services
+(no template accounts); then map the tax roles they use with `accounting:coa:migrate` (`roles` column of the CSV) or
+`PUT account-roles/{role}`. `accounting:doctor` reports `tax_services` as a warning, with the missing services or
+roles and this fix, until it is done. See UPGRADE.md step 6.
+
 ## 3. Sumber jurnal lama (legacy source)
 
 `accounting:import-legacy {source}` takes one of:

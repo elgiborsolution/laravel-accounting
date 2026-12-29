@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Database\Seeders\TaxCodeSeeder;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
+use ESolution\LaravelAccounting\Support\Coa\CoaInstaller;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Console\Command;
@@ -117,12 +118,15 @@ class InstallCommand extends Command
         try {
             $seeder->run();
         } catch (AccountingConfigurationException $e) {
-            // A 4.x chart: never mix the template in silently (accounting:coa:migrate maps it); tax codes do not
-            // depend on the chart, so they are still seeded.
+            // A 4.x chart: never mix the template in silently (accounting:coa:migrate maps it); tax codes and the
+            // TAX_* services do not need template accounts, so they are still seeded.
             $this->warn(Trans::get('integration.install.legacy_coa'));
             $taxCodes = (new TaxCodeSeeder)->withOptions(['locale' => $this->option('locale')]);
             $taxCodes->run();
             $this->info("Tax codes: created {$taxCodes->created}.");
+            // TAX_* services are new codes, so they cannot clash with 4.x services; their roles are mapped by coa:migrate.
+            $services = app(CoaInstaller::class)->installServices(CoaTemplate::make(array_filter(['industry' => $choices['industry'], 'entity' => $choices['entity'], 'tier' => $choices['tier'], 'locale' => $this->option('locale')])), 'TAX_');
+            $this->info('Tax services: created '.json_encode($services['created'] ?: (object) []).'.');
 
             return self::SUCCESS;
         }

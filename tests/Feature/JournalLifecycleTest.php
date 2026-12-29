@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\JournalPosted;
 use ESolution\LaravelAccounting\Events\JournalReversed;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -154,6 +155,23 @@ class JournalLifecycleTest extends TestCase
         $this->postJson('/api/accounting/journals', $this->payload(['idempotency_key' => 'abc-2']))->assertOk()->assertJsonPath('data.id', $body->json('data.id'));
 
         $this->assertSame(2, JournalEntry::count());
+    }
+
+    public function test_manual_idempotency_ignores_spelled_out_defaults(): void
+    {
+        $journals = app(JournalService::class);
+        $first = $journals->journalManual($this->payload(['idempotency_key' => 'def-1']));
+
+        // post: true, base currency and rate 1 are the defaults: a retry spelling them out replays.
+        $spelled = $this->payload(['idempotency_key' => 'def-1', 'post' => true]);
+        $spelled['details'][0] += ['currency_code' => 'idr', 'exchange_rate' => '1.000000'];
+        $this->assertSame($first->id, $journals->journalManual($spelled)->id);
+        $this->postJson('/api/accounting/journals', ['post' => true] + $this->payload(), ['Idempotency-Key' => 'def-1'])
+            ->assertOk()->assertJsonPath('data.id', $first->id);
+
+        // A non-default value is a different payload.
+        $this->expectException(IdempotencyKeyReusedException::class);
+        $journals->journalManual($this->payload(['idempotency_key' => 'def-1', 'post' => false]));
     }
 
     public function test_mapped_journal_endpoint_posts_from_service_mappings(): void

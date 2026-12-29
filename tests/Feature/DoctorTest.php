@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ElgiborSolution\Support\Tenancy\TenantResolver;
+use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Service;
@@ -10,6 +11,8 @@ use ESolution\LaravelAccounting\Models\TaxCode;
 use ESolution\LaravelAccounting\Services\DoctorService;
 use ESolution\LaravelAccounting\Services\FiscalPeriodService;
 use ESolution\LaravelAccounting\Services\JournalService;
+use ESolution\LaravelAccounting\Support\Coa\CoaInstaller;
+use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Testing\LedgerFactory;
 use ESolution\LaravelAccounting\Tests\Support\FakePermission;
@@ -64,7 +67,7 @@ class DoctorTest extends TestCase
         $findings = app(DoctorService::class)->run(true);
         $notOk = array_filter($findings, fn ($f) => $f['severity'] !== 'ok');
         $this->assertSame([], array_values($notOk));
-        $this->assertCount(15, $findings);
+        $this->assertCount(16, $findings);
 
         $this->assertSame(0, Artisan::call('accounting:doctor', ['--json' => true]));
         $json = json_decode(Artisan::output(), true);
@@ -175,6 +178,28 @@ class DoctorTest extends TestCase
 
         config(['accounting.closing.retained_earnings_account' => '9999']);
         $this->assertSame('error', $this->finding('retained_earnings_fallback')['severity']);
+    }
+
+    public function test_tax_services_on_a_legacy_chart_need_install_then_role_mapping(): void
+    {
+        $this->seedLedgerAccounts();
+        $finding = $this->finding('tax_services');
+        $this->assertSame('warning', $finding['severity']);
+        $this->assertContains('TAX_SALES_PPN', $finding['details']['services']);
+        $this->assertStringContainsString('accounting:install', $finding['hint']);
+
+        app(CoaInstaller::class)->installServices(CoaTemplate::make(), 'TAX_');
+        $this->assertSame(0, Account::query()->whereNotNull('template_key')->count(), 'No template account on a 4.x chart.');
+        $finding = $this->finding('tax_services');
+        $this->assertSame('warning', $finding['severity']);
+        $this->assertContains('ppn_keluaran', $finding['details']['roles']);
+        $this->assertStringContainsString('accounting:coa:migrate', $finding['hint']);
+
+        $account = Account::query()->firstOrFail();
+        foreach ($finding['details']['roles'] as $role) {
+            AccountRole::query()->updateOrCreate(['role_key' => $role, 'scope_type' => '', 'scope_id' => ''], ['account_id' => $account->id]);
+        }
+        $this->assertSame('ok', $this->finding('tax_services')['severity']);
     }
 
     public function test_accounts_missing_cash_flow_or_fiscal_attributes(): void

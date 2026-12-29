@@ -47,10 +47,16 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)). Renamed or custom accounts are not
    reclassified by name: check contra revenue and accumulated depreciation in the `--dry-run` table. Then make sure
    `GET account-roles` shows `missing_required` empty and map `saldo_laba` (year-end close needs it once any template
-   account exists). Map `pph24_dibayar_di_muka` and `pph_lebih_bayar` before using the tax posting templates.
+   account exists).
 6. `php artisan accounting:install --no-interaction` (column mode: `--tenant=<id>` per tenant). It is insert-missing:
    it seeds the tax codes, leaves a 4.x chart alone (no template accounts mixed in), syncs the permissions when
    laravel-authentication is installed and runs the doctor.
+   **4.x chart and tax:** `accounting:coa:seed` refuses a 4.x chart, so the `TAX_*` services come from
+   `accounting:install`, which adds only those services (new codes, no template accounts) with their lines on account
+   roles. They post only once the tax roles point at your accounts: list them in the `roles` column of the
+   `accounting:coa:migrate` CSV (`ppn_keluaran`, `ppn_masukan`, `piutang_usaha`, `pendapatan_penjualan`, `utang_pph23`,
+   `pph24_dibayar_di_muka`, `pph_lebih_bayar`, ...) or set them with `PUT account-roles/{role}`. The doctor check
+   `tax_services` warns with the exact missing services or unmapped roles until this is done.
 7. **Permissions.** New: `Accounting.Journals.{Edit,Delete,Post}`, `Accounting.Periods.{View,Close,Reopen,PostSoftClosed}`,
    `Accounting.AuditLogs.View`, `Accounting.Reports.Export`, `Accounting.Roles.{View,Edit}`,
    `Accounting.TaxCodes.{View,Create,Edit}`, `Accounting.TaxReports.{View,Export}`,

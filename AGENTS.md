@@ -13,7 +13,8 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 
 - `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --force]`;
   interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl:
-  `--tenants` runs `tenants:migrate`. A 4.x chart is left alone (tax codes still seeded); returns the doctor's code.
+  `--tenants` runs `tenants:migrate`. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
+  map their roles with `accounting:coa:migrate`); returns the doctor's code.
 - Migrations are **auto-loaded** (`loadMigrationsFrom`, console only); publishing them is optional.
 - `AccountingSeeder` (= `accounting:coa:seed`) installs the CoA template (`accounting.coa` industry/entity/tier), roles,
   the service catalog, role-based mapping lines and the tax codes. Insert-missing only; refuses a 4.x chart unless
@@ -236,7 +237,7 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
 - Opening balances: at most one active (non-reversed) `OPENING_BALANCE` journal per date + entity + branch; replace =
   reverse + post. Legacy imports: idempotency key `legacy:{source}:{legacy id}`, balanced journals only.
 - Idempotency: the key is stored with `idempotency_hash` (sha256 of the normalised input minus the key); same key +
-  same payload = replay, different payload = `IdempotencyKeyReusedException` (409). Add new input fields freely:
+  same payload = replay, different payload = `IdempotencyKeyReusedException` (409); manual journals hash without keys equal to their default (`post: true`, line base `currency_code`, `exchange_rate` 1). Add new input fields freely:
   they are part of the hash.
 - `JournalService::RESERVED_SOURCE_TYPES` are set by the package only (closing journals: `ClosingService` alone);
   closing journals are not reversible except by `reopenYear()`.

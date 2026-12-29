@@ -137,10 +137,19 @@ return [
             'message' => 'Daily balances differ from journal lines (:from to :to) for accounts: :accounts.',
             'hint' => 'Run php artisan accounting:rebuild-balances, then look for direct database writes.',
         ],
+        'tax_services' => [
+            'title' => 'TAX_* services (4.x chart)',
+            'message' => 'Account roles used by the TAX_* services are not mapped: :roles. The tax posting templates will fail.',
+            'hint' => 'Map them with php artisan accounting:coa:migrate --map=... (roles column) or PUT account-roles/{role}. See UPGRADE.md.',
+            'missing' => [
+                'message' => '4.x chart without the tax services: :services.',
+                'hint' => 'Run php artisan accounting:install --no-interaction (adds the TAX_* services without template accounts), then map the tax roles with accounting:coa:migrate.',
+            ],
+        ],
         'tax_codes' => [
             'title' => 'Tax codes effective today',
             'message' => 'Tax codes that should be effective today are missing or inactive: :codes.',
-            'hint' => 'Run php artisan accounting:coa:seed (insert-missing only).',
+            'hint' => 'Run php artisan accounting:install --no-interaction (insert-missing only; also on a 4.x chart).',
             'none' => [
                 'message' => 'No tax codes yet.',
                 'hint' => 'Run php artisan accounting:coa:seed (or accounting:install).',

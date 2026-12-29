@@ -313,7 +313,7 @@ class JournalService
      */
     public function journalManual(array $data)
     {
-        return $this->idempotent($data, true, fn (array $keyAttributes) => $this->transaction(function () use ($data, $keyAttributes) {
+        return $this->idempotent(self::withoutManualDefaults($data), true, fn (array $keyAttributes) => $this->transaction(function () use ($data, $keyAttributes) {
             $post = (bool) ($data['post'] ?? true);
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
 
@@ -820,6 +820,30 @@ class JournalService
     }
 
     /** sha256 of the whole input (minus the key), with key order, nulls and number formats normalised. */
+    /**
+     * Manual input minus keys equal to their default, so a retry that spells a default out (`post: true`, line
+     * `currency_code` = base, `exchange_rate` 1) replays instead of hashing differently. Used for the idempotency hash only.
+     */
+    protected static function withoutManualDefaults(array $data): array
+    {
+        if (array_key_exists('post', $data) && (bool) $data['post']) {
+            unset($data['post']);
+        }
+        $base = strtoupper((string) config('accounting.currency.base', 'IDR'));
+        foreach (is_array($data['details'] ?? null) ? $data['details'] : [] as $i => $line) {
+            if (! is_array($line) || strtoupper(trim((string) ($line['currency_code'] ?? $base))) !== $base) {
+                continue;
+            }
+            unset($line['currency_code']);
+            if (isset($line['exchange_rate']) && self::canonical($line['exchange_rate']) === self::canonical('1')) {
+                unset($line['exchange_rate']);
+            }
+            $data['details'][$i] = $line;
+        }
+
+        return $data;
+    }
+
     public static function payloadHash(array $data): string
     {
         unset($data['idempotency_key']);
