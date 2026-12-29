@@ -67,12 +67,24 @@ class LegacyResponsesTest extends TestCase
         $expected = json_decode(file_get_contents(self::FIXTURE), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(array_keys($expected), array_keys($actual), 'same cases');
         foreach ($expected as $case => $response) {
+            // The 404 text of a missing model comes from the framework's handler, not the package: Laravel 13.50
+            // answers "Not Found" instead of naming the model class. Compare that message up to the framework.
+            [$response, $actual[$case]] = array_map(self::frameworkNotFound(...), [$response, $actual[$case]]);
             // Recorded on SQLite; MySQL/PostgreSQL order some columns differently (e.g. parent_id ->after()):
             // there the decoded bodies must be equal up to key order.
             self::databaseDriver() === 'sqlite'
                 ? $this->assertSame($response, $actual[$case], "legacy response changed: {$case}")
                 : $this->assertSame(self::sorted($response), self::sorted($actual[$case]), "legacy response changed: {$case}");
         }
+    }
+
+    private static function frameworkNotFound(array $response): array
+    {
+        if (($response['status'] ?? null) === 404 && is_string($response['body'] ?? null)) {
+            $response['body'] = preg_replace('/"message": "No query results for model \[[^\]]+\][^"]*"/', '"message": "Not Found"', $response['body']);
+        }
+
+        return $response;
     }
 
     private static function sorted(array $response): array
