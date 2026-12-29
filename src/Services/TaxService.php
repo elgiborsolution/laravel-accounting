@@ -163,7 +163,7 @@ class TaxService
 
     /**
      * PPh 21 for a daily/weekly/piece-rate worker on one day's gross: TER harian up to Rp2.500.000, above that the
-     * Ps. 17 rates on the daily gross (PMK 168/2023).
+     * Ps. 17 rates on 50% of the daily gross (PMK 168/2023 Ps. 12(2)(b), 16(2)(b)).
      *
      * @return array{tax_code: string, gross: string, rate: string, multiplier: string, amount: string, coretax_object_code: ?string}
      */
@@ -174,7 +174,8 @@ class TaxService
         $brackets = $tax->params['brackets'] ?? [];
         $limit = (string) end($brackets)[0];
         if (bccomp($gross, $limit, 2) > 0) {
-            $raw = $this->progressive($gross, $this->code('PPH21_PASAL17', $date)->params['brackets'] ?? []);
+            $base = $this->percent($gross, (string) ($tax->params['above_base_percent'] ?? 50));
+            $raw = $this->progressive($base, $this->code('PPH21_PASAL17', $date)->params['brackets'] ?? []);
             $rate = $this->rateOf($raw, $gross);
             $object = $tax->params['above_object'] ?? $tax->coretax_object_code;
         } else {

@@ -10,6 +10,7 @@ use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\JournalTaxLine;
+use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
 use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Support\Arr;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
@@ -153,6 +154,10 @@ class JournalService
 
                 // Zero lines carry no ledger effect; callers may send them for optional mappings.
                 if (Money::isZero($amount)) {
+                    if (! empty($item['tax_lines'])) {
+                        throw new InvalidJournalLineException("Tax lines on mapping key '{$mappingKey}' need a non-zero amount; put them on a line with an amount");
+                    }
+
                     continue;
                 }
 
@@ -250,6 +255,63 @@ class JournalService
                 'journal_entry_id' => $journal->id,
                 'journal_entry_detail_id' => $detail->id,
             ]);
+        }
+    }
+
+    /** Validated reversal tax document: ['type' => 'pembatalan'|'nota_retur', 'number' => ?, 'date' => ?]. */
+    protected function reversalTaxDocument(mixed $document): array
+    {
+        $document = is_array($document) ? $document : [];
+        $type = $document['type'] ?? 'pembatalan';
+        $number = isset($document['number']) ? trim((string) $document['number']) : null;
+        $errors = [];
+        if (! in_array($type, ['pembatalan', 'nota_retur'], true)) {
+            $errors['tax_document.type'][] = __('validation.in', ['attribute' => 'tax_document.type']);
+        } elseif ($type === 'nota_retur' && ($number === null || $number === '')) {
+            $errors['tax_document.number'][] = __('accounting::tax.validation.reversal_document_required');
+        } elseif ($number !== null && ($error = TaxIdentity::documentNumberError('nota_retur', $number))) {
+            $errors['tax_document.number'][] = $error;
+        }
+        if (isset($document['date']) && strtotime((string) $document['date']) === false) {
+            $errors['tax_document.date'][] = __('validation.date', ['attribute' => 'tax_document.date']);
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return ['type' => $type, 'number' => $number, 'date' => $document['date'] ?? null];
+    }
+
+    /**
+     * Mirror the original's tax lines on the reversal, in the reversal masa (or the original's, if later). A same-masa
+     * reversal nets to zero in the reports; a later one leaves the filed masa untouched and corrects the current one.
+     *
+     * @param  array<string, string>  $detailMap  original detail id => reversal detail id
+     */
+    protected function reverseTaxLines(JournalEntry $journal, JournalEntry $reversal, Carbon $trxDate, array $detailMap, array $document): void
+    {
+        $masa = $trxDate->format('Y-m');
+        foreach (JournalTaxLine::query()->where('journal_entry_id', $journal->id)->get() as $line) {
+            $copy = Arr::except($line->getAttributes(), ['id', 'created_at', 'updated_at', 'journal_entry_id', 'journal_entry_detail_id']);
+            $copy['journal_entry_id'] = $reversal->id;
+            $copy['journal_entry_detail_id'] = $detailMap[$line->journal_entry_detail_id] ?? null;
+            $copy['masa'] = max($masa, $line->masa);
+            $copy['credit_masa'] = $line->credit_masa === null ? null : max($masa, $line->credit_masa);
+            $copy['reference_document_number'] = $line->document_number ?? $line->reference_document_number;
+            $copy['cancels_tax_line_id'] = $line->id;
+
+            if ($document['type'] === 'nota_retur' && in_array($line->tax_type, ['ppn', 'ppnbm'], true) && $line->document_type === 'faktur') {
+                // Retur sections hold positive amounts and are subtracted; a nota retur is never credited.
+                $copy = array_merge($copy, ['document_type' => 'nota_retur', 'document_number' => $document['number'], 'credit_masa' => null,
+                    'document_date' => ($document['date'] === null ? $trxDate : Carbon::parse($document['date']))->toDateString(), 'cancels_tax_line_id' => null]);
+            } else {
+                foreach (['dpp', 'dpp_nilai_lain', 'amount'] as $field) {
+                    $copy[$field] = $line->{$field} === null ? null : Money::sub('0', (string) $line->{$field});
+                }
+                $copy['document_number'] = null;
+                $copy['document_date'] = null;
+            }
+            JournalTaxLine::create($copy);
         }
     }
 
@@ -396,11 +458,16 @@ class JournalService
     }
 
     /**
-     * Reverse a posted journal entry by creating a new reversing journal.
+     * Reverse a posted journal entry by creating a new reversing journal. Its tax lines are mirrored in the reversal's
+     * masa (an earlier, filed masa is never restated): by default a negated copy marking the cancellation
+     * (pembatalan, cancels_tax_line_id); with $options['tax_document'] = ['type' => 'nota_retur', 'number', 'date']
+     * the PPN/PPnBM faktur lines become a nota retur instead.
      */
-    public function reverse($journalId, string $reason)
+    public function reverse($journalId, string $reason, array $options = [])
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($journalId, $reason) {
+        $taxDocument = $this->reversalTaxDocument($options['tax_document'] ?? null);
+
+        return DB::connection($this->transactionConnection())->transaction(function () use ($journalId, $reason, $taxDocument) {
             $journal = $this->journals->findWithDetails($journalId);
 
             if (! $journal) {
@@ -432,15 +499,17 @@ class JournalService
                 'is_reversal' => true,
             ]);
 
+            $detailMap = [];
             foreach ($journal->getRelation('details') as $detail) {
-                JournalEntryDetail::create([
+                $detailMap[$detail->id] = JournalEntryDetail::create([
                     'journal_entry_id' => $reversal->id,
                     'account_id' => $detail->account_id,
                     'debit' => $detail->credit,
                     'credit' => $detail->debit,
                     'description' => $detail->description,
-                ]);
+                ])->id;
             }
+            $this->reverseTaxLines($journal, $reversal, $trxDate, $detailMap, $taxDocument);
 
             $reversal->update([
                 'status' => JournalStatus::POSTED,

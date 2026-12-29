@@ -84,6 +84,8 @@ return new class extends Migration
                 $table->string('facility_code', 20)->nullable();
                 $table->string('kode_transaksi', 2)->nullable();
                 $table->string('coretax_object_code', 12)->nullable();
+                // Set on the negated copy written by a journal reversal (pembatalan of the original line).
+                $table->uuid('cancels_tax_line_id')->nullable();
                 $table->timestamps();
 
                 $table->index(['masa', 'tax_type']);

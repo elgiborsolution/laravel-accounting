@@ -137,7 +137,8 @@ class TaxCalculatorTest extends TestCase
         $this->assertSame('0.00', $this->tax->pph21Daily('450000', true, '2026-01-01')['amount']);
         $this->assertSame('5000.00', $this->tax->pph21Daily('1000000', true, '2026-01-01')['amount']);
         $above = $this->tax->pph21Daily('3000000', true, '2026-01-01');
-        $this->assertSame(['150000.00', '21-100-30'], [$above['amount'], $above['coretax_object_code']]);
+        // Above Rp2.500.000/day: Ps. 17 on 50% of the daily gross (PMK 168/2023 Ps. 12(2)(b)): 5% x 1.500.000.
+        $this->assertSame(['75000.00', '2.5', '21-100-30'], [$above['amount'], $above['rate'], $above['coretax_object_code']]);
     }
 
     public function test_pph21_december_true_up_rounds_pkp_down_to_thousands(): void

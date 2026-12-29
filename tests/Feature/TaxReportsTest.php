@@ -29,7 +29,7 @@ class TaxReportsTest extends TestCase
         $post->salesReturn(['trx_date' => '2026-03-20', 'price' => 200000, 'reference_document_number' => '04002600000000001', 'document_number' => 'NR-1']);
         $post->purchaseWithPpn(['trx_date' => '2026-03-12', 'price' => 500000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK', 'document_number' => 'BP-1'], 'counterparty' => ['name' => '=HYPERLINK("x")', 'npwp' => '0987654321098000']]);
         $post->purchaseWithPpn(['trx_date' => '2026-03-13', 'price' => 400000, 'creditable' => false]);
-        $post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'document_number' => 'BP-2']]);
+        $post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'gross' => 10000000, 'document_number' => 'BP-2']]);
         $post->customerPaymentWithholding(['trx_date' => '2026-03-20', 'amount' => 5000000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK', 'document_number' => 'BP-9']]);
     }
 
@@ -90,7 +90,12 @@ class TaxReportsTest extends TestCase
         $this->assertSame('2027-01-15', $find('pph25', 'setor', '2026-12')['due_date']);
         $this->assertSame('2027-04-30', $find('spt_tahunan_badan', 'lapor', '2026')['due_date']);
         $this->assertSame('2027-01-31', $find('bpa1', 'serah', '2026')['statutory_date']);
-        $this->assertSame(12 * 8 + 3, $rows->count());
+        $this->assertSame('2027-03-31', $find('spt_tahunan_op', 'lapor', '2026')['statutory_date']);
+        $this->assertSame(12 * 8 + 4, $rows->count());
+
+        app()->setLocale('en');   // labels follow accounting.default_language (id), like the CSV headers
+        $this->assertSame('SPT Tahunan PPh Orang Pribadi', collect(Accounting::taxReports()->calendar(2026)['rows'])->firstWhere('obligation_key', 'spt_tahunan_op')['obligation']);
+        app()->setLocale('id');
 
         $old = collect(Accounting::taxReports()->calendar(2024)['rows']);
         $this->assertSame('2024-12-10', $old->first(fn ($r) => $r['obligation_key'] === 'pph21_26' && $r['action_key'] === 'setor' && $r['period'] === '2024-11')['statutory_date'], 'PMK 242/2014 before 2025');
@@ -115,6 +120,8 @@ class TaxReportsTest extends TestCase
         $ppnCsv = $this->get('/api/accounting/tax/reports/ppn-masa?masa=2026-03&format=csv')->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBFBagian,\"Kode Transaksi\"", $ppnCsv);
         $this->assertStringNotContainsString('section_key', $ppnCsv);
+        $this->assertStringContainsString('"Kurang (Lebih) Bayar"', $ppnCsv);
+        $this->assertStringContainsString('143000.00', $ppnCsv);
     }
 
     public function test_tax_routes_require_their_permissions(): void
@@ -160,5 +167,11 @@ class TaxReportsTest extends TestCase
         $unused = TaxCode::effective('PPH15_CHARTER_PENERBANGAN_DN', '2026-01-01');
         $this->putJson("/api/accounting/tax-codes/{$unused->id}", ['coretax_object_code' => '28-410-99'])->assertOk()->assertJsonPath('data.coretax_object_code', '28-410-99');
         $this->putJson("/api/accounting/tax-codes/{$unused->id}", ['effective_from' => '2020-01-01'])->assertStatus(422);
+
+        // No gaps or overlaps between versions; the tax type is fixed per code.
+        $this->postJson('/api/accounting/tax-codes', array_merge($version, ['tax_type' => 'pph23', 'effective_from' => '2028-01-01']))->assertStatus(422)->assertJsonValidationErrors('tax_type');
+        $this->putJson('/api/accounting/tax-codes/'.TaxCode::effective('PPN_UMUM', '2027-02-01')->id, ['effective_to' => '2027-12-31'])->assertOk();
+        $this->postJson('/api/accounting/tax-codes', $version + ['effective_from' => '2028-03-01'])->assertStatus(422)->assertJsonValidationErrors('effective_from');
+        $this->putJson('/api/accounting/tax-codes/'.TaxCode::effective('PPN_UMUM', '2024-06-01')->id, ['effective_to' => '2025-06-30'])->assertStatus(422)->assertJsonValidationErrors('effective_to');
     }
 }

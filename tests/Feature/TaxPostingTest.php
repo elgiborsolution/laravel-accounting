@@ -11,7 +11,10 @@ use ESolution\LaravelAccounting\Models\JournalTaxLine;
 use ESolution\LaravelAccounting\Services\StatementService;
 use ESolution\LaravelAccounting\Services\TaxPostingService;
 use ESolution\LaravelAccounting\Tests\TestCase;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /** Tax posting templates with exact journals (compliance reference §3.1-§3.8), dagang / PT / SAK EP template. */
@@ -191,15 +194,15 @@ class TaxPostingTest extends TestCase
 
     public function test_vendor_payment_net_of_final_and_treaty_withholding(): void
     {
-        $rent = $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN']]);
+        $rent = $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'gross' => 10000000]]);
         $this->assertSame(['110103' => ['0.00', '9000000.00'], '210101' => ['10000000.00', '0.00'], '210507' => ['0.00', '1000000.00']], $this->lines($rent));
 
-        $royalty = $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 5000000, 'counterparty' => ['name' => 'Foreign Ltd', 'country' => 'SGP'], 'withholding' => ['tax_code' => 'PPH26_ROYALTI', 'rate' => 10, 'facility_code' => 'SKD-1']]);
+        $royalty = $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 5000000, 'counterparty' => ['name' => 'Foreign Ltd', 'country' => 'SGP'], 'withholding' => ['tax_code' => 'PPH26_ROYALTI', 'gross' => 5000000, 'rate' => 10, 'facility_code' => 'SKD-1']]);
         $this->assertSame(['110103' => ['0.00', '4500000.00'], '210101' => ['5000000.00', '0.00'], '210506' => ['0.00', '500000.00']], $this->lines($royalty));
         $this->assertSame(['SGP', 'SKD-1'], [JournalTaxLine::query()->where('tax_type', 'pph26')->sole()->counterparty_country, JournalTaxLine::query()->where('tax_type', 'pph26')->sole()->facility_code]);
 
         $this->expectException(ValidationException::class);
-        $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 5000000, 'withholding' => ['tax_code' => 'PPH26_ROYALTI']]);
+        $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 5000000, 'withholding' => ['tax_code' => 'PPH26_ROYALTI', 'gross' => 5000000]]);
     }
 
     public function test_customer_payment_with_pph23_becomes_prepaid_tax_and_final_tax_an_expense(): void
@@ -208,7 +211,7 @@ class TaxPostingTest extends TestCase
         $this->assertSame(['110103' => ['10900000.00', '0.00'], '110201' => ['0.00', '11100000.00'], '110705' => ['200000.00', '0.00']], $this->lines($journal));
         $this->assertSame(['input', '2600012345'], [JournalTaxLine::query()->sole()->direction, JournalTaxLine::query()->sole()->document_number]);
 
-        $final = $this->post->customerPaymentWithholding(['trx_date' => '2026-03-21', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN']]);
+        $final = $this->post->customerPaymentWithholding(['trx_date' => '2026-03-21', 'amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'gross' => 10000000]]);
         $this->assertSame(['110103' => ['9000000.00', '0.00'], '110201' => ['0.00', '10000000.00'], '8105' => ['1000000.00', '0.00']], $this->lines($final));
     }
 
@@ -284,8 +287,13 @@ class TaxPostingTest extends TestCase
         $this->assertSame(1, JournalTaxLine::query()->count());
         $this->assertSame('110000.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran']);
 
-        Accounting::journal()->reverse($first->id, 'salah input');
-        $this->assertSame('0.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran']);
+        Carbon::setTestNow('2026-03-25 10:00:00');
+        try {
+            Accounting::journal()->reverse($first->id, 'salah input');
+        } finally {
+            Carbon::setTestNow();
+        }
+        $this->assertSame('0.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran'], 'a reversal in the same masa nets out');
     }
 
     public function test_posted_tax_lines_are_immutable_except_filling_the_document_number_once(): void
@@ -311,5 +319,151 @@ class TaxPostingTest extends TestCase
         $fresh = JournalTaxLine::query()->find($line->id);
         $fresh->amount = '1.00';
         $fresh->save();
+    }
+
+    public function test_kode_07_purchase_is_not_credited_as_ppn_masukan(): void
+    {
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 2000000]);                                         // 220.000
+        $this->post->purchaseWithPpn(['trx_date' => '2026-03-12', 'price' => 1000000, 'tax_code' => 'PPN_TIDAK_DIPUNGUT']); // no PPN paid
+
+        $summary = Accounting::taxReports()->ppnSummary('2026-03');
+        $this->assertSame(['0.00', '220000.00'], [$summary['masukan_net'], $summary['kurang_lebih_bayar']]);
+        $sections = collect(Accounting::taxReports()->ppnMasa('2026-03')['rows'])->map(fn ($r) => [$r['section_key'], $r['kode_transaksi']])->all();
+        $this->assertContains(['masukan_tidak_dikreditkan', '07'], $sections);
+        $this->assertNotContains(['masukan', '07'], $sections);
+
+        $netting = $this->post->ppnNetting('2026-03');
+        $this->assertSame(['210501' => ['220000.00', '0.00'], '210502' => ['0.00', '220000.00']], $this->lines($netting));
+        $this->assertSame('0.00', $this->balance('110701'));
+    }
+
+    public function test_zero_amount_item_carrying_tax_lines_is_rejected(): void
+    {
+        try {
+            Accounting::journal()->journalByMapping(['service_code' => 'TAX_SALES_PPN', 'trx_date' => '2026-03-10', 'items' => [
+                ['mapping_key' => 'tax_sales_receivable_d', 'amount' => 1000000],
+                ['mapping_key' => 'tax_sales_revenue_k', 'amount' => 1000000],
+                ['mapping_key' => 'tax_sales_ppn_k', 'amount' => 0, 'tax_lines' => [['tax_code' => 'PPN_UMUM', 'direction' => 'output', 'dpp' => 1000000, 'amount' => 110000]]],
+            ]]);
+            $this->fail('tax lines on a zero item must not be dropped');
+        } catch (InvalidJournalLineException) {
+        }
+        $this->assertSame(0, JournalTaxLine::query()->count());
+        $this->assertSame(0, JournalEntry::query()->count());
+    }
+
+    public function test_reversal_in_a_later_masa_negates_the_tax_in_its_own_masa(): void
+    {
+        $sale = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'document_number' => '04002600000000001', 'document_date' => '2026-03-10']);
+        $original = JournalTaxLine::query()->sole();
+        $this->post->ppnNetting('2026-03');
+
+        Carbon::setTestNow('2026-05-20 10:00:00');
+        try {
+            $reversal = Accounting::journal()->reverse($sale->id, 'batal');
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $cancel = JournalTaxLine::query()->where('journal_entry_id', $reversal->id)->sole();
+        $this->assertSame(['-110000.00', '-1000000.00', '-916667.00', '2026-05', 'faktur', '04002600000000001', $original->id], [
+            (string) $cancel->amount, (string) $cancel->dpp, (string) $cancel->dpp_nilai_lain, $cancel->masa, $cancel->document_type, $cancel->reference_document_number, $cancel->cancels_tax_line_id,
+        ]);
+        $this->assertSame('110000.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran_net'], 'the filed masa is not restated');
+        $this->assertSame('-110000.00', Accounting::taxReports()->ppnSummary('2026-05')['keluaran_net']);
+
+        $may = $this->post->ppnNetting('2026-05');
+        $this->assertSame(['110703' => ['110000.00', '0.00'], '210501' => ['0.00', '110000.00']], $this->lines($may));
+        $this->assertSame('0.00', $this->balance('210501'));
+        $this->assertSame('110000.00', $this->balance('110703'), 'lebih bayar carried forward');
+    }
+
+    public function test_reversal_can_be_documented_by_a_nota_retur(): void
+    {
+        $sale = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'document_number' => '04002600000000001']);
+        Carbon::setTestNow('2026-05-20 10:00:00');
+        try {
+            $reversal = Accounting::journal()->reverse($sale->id, 'retur', ['tax_document' => ['type' => 'nota_retur', 'number' => 'NR-0001', 'date' => '2026-05-20']]);
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $line = JournalTaxLine::query()->where('journal_entry_id', $reversal->id)->sole();
+        $this->assertSame(['110000.00', 'nota_retur', 'NR-0001', '04002600000000001', '2026-05'], [(string) $line->amount, $line->document_type, $line->document_number, $line->reference_document_number, $line->masa]);
+        $summary = Accounting::taxReports()->ppnSummary('2026-05');
+        $this->assertSame(['110000.00', '-110000.00'], [$summary['retur_keluaran'], $summary['keluaran_net']]);
+
+        $this->expectException(ValidationException::class);
+        Accounting::journal()->reverse($this->post->salesWithPpn(['trx_date' => '2026-03-11', 'price' => 1000])->id, 'x', ['tax_document' => ['type' => 'nota_retur']]);
+    }
+
+    public function test_filling_the_document_validates_its_format_and_the_credit_window(): void
+    {
+        $this->post->purchaseWithPpn(['trx_date' => '2026-03-12', 'price' => 1000000]);
+        $line = JournalTaxLine::query()->sole();
+
+        $line->document_number = 'garbage!!';
+        try {
+            $line->save();
+            $this->fail('the fill-once path must validate the number');
+        } catch (ValidationException) {
+        }
+
+        try {
+            $this->post->attachDocument($line->id, '04002500000000777', '2025-10-15');   // faktur Oct 2025, credited Mar 2026
+            $this->fail('credit window counts from the faktur date');
+        } catch (ValidationException) {
+        }
+        $this->assertNull($line->fresh()->document_number);
+
+        $this->post->attachDocument($line->id, '04002600000000777', '2026-01-15');
+        $this->assertSame('04002600000000777', $line->fresh()->document_number);
+    }
+
+    public function test_credit_window_counts_from_the_faktur_date(): void
+    {
+        $this->post->purchaseWithPpn(['trx_date' => '2026-06-05', 'price' => 1000000, 'document_date' => '2026-04-10']);   // 2 masa: ok
+        $this->expectException(ValidationException::class);
+        $this->post->purchaseWithPpn(['trx_date' => '2026-06-05', 'price' => 1000000, 'document_date' => '2026-01-10']);   // 5 masa
+    }
+
+    public function test_masa_override_rules(): void
+    {
+        $date = Carbon::parse('2026-03-10');
+        $line = ['tax_code' => 'PPN_UMUM', 'dpp' => 1000000, 'amount' => 110000];
+        $this->assertSame('2026-04', TaxLineData::normalize($line + ['direction' => 'output', 'masa' => '2026-04'], $date)['masa']);
+        $this->assertSame('2026-01', TaxLineData::normalize($line + ['direction' => 'input', 'masa' => '2026-01'], $date)['masa']);
+        foreach ([['output', '2026-02'], ['input', '2025-11']] as [$direction, $masa]) {
+            try {
+                TaxLineData::normalize($line + ['direction' => $direction, 'masa' => $masa], $date);
+                $this->fail("{$direction} masa {$masa} must be refused");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('tax_lines.0.masa', $e->errors());
+            }
+        }
+    }
+
+    public function test_object_code_is_required_when_the_code_has_none(): void
+    {
+        $line = ['tax_code' => 'PPH23_JASA_LAIN', 'direction' => 'output', 'dpp' => 1000000, 'amount' => 20000];
+        $this->assertSame('24-104-14', TaxLineData::normalize($line + ['coretax_object_code' => '24-104-14'], Carbon::parse('2026-03-10'))['coretax_object_code']);
+        $this->expectException(ValidationException::class);
+        TaxLineData::normalize($line, Carbon::parse('2026-03-10'));
+    }
+
+    public function test_vendor_payment_requires_an_explicit_withholding_base(): void
+    {
+        try {
+            $this->post->vendorPaymentWithholding(['trx_date' => '2026-03-15', 'amount' => 11100000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK']]);
+            $this->fail('the payable may include PPN; gross must be given');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('withholding.gross', $e->errors());
+        }
+    }
+
+    public function test_entity_filter_is_refused_until_the_column_exists(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->post->ppnNetting('2026-03', ['entity_id' => 'E1']);
     }
 }

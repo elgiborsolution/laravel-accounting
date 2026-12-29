@@ -10,13 +10,17 @@ use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tax reports (5.0 G3, gap T8), facade Accounting::taxReports(). Read from posted, non-reversed journals'
- * acc_journal_tax_lines (a reversed journal's tax lines drop out; drafts never count). Every report returns
- * ['report', 'title', 'rows', 'totals'?]; row keys are column keys captioned by lang tax.columns.* for CSV.
+ * Tax reports (5.0 G3, gap T8), facade Accounting::taxReports(). Read from posted journals' acc_journal_tax_lines,
+ * reversals included: a reversal mirrors the tax lines in its own masa (JournalService::reverse()), so a filed masa
+ * is never restated; drafts never count. Every report returns ['report', 'title', 'rows', 'totals'?]; row keys are
+ * column keys captioned by lang tax.columns.* for CSV. Labels use accounting.default_language, like the CSV headers.
+ * $filters: entity_id / branch_id on the journal header (422 while the column does not exist, as in statements).
  */
 class TaxReportService
 {
@@ -24,23 +28,23 @@ class TaxReportService
      * Rekap PPN Masa: keluaran per kode transaksi, retur keluaran, masukan credited in the masa, retur masukan,
      * masukan not creditable, and the netting summary (kurang bayar > 0, lebih bayar < 0, before carry-forward).
      */
-    public function ppnMasa(string $masa): array
+    public function ppnMasa(string $masa, array $filters = []): array
     {
         $this->assertMasa($masa);
         $sections = [
             'keluaran' => fn (Builder $q) => $q->where('t.direction', 'output')->where($this->notRetur(...))->where('t.masa', $masa),
             'retur_keluaran' => fn (Builder $q) => $q->where('t.direction', 'output')->where('t.document_type', 'nota_retur')->where('t.masa', $masa),
-            'masukan' => fn (Builder $q) => $q->where('t.direction', 'input')->where($this->notRetur(...))->where('t.ppn_creditable', true)->where('t.credit_masa', $masa),
-            'retur_masukan' => fn (Builder $q) => $q->where('t.direction', 'input')->where('t.document_type', 'nota_retur')->where('t.ppn_creditable', true)->where('t.masa', $masa),
-            'masukan_tidak_dikreditkan' => fn (Builder $q) => $q->where('t.direction', 'input')->where('t.ppn_creditable', false)->where('t.masa', $masa),
+            'masukan' => fn (Builder $q) => $q->where('t.direction', 'input')->where($this->notRetur(...))->where($this->credited(...))->where('t.credit_masa', $masa),
+            'retur_masukan' => fn (Builder $q) => $q->where('t.direction', 'input')->where('t.document_type', 'nota_retur')->where($this->credited(...))->where('t.masa', $masa),
+            'masukan_tidak_dikreditkan' => fn (Builder $q) => $q->where('t.direction', 'input')->whereNot($this->credited(...))->where('t.masa', $masa),
         ];
         $rows = [];
         foreach ($sections as $section => $scope) {
-            $lines = $scope($this->lines()->whereIn('t.tax_type', ['ppn', 'ppnbm']))->get();
+            $lines = $scope($this->lines($filters)->whereIn('t.tax_type', ['ppn', 'ppnbm']))->get();
             foreach ($lines->groupBy(fn ($l) => (string) $l->kode_transaksi)->sortKeys() as $kode => $group) {
                 $ppn = $group->where('tax_type', 'ppn');
                 $rows[] = [
-                    'section' => __('accounting::tax.sections.'.$section),
+                    'section' => $this->t('sections.'.$section),
                     'section_key' => $section,
                     'kode_transaksi' => $kode,
                     'document_count' => $group->pluck('document_number')->filter()->unique()->count(),
@@ -53,20 +57,21 @@ class TaxReportService
             }
         }
 
-        return ['report' => 'ppn_masa', 'title' => __('accounting::tax.reports.ppn_masa'), 'masa' => $masa, 'rows' => $rows, 'totals' => $this->ppnSummary($masa)];
+        return ['report' => 'ppn_masa', 'title' => $this->t('reports.ppn_masa'), 'masa' => $masa, 'rows' => $rows, 'totals' => $this->ppnSummary($masa, $filters)];
     }
 
     /**
      * Netting figures of a masa (PPN only; PPnBM is settled separately). Kode 07/08 lines are reported but never
-     * posted, so they are excluded; kode 02/03 PPN was collected by the buyer.
+     * posted, so they are excluded on both sides (no PPN paid, nothing to credit); kode 02/03 PPN was collected by
+     * the buyer. Reversals in this masa count with negative amounts.
      *
      * @return array<string, string>
      */
-    public function ppnSummary(string $masa): array
+    public function ppnSummary(string $masa, array $filters = []): array
     {
         $this->assertMasa($masa);
-        $sum = function (callable $scope): string {
-            return Money::of($scope($this->lines()->where('t.tax_type', 'ppn'))->sum('t.amount') ?? 0);
+        $sum = function (callable $scope) use ($filters): string {
+            return Money::of($scope($this->lines($filters)->where('t.tax_type', 'ppn'))->sum('t.amount') ?? 0);
         };
         $posted = fn (Builder $q) => $q->where(fn ($w) => $w->whereNull('t.kode_transaksi')->orWhereNotIn('t.kode_transaksi', ['07', '08']));
         $collector = fn (Builder $q) => $q->whereIn('t.kode_transaksi', ['02', '03']);
@@ -76,8 +81,8 @@ class TaxReportService
         $returK = $sum(fn ($q) => $posted($out($q, true)));
         $dipungut = $sum(fn ($q) => $collector($out($q, false)));
         $returDipungut = $sum(fn ($q) => $collector($out($q, true)));
-        $masukan = $sum(fn ($q) => $q->where('t.direction', 'input')->where('t.ppn_creditable', true)->where('t.credit_masa', $masa)->where($this->notRetur(...)));
-        $returM = $sum(fn ($q) => $q->where('t.direction', 'input')->where('t.ppn_creditable', true)->where('t.masa', $masa)->where('t.document_type', 'nota_retur'));
+        $masukan = $sum(fn ($q) => $q->where('t.direction', 'input')->where($this->credited(...))->where('t.credit_masa', $masa)->where($this->notRetur(...)));
+        $returM = $sum(fn ($q) => $q->where('t.direction', 'input')->where($this->credited(...))->where('t.masa', $masa)->where('t.document_type', 'nota_retur'));
         $keluaranNet = Money::sub($keluaran, $returK);
         $dipungutNet = Money::sub($dipungut, $returDipungut);
         $masukanNet = Money::sub($masukan, $returM);
@@ -96,15 +101,15 @@ class TaxReportService
     }
 
     /** Rekap PPh potput per masa and object: direction output = withheld/collected by us (SPT Masa), input = withheld from us. */
-    public function pphMasa(string $masa, string $direction = 'output'): array
+    public function pphMasa(string $masa, string $direction = 'output', array $filters = []): array
     {
         $this->assertMasa($masa);
-        $lines = $this->lines()->where('t.masa', $masa)->where('t.direction', $direction)->whereNotIn('t.tax_type', ['ppn', 'ppnbm'])->get();
+        $lines = $this->lines($filters)->where('t.masa', $masa)->where('t.direction', $direction)->whereNotIn('t.tax_type', ['ppn', 'ppnbm'])->get();
         $rows = [];
         foreach ($lines->groupBy(fn ($l) => $l->tax_type.'|'.$l->coretax_object_code.'|'.$l->tax_code)->sortKeys() as $group) {
             $first = $group->first();
             $rows[] = [
-                'tax_type' => __('accounting::tax.types.'.$first->tax_type),
+                'tax_type' => $this->t('types.'.$first->tax_type),
                 'tax_type_key' => $first->tax_type,
                 'coretax_object_code' => $first->coretax_object_code,
                 'tax_code' => $first->tax_code,
@@ -114,25 +119,25 @@ class TaxReportService
             ];
         }
 
-        return ['report' => 'pph_masa', 'title' => __('accounting::tax.reports.pph_masa'), 'masa' => $masa, 'direction' => $direction, 'rows' => $rows, 'totals' => [
+        return ['report' => 'pph_masa', 'title' => $this->t('reports.pph_masa'), 'masa' => $masa, 'direction' => $direction, 'rows' => $rows, 'totals' => [
             'dpp' => Money::sum(array_column($rows, 'dpp')),
             'amount' => Money::sum(array_column($rows, 'amount')),
         ]];
     }
 
     /** Bukti potong register: every PPh line of a masa (both directions) with its slip and counterparty data. */
-    public function bupotRegister(string $masa, ?string $taxType = null): array
+    public function bupotRegister(string $masa, ?string $taxType = null, array $filters = []): array
     {
         $this->assertMasa($masa);
-        $query = $this->lines()->where('t.masa', $masa)->whereNotIn('t.tax_type', ['ppn', 'ppnbm']);
+        $query = $this->lines($filters)->where('t.masa', $masa)->whereNotIn('t.tax_type', ['ppn', 'ppnbm']);
         if ($taxType !== null) {
             $query->where('t.tax_type', $taxType);
         }
         $rows = $query->orderBy('t.document_date')->orderBy('t.document_number')->orderBy('t.id')->get()->map(fn ($l) => [
             'masa' => $l->masa,
-            'direction' => __('accounting::tax.directions.'.$l->direction),
+            'direction' => $this->t('directions.'.$l->direction),
             'direction_key' => $l->direction,
-            'tax_type' => __('accounting::tax.types.'.$l->tax_type),
+            'tax_type' => $this->t('types.'.$l->tax_type),
             'tax_code' => $l->tax_code,
             'coretax_object_code' => $l->coretax_object_code,
             'document_type' => $l->document_type,
@@ -150,7 +155,7 @@ class TaxReportService
             'journal_no' => $l->journal_no,
         ])->all();
 
-        return ['report' => 'bupot_register', 'title' => __('accounting::tax.reports.bupot_register'), 'masa' => $masa, 'rows' => $rows, 'totals' => [
+        return ['report' => 'bupot_register', 'title' => $this->t('reports.bupot_register'), 'masa' => $masa, 'rows' => $rows, 'totals' => [
             'dpp' => Money::sum(array_column($rows, 'dpp')),
             'amount' => Money::sum(array_column($rows, 'amount')),
         ]];
@@ -189,7 +194,7 @@ class TaxReportService
                 'code' => $account->code,
                 'name' => $account->name,
                 'account_type' => $type->value,
-                'fiscal_treatment' => __('accounting::tax.fiscal_treatments.'.$treatment),
+                'fiscal_treatment' => $this->t('fiscal_treatments.'.$treatment),
                 'fiscal_line' => $account->fiscal_line,
                 'commercial_amount' => $contribution,
                 'koreksi_positif' => $plus,
@@ -199,7 +204,7 @@ class TaxReportService
         }
         $fiscal = Money::sub(Money::add($profit, $positive), $negative);
 
-        return ['report' => 'fiscal_reconciliation', 'title' => __('accounting::tax.reports.fiscal_reconciliation'), 'year' => $year, 'rows' => $rows, 'totals' => [
+        return ['report' => 'fiscal_reconciliation', 'title' => $this->t('reports.fiscal_reconciliation'), 'year' => $year, 'rows' => $rows, 'totals' => [
             'laba_komersial' => $profit,
             'koreksi_positif' => $positive,
             'koreksi_negatif' => $negative,
@@ -246,9 +251,11 @@ class TaxReportService
         $annual = $fyEnd->copy()->startOfMonth()->addMonthsNoOverflow(4)->endOfMonth();
         $rows[] = $this->deadline('pph29', 'setor', (string) $year, $annual, 'UU KUP Ps. 9(2b) (sebelum SPT disampaikan)');
         $rows[] = $this->deadline('spt_tahunan_badan', 'lapor', (string) $year, $annual, 'UU KUP Ps. 3(3)(c)');
+        // Individuals (calendar year): end of March (UU KUP Ps. 3(3)(b)); listed for owners/employees filing themselves.
+        $rows[] = $this->deadline('spt_tahunan_op', 'lapor', (string) $year, Carbon::create($year + 1, 3, 31), 'UU KUP Ps. 3(3)(b)');
         $rows[] = $this->deadline('bpa1', 'serah', (string) $year, $fyEnd->copy()->startOfMonth()->addMonthNoOverflow()->endOfMonth(), 'PER-11/PJ/2025');
 
-        return ['report' => 'tax_calendar', 'title' => __('accounting::tax.reports.calendar'), 'year' => $year, 'holiday_shift_applied' => false, 'rows' => $rows];
+        return ['report' => 'tax_calendar', 'title' => $this->t('reports.calendar'), 'year' => $year, 'holiday_shift_applied' => false, 'rows' => $rows];
     }
 
     // ------------------------------------------------------------------ helpers
@@ -261,9 +268,9 @@ class TaxReportService
         }
 
         return [
-            'obligation' => __('accounting::tax.obligations.'.$key),
+            'obligation' => $this->t('obligations.'.$key),
             'obligation_key' => $key,
-            'action' => __('accounting::tax.actions.'.$action),
+            'action' => $this->t('actions.'.$action),
             'action_key' => $action,
             'period' => $period,
             'statutory_date' => $date->toDateString(),
@@ -272,18 +279,39 @@ class TaxReportService
         ];
     }
 
-    /** Tax lines of posted journals that were not reversed (reversals carry no tax lines). */
-    protected function lines(): Builder
+    /** Tax lines of posted journals, reversals included (their mirrored lines sit in the reversal masa). */
+    protected function lines(array $filters = []): Builder
     {
         $prefix = config('accounting.table_prefix', 'acc_');
-
-        return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())
+        $connection = app(AccountingConnectionResolver::class)->resolveTransactionDataConnection();
+        $query = DB::connection($connection)
             ->table($prefix.'journal_tax_lines as t')
             ->join($prefix.'journal_entries as j', 'j.id', '=', 't.journal_entry_id')
             ->whereIn('j.status', [JournalStatus::POSTED->value, JournalStatus::REVERSED->value])
-            ->where('j.is_reversal', false)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from($prefix.'journal_entries as r')->whereColumn('r.reversal_of_id', 'j.id'))
             ->select('t.*', 'j.journal_no');
+        foreach (['entity_id', 'branch_id'] as $dimension) {
+            if (($filters[$dimension] ?? null) === null || $filters[$dimension] === '') {
+                continue;
+            }
+            if (! Schema::connection($connection)->hasColumn($prefix.'journal_entries', $dimension)) {
+                throw ValidationException::withMessages([$dimension => [__('accounting::messages.statements.dimension_unavailable', ['dimension' => $dimension])]]);
+            }
+            $query->where('j.'.$dimension, $filters[$dimension]);
+        }
+
+        return $query;
+    }
+
+    /** PPN input that is credited: creditable and not a kode 07/08 faktur (no PPN paid on those). */
+    protected function credited(Builder $q): void
+    {
+        $q->where('t.ppn_creditable', true)->where(fn ($w) => $w->whereNull('t.kode_transaksi')->orWhereNotIn('t.kode_transaksi', TaxLineData::NOT_COLLECTED_KODE));
+    }
+
+    /** Label in accounting.default_language (same language as the CSV headers). */
+    protected function t(string $key, array $replace = []): string
+    {
+        return (string) __('accounting::tax.'.$key, $replace, (string) config('accounting.default_language', 'id'));
     }
 
     protected function notRetur(Builder $q): void

@@ -2757,6 +2757,39 @@
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
+                                    },
+                                    "tax_document": {
+                                        "properties": {
+                                            "date": {
+                                                "format": "date-time",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "number": {
+                                                "maxLength": 40,
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "type": {
+                                                "enum": [
+                                                    "pembatalan",
+                                                    "nota_retur",
+                                                    null
+                                                ],
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        },
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -8822,6 +8855,39 @@
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
+                                    },
+                                    "tax_document": {
+                                        "properties": {
+                                            "date": {
+                                                "format": "date-time",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "number": {
+                                                "maxLength": 40,
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "type": {
+                                                "enum": [
+                                                    "pembatalan",
+                                                    "nota_retur",
+                                                    null
+                                                ],
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        },
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [

@@ -18,13 +18,21 @@ from DJP/Coretax and are stored, never generated. Coretax XML export is 5.1; the
 | Kode pajak (`acc_tax_codes`) | Tarif, skema, kode objek Coretax, kode transaksi faktur, peran akun; berlaku per tanggal (`effective_from`/`effective_to`) | `TaxCode::effective($code, $date)` |
 | Baris pajak (`acc_journal_tax_lines`) | DPP, DPP Nilai Lain, tarif, jumlah, dapat dikreditkan, lawan transaksi (nama, NPWP 16, NIK, NITKU 22, negara), dokumen (jenis, nomor, tanggal, referensi), masa, masa pengkreditan, fasilitas, kode transaksi, kode objek | written by `journalByMapping()` from `items[].tax_lines` |
 | Arah (`direction`) | `output` = kita memungut/memotong (PPN Keluaran, utang PPh); `input` = PPN Masukan atau PPh yang dipotong pihak lain (kredit pajak) | |
-| Masa | `YYYY-MM`, default bulan tanggal jurnal | |
-| Masa pengkreditan | PPN Masukan dapat dikreditkan pada masa faktur s.d. 3 masa sesudahnya (UU PPN Ps. 9(9)); di luar itu ditolak | `credit_masa` |
+| Masa | `YYYY-MM`, default bulan tanggal jurnal. Keluaran/potongan tidak boleh sebelum masa transaksi; masukan maks. 3 masa dari masa transaksi | |
+| Masa pengkreditan | PPN Masukan dapat dikreditkan pada masa faktur (tanggal faktur `document_date`, bila kosong masa baris) s.d. 3 masa sesudahnya (UU PPN Ps. 9(9)); di luar itu ditolak, juga saat tanggal faktur diisi kemudian. Faktur kode 07/08 tidak pernah dikreditkan (tidak ada PPN yang dibayar) | `credit_masa` |
 
 **Versi kode pajak / versioning.** Kode yang sudah dipakai baris pajak tidak boleh diubah (409 `TAX_CODE_IN_USE`).
 Buat versi baru: `POST tax-codes` dengan `code` sama dan `effective_from` lebih akhir; versi lama ditutup sehari
-sebelumnya (ditolak bila versi lama sudah dipakai jurnal pada/sesudah tanggal itu). *A used code is never edited; post a
-new version.*
+sebelumnya (ditolak bila versi lama sudah dipakai jurnal pada/sesudah tanggal itu). Versi bersambung tanpa celah atau
+tumpang tindih, dan jenis pajak sama di semua versi. *A used code is never edited; post a new version. Versions are
+contiguous (no gap, no overlap) and keep the same tax type.*
+
+**Pembalikan / reversal.** `JournalService::reverse($id, $alasan, $options)` mencerminkan baris pajak pada jurnal balik
+di masa pembalikan (masa yang sudah dilaporkan tidak berubah): default salinan negatif sebagai pembatalan
+(`cancels_tax_line_id`, `reference_document_number` = nomor asli); dengan `tax_document` `{type: nota_retur, number,
+date}` baris PPN/PPnBM faktur menjadi nota retur. Pembalikan dalam masa yang sama saling meniadakan. HTTP:
+`POST journals/{id}/reverse` menerima `tax_document`. *A reversal mirrors the tax lines in its own masa; a filed masa is
+never restated.*
 
 **Pembulatan / rounding.** DPP, DPP Nilai Lain, PPN, PPnBM, PPh dibulatkan ke rupiah penuh per dokumen
 (`accounting.tax.rounding`: `half_up` default, `half_down`, `down`, `up`; PER-11/PJ/2025 Ps. 129; sumber berbeda soal
@@ -32,7 +40,9 @@ tepat Rp0,50, compliance §9 item 5). PKP tahunan dibulatkan ke bawah ribuan (UU
 
 **Validasi / validation** (pesan lang/id + lang/en): NPWP 16 digit (NPWP 15 digit lama dinormalisasi dengan awalan
 `0`, §4.2), NIK 16, NITKU 22 dan diawali NPWP, nomor faktur 17 digit dengan 2 digit pertama = kode transaksi,
-kode billing 15 digit, NTPN 16 karakter, masa `YYYY-MM`, negara ISO-3, kode objek `NN-NNN-NN`.
+kode billing 15 digit, NTPN 16 karakter, masa `YYYY-MM`, negara ISO-3, kode objek `NN-NNN-NN` (wajib dari pemanggil
+untuk kode tanpa kode objek: `PPH23_JASA_LAIN`, `PPH15_CHARTER_PENERBANGAN_DN`). Nomor/tanggal dokumen yang diisi
+setelah posting divalidasi ulang di model. Baris pajak pada item bernilai nol ditolak (`JOURNAL_INVALID_LINE`).
 
 ## Kode pajak / Tax codes (seeded)
 
@@ -49,13 +59,13 @@ kode billing 15 digit, NTPN 16 karakter, masa `YYYY-MM`, negara ISO-3, kode obje
 | `PPN_TIDAK_DIPUNGUT`, `PPN_DTP` | PPN | dilaporkan, tidak dipungut; PM dapat dikreditkan | kode 07 + fasilitas | UU PPN Ps. 16B |
 | `PPNBM` | PPnBM | per kelompok barang (10%-200%), `ppnbm_rate` per transaksi | atas DPP penuh | UU PPN Ps. 5, 8 |
 | `PPH21_TER_A/B/C` | PPh 21 | TER bulanan PP 58/2023 (A: TK/0, TK/1, K/0; B: TK/2, TK/3, K/1, K/2; C: K/3) | tanpa NPWP +20%; 21-100-01 | PP 58/2023; PMK 168/2023 |
-| `PPH21_TER_HARIAN` | PPh 21 | 0% s.d. Rp450.000/hari, 0,5% s.d. Rp2.500.000, di atasnya tarif Ps. 17 | 21-100-24 / 21-100-30 | PMK 168/2023 |
+| `PPH21_TER_HARIAN` | PPh 21 | 0% s.d. Rp450.000/hari, 0,5% s.d. Rp2.500.000, di atasnya tarif Ps. 17 x 50% bruto harian | 21-100-24 / 21-100-30 | PMK 168/2023 |
 | `PPH21_PASAL17` | PPh 21 | masa terakhir: Ps. 17 atas PKP setahun (dibulatkan ribuan) - TER Jan-Nov; PTKP, biaya jabatan 5% maks Rp6 jt | BPA1 | UU PPh Ps. 17 jo. UU HPP |
 | `PPH21_BUKAN_PEGAWAI` | PPh 21 | Ps. 17 x 50% bruto per pembayaran | 21-100-07 | PMK 168/2023 |
 | `PPH22_IMPOR_API` / `_NON_API` / `PPH22_BENDAHARA` / `PPH22_BUMN` | PPh 22 | 2,5% / 7,5% / 1,5% / 1,5% | tanpa NPWP x2 | PMK 34/2017 jo. |
-| `PPH23_*` (dividen, bunga, royalti, hadiah 15%; sewa harta, jasa teknik/manajemen/konsultan/lain 2%) | PPh 23 | | tanpa NPWP x2; 24-1xx-xx | UU PPh Ps. 23 |
+| `PPH23_*` (dividen, bunga, royalti, hadiah 15%; sewa harta, jasa teknik/manajemen/konsultan/lain 2%) | PPh 23 | | tanpa NPWP x2; 24-1xx-xx; `JASA_LAIN`: kode objek dari pemanggil | UU PPh Ps. 23 |
 | `PPH42_*` (sewa tanah/bangunan 10%, konstruksi 1,75/2,65/4%, konsultan konstruksi 3,5/6%, bunga deposito 20%, pengalihan tanah/bangunan 2,5%, dividen OP 10%, UMKM 0,5%) | PPh 4(2) final | | 28-4xx-xx | PP 34/2017, PP 9/2022, PP 34/2016, PP 55/2022 jo. PP 20/2026 |
-| `PPH15_*` (pelayaran DN 1,2%, pelayaran/penerbangan LN 2,64%, carter penerbangan DN 1,8%) | PPh 15 | | | KMK 416/417/475 1996 |
+| `PPH15_*` (pelayaran DN 1,2%, pelayaran/penerbangan LN 2,64%, carter penerbangan DN 1,8%) | PPh 15 | | carter: kode objek dari pemanggil | KMK 416/417/475 1996 |
 | `PPH26_*` (dividen, bunga, royalti, sewa, jasa) | PPh 26 | 20%; tarif P3B via `rate` + `facility_code` (SKD) | 27-1xx-xx | UU PPh Ps. 26 |
 | `PPH25` | PPh 25 | angsuran (jumlah dari `pph25Installment()`) | | UU PPh Ps. 25 |
 | `PPH_BADAN` | PPh Badan | 22% + fasilitas Ps. 31E | | UU PPh Ps. 17(1)(b), 31E |
@@ -98,8 +108,8 @@ Kunci umum: `trx_date`, `idempotency_key`, `reference_no`, `description`, `sourc
 | `purchaseWithPpn(['price' => 10000000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK']])` (§3.8) | Dr Beban Jasa 10.000.000 / Dr PPN Masukan 1.100.000 / Cr Utang Usaha 10.900.000 / Cr Utang PPh 23 200.000 |
 | `purchaseWithPpn([... 'creditable' => false])` | PPN dikapitalisasi/dibebankan ke akun biaya: Dr Beban 11.100.000 / Cr Utang Usaha |
 | `purchaseReturn(['price' => 1000000, ...])` | Dr Utang Usaha 1.110.000 / Cr Persediaan 1.000.000 / Cr PPN Masukan 110.000 |
-| `ppnNetting('2026-03')` | Dr PPN Keluaran (neto retur) / Cr PPN Masukan (dikreditkan masa ini) / Cr PPN Dipungut oleh Pemungut / Cr PPN Lebih Bayar (kompensasi) / Cr PPN Kurang Bayar; bila negatif Dr PPN Lebih Bayar. Tanggal akhir masa, idempoten per masa |
-| `vendorPaymentWithholding(['amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN']])` | Dr Utang Usaha 10.000.000 / Cr Bank 9.000.000 / Cr Utang PPh 4(2) 1.000.000 |
+| `ppnNetting('2026-03')` | Dr PPN Keluaran (neto retur) / Cr PPN Masukan (dikreditkan masa ini) / Cr PPN Dipungut oleh Pemungut / Cr PPN Lebih Bayar (kompensasi) / Cr PPN Kurang Bayar; bila negatif Dr PPN Lebih Bayar. Angka neto negatif (pembalikan di masa berikutnya) dibalik sisinya. Tanggal akhir masa, idempoten per masa (dan `entity_id`) |
+| `vendorPaymentWithholding(['amount' => 10000000, 'withholding' => ['tax_code' => 'PPH42_SEWA_TANAH_BANGUNAN', 'gross' => 10000000]])` (`gross` = DPP, wajib) | Dr Utang Usaha 10.000.000 / Cr Bank 9.000.000 / Cr Utang PPh 4(2) 1.000.000 |
 | `customerPaymentWithholding(['amount' => 11100000, 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK', 'gross' => 10000000]])` | Dr Bank 10.900.000 / Dr PPh 23 Dibayar di Muka 200.000 / Cr Piutang 11.100.000 (PPh final: Dr Beban PPh Final) |
 | `payroll(['employees' => [...]])` | Dr Beban Gaji (bruto + BPJS pemberi kerja) / Cr Utang PPh 21 / Cr Utang BPJS / Cr Utang Gaji (neto); masa terakhir via `annual` (BPA1, bisa lebih potong: Dr Utang PPh 21); `dtp` = PPh 21 DTP dibayarkan ke pegawai |
 | `pph25Installment(['amount' => 8000000])` | Dr PPh 25 Dibayar di Muka / Cr Bank |
@@ -118,12 +128,14 @@ yang ke akun kliring; PPnBM tetap di piutang. Penjualan harga termasuk PPN belum
 | `tax/reports/pph-masa?masa=&direction=output\|input` | `pphMasa()` | Rekap PPh potput per jenis x kode objek |
 | `tax/reports/bupot?masa=&tax_type=` | `bupotRegister()` | Daftar bukti potong |
 | `tax/reports/fiscal-reconciliation?year=` | `fiscalReconciliation()` | Rekonsiliasi fiskal dari `fiscal_treatment` akun (koreksi positif/negatif; beda waktu/sebagian ditandai `needs_review`); PKP sebelum kompensasi kerugian |
-| `tax/reports/calendar?year=` | `calendar()` | Batas waktu: PPh 21/26 dan Unifikasi setor 15 / lapor 20 bulan berikutnya (setor 10 sebelum 2025, PMK 242/2014); PPh 25 setor 15; PPN setor + lapor akhir bulan berikutnya; e-Faktur unggah 20; SPT Tahunan Badan + PPh 29 akhir bulan ke-4 setelah tahun buku; BPA1 sebulan setelah masa terakhir. Sabtu/Minggu digeser ke Senin; **hari libur nasional tidak diterapkan** (`holiday_shift_applied: false`) |
+| `tax/reports/calendar?year=` | `calendar()` | Batas waktu: PPh 21/26 dan Unifikasi setor 15 / lapor 20 bulan berikutnya (setor 10 sebelum 2025, PMK 242/2014); PPh 25 setor 15; PPN setor + lapor akhir bulan berikutnya; e-Faktur unggah 20; SPT Tahunan Badan + PPh 29 akhir bulan ke-4 setelah tahun buku; SPT Tahunan OP 31 Maret; BPA1 sebulan setelah masa terakhir. Sabtu/Minggu digeser ke Senin; **hari libur nasional tidak diterapkan** (`holiday_shift_applied: false`) |
 | `tax-codes` (GET/POST), `tax-codes/{id}` (GET/PUT) | | CRUD kode pajak, `?date=` = versi berlaku |
 
-Laporan membaca baris pajak jurnal *posted* yang tidak dibalik (jurnal balik menghapus efek pajaknya). `format=csv`
-(perlu `Accounting.TaxReports.Export`): UTF-8 BOM, header berbahasa Indonesia (`lang/id/tax.php` `columns`), sel
-teks diamankan dari formula injection.
+Laporan membaca baris pajak semua jurnal *posted*, termasuk jurnal balik (baris cerminannya ada di masa pembalikan).
+Filter `entity_id` / `branch_id` (422 selama kolomnya belum ada, seperti laporan keuangan). Label mengikuti
+`accounting.default_language`, sama dengan header CSV. `format=csv` (perlu `Accounting.TaxReports.Export`): UTF-8 BOM,
+header berbahasa Indonesia (`lang/id/tax.php` `columns`), Rekap PPN diakhiri ringkasan kompensasi, sel teks diamankan
+dari formula injection.
 
 ## Sumber / Sources
 
@@ -133,6 +145,7 @@ PP 34/2016, PP 34/2017, PP 9/2022, PP 55/2022 jo. PP 20/2026, PSAK 212, DJP Core
 BP21 v.4, BPMP v.3, BPNR v.2, Faktur v1.6.1). Details and confidence tags: compliance reference.
 
 **Belum terverifikasi / not confirmed (configurable or flagged):** kode 01 vs 04 untuk penjualan 11/12; pembulatan
-tepat Rp0,50; tabel TER (dimasukkan dari Lampiran PP 58/2023, verifikasi); PTKP status HB (diperlakukan seperti TK);
-peralihan PP 20/2026; tarif PPnBM per kelompok (diisi per transaksi); kode objek carter penerbangan DN; daftar hari
-libur.
+tepat Rp0,50; PTKP status HB (diperlakukan seperti TK); peralihan PP 20/2026; tarif PPnBM per kelompok (diisi per
+transaksi); kode objek `PPH23_JASA_LAIN` dan carter penerbangan DN (diisi pemanggil); daftar hari libur. Tabel TER,
+TER harian (di atas Rp2.500.000: Ps. 17 x 50% bruto), PTKP dan biaya jabatan sudah diverifikasi terhadap
+[PP 58/2023](https://peraturan.bpk.go.id/Download/332609/PP%20Nomor%2058%20Tahun%202023.pdf) / PMK 168/2023.

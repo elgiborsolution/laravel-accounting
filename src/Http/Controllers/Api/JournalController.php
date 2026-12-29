@@ -130,9 +130,13 @@ class JournalController extends BaseController
 
         $validated = $request->validate([
             'reason' => 'required|string|max:1000',
+            'tax_document' => 'nullable|array',
+            'tax_document.type' => 'nullable|in:pembatalan,nota_retur',
+            'tax_document.number' => 'nullable|string|max:40',
+            'tax_document.date' => 'nullable|date',
         ]);
 
-        $reversal = app(JournalService::class)->reverse($id, $validated['reason']);
+        $reversal = app(JournalService::class)->reverse($id, $validated['reason'], array_intersect_key($validated, ['tax_document' => true]));
 
         return $this->successResponse('Journal reversed successfully', [
             'original_journal_id' => $id,

@@ -29,7 +29,7 @@ class TaxReportController extends BaseController
     {
         $data = $this->input($request, ['masa' => 'required|string']);
 
-        return $this->respond($request, $this->reports->ppnMasa($data['masa']));
+        return $this->respond($request, $this->reports->ppnMasa($data['masa'], $this->filters($data)));
     }
 
     /**
@@ -40,7 +40,7 @@ class TaxReportController extends BaseController
     {
         $data = $this->input($request, ['masa' => 'required|string', 'direction' => 'nullable|in:output,input']);
 
-        return $this->respond($request, $this->reports->pphMasa($data['masa'], $data['direction'] ?? 'output'));
+        return $this->respond($request, $this->reports->pphMasa($data['masa'], $data['direction'] ?? 'output', $this->filters($data)));
     }
 
     /**
@@ -51,7 +51,7 @@ class TaxReportController extends BaseController
     {
         $data = $this->input($request, ['masa' => 'required|string', 'tax_type' => ['nullable', Rule::in(TaxCode::TYPES)]]);
 
-        return $this->respond($request, $this->reports->bupotRegister($data['masa'], $data['tax_type'] ?? null));
+        return $this->respond($request, $this->reports->bupotRegister($data['masa'], $data['tax_type'] ?? null, $this->filters($data)));
     }
 
     /**
@@ -60,9 +60,9 @@ class TaxReportController extends BaseController
     #[Response(200, type: 'array{status: int, message: string, data: array{report: string, title: string, year: int, rows: list<array<string, mixed>>, totals: array<string, string>}}')]
     public function fiscalReconciliation(Request $request)
     {
-        $data = $this->input($request, ['year' => 'required|integer|min:2000|max:2999', 'entity_id' => 'nullable|string|max:64', 'branch_id' => 'nullable|string|max:64']);
+        $data = $this->input($request, ['year' => 'required|integer|min:2000|max:2999']);
 
-        return $this->respond($request, $this->reports->fiscalReconciliation((int) $data['year'], array_intersect_key($data, array_flip(['entity_id', 'branch_id']))));
+        return $this->respond($request, $this->reports->fiscalReconciliation((int) $data['year'], $this->filters($data)));
     }
 
     /**
@@ -80,7 +80,13 @@ class TaxReportController extends BaseController
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
 
-        return $request->validate($rules + ['format' => 'nullable|in:json,csv']);
+        return $request->validate($rules + ['format' => 'nullable|in:json,csv', 'entity_id' => 'nullable|string|max:64', 'branch_id' => 'nullable|string|max:64']);
+    }
+
+    /** Journal dimension filters (422 from the service while the column does not exist). */
+    protected function filters(array $data): array
+    {
+        return array_intersect_key($data, array_flip(['entity_id', 'branch_id']));
     }
 
     protected function respond(Request $request, array $report)
@@ -95,10 +101,17 @@ class TaxReportController extends BaseController
         }
 
         // Machine keys (*_key) stay in JSON only; CSV shows the Indonesian labels.
-        $columns = array_values(array_filter(array_keys($report['rows'][0] ?? []), fn (string $c) => ! str_ends_with($c, '_key')));
+        $columns = array_values(array_filter(array_keys($report['rows'][0] ?? ($report['report'] === 'ppn_masa' ? ['section' => 0, 'ppn' => 0] : [])), fn (string $c) => ! str_ends_with($c, '_key')));
         $locale = (string) config('accounting.default_language', 'id');
         $captions = array_map(fn (string $c) => (string) __('accounting::tax.columns.'.$c, [], $locale), $columns);
+        $rows = $report['rows'];
+        if ($report['report'] === 'ppn_masa') {
+            // Netting summary below the sections: caption in the first column, amount in the PPN column.
+            foreach ($report['totals'] as $key => $value) {
+                $rows[] = [$columns[0] => (string) __('accounting::tax.totals.'.$key, [], $locale), 'ppn' => $value];
+            }
+        }
 
-        return $this->streamCsv($report['report'].'-'.now()->format('Ymd-His').'.csv', $columns, $captions, $report['rows']);
+        return $this->streamCsv($report['report'].'-'.now()->format('Ymd-His').'.csv', $columns, $captions, $rows);
     }
 }

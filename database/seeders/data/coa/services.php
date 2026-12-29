@@ -233,6 +233,10 @@ return [
         ['tax_ppn_netting_collected_k', 'K', 'ppn_dipungut_pemungut', false, false],
         ['tax_ppn_netting_overpaid_k', 'K', 'ppn_lebih_bayar', false, false],
         ['tax_ppn_netting_payable_k', 'K', 'ppn_kurang_bayar', false, false],
+        // Negative net figures (a reversal in a later masa): the same accounts on the opposite side.
+        ['tax_ppn_netting_output_k', 'K', 'ppn_keluaran', false, false],
+        ['tax_ppn_netting_input_d', 'D', 'ppn_masukan', false, false],
+        ['tax_ppn_netting_collected_d', 'D', 'ppn_dipungut_pemungut', false, false],
     ]],
     'TAX_VENDOR_PAYMENT_WHT' => ['module' => 'TAX', 'lines' => [
         ['tax_vendor_payment_payable_d', 'D', 'utang_usaha', true, true],

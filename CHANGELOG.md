@@ -41,6 +41,8 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   `tax/reports/*` endpoints (JSON, CSV with Indonesian headers); permissions `Accounting.TaxCodes.*`,
   `Accounting.TaxReports.*`; config `tax`; account `110709` and roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`;
   `docs/tax.md`.
+- `JournalService::reverse($id, $reason, $options = [])` (and `POST journals/{id}/reverse` `tax_document`) mirrors the
+  journal's tax lines in the reversal masa (negated pembatalan copy, or a nota retur for PPN faktur lines).
 
 ### Deprecated
 - `reports/*` endpoints and `ReportService` (use `statements/*`); 4.x flat seeders; `AccountingServiceCode::MONTH_END_CLOSING`.

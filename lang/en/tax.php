@@ -75,6 +75,13 @@ return [
         'document_already_set' => 'The document number is already set and cannot be changed.',
         'version_overlaps_lines' => 'The current version is used by journals on or after that date; choose a later effective date.',
         'version_after' => 'A new version must start after the latest version (:date).',
+        'object_code_required' => 'A tax object code is required for tax code :code.',
+        'masa_before_trx' => 'An output/withholding tax period cannot be before the transaction period (:masa).',
+        'masa_window' => 'An input tax period must be within :window periods of the transaction period (:masa).',
+        'version_gap' => 'A new version must start the day after the latest version ends (:date).',
+        'version_type_locked' => 'The tax type cannot change between versions of a code (:type).',
+        'version_range_locked' => 'This version must end on :date (the day before the next version).',
+        'reversal_document_required' => 'A reversal credit note (nota retur) needs a document number.',
     ],
     'errors' => [
         'code_not_effective' => 'Tax code :code is not in force on :date.',
@@ -86,7 +93,6 @@ return [
         'rate_override_facility' => 'A special rate (e.g. a treaty rate) requires a facility_code (SKD/SKB number).',
         'ptkp_status' => 'The PTKP status must be one of: :allowed.',
         'numeric' => 'The :field value must be numeric.',
-        'netting_negative' => 'Returns in period :masa exceed the invoices; post the VAT adjustment manually.',
         'netting_empty' => 'There is no output or input VAT in period :masa.',
         'no_input_role' => 'Tax code :code has no account role for tax withheld by others.',
     ],
@@ -115,7 +121,14 @@ return [
     ],
     'obligations' => [
         'pph21_26' => 'Income Tax Art. 21/26', 'pph_unifikasi' => 'Unified Withholding Tax (Art. 4(2), 15, 22, 23, 26)', 'pph25' => 'Income Tax Art. 25 Instalment',
-        'ppn' => 'VAT/Luxury-goods Tax', 'efaktur' => 'e-Faktur Upload', 'pph29' => 'Income Tax Art. 29', 'spt_tahunan_badan' => 'Corporate Annual Tax Return', 'bpa1' => 'A1 Slip to Employees',
+        'ppn' => 'VAT/Luxury-goods Tax', 'efaktur' => 'e-Faktur Upload', 'pph29' => 'Income Tax Art. 29', 'spt_tahunan_op' => 'Individual Annual Tax Return', 'spt_tahunan_badan' => 'Corporate Annual Tax Return', 'bpa1' => 'A1 Slip to Employees',
+    ],
+    // Netting totals appended to the VAT recap CSV
+    'totals' => [
+        'keluaran' => 'Output VAT', 'retur_keluaran' => 'Output VAT Returns', 'keluaran_net' => 'Net Output VAT',
+        'dipungut_pemungut_net' => 'VAT Collected by Collectors', 'tidak_dipungut_dibebaskan' => 'VAT Not Collected/Exempt',
+        'masukan' => 'Input VAT Credited', 'retur_masukan' => 'Input VAT Returns', 'masukan_net' => 'Net Input VAT',
+        'kurang_lebih_bayar' => 'Underpaid (Overpaid)',
     ],
     'actions' => ['setor' => 'Pay', 'lapor' => 'File', 'upload' => 'Upload', 'serah' => 'Hand Over'],
     'columns' => [

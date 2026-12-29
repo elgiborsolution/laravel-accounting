@@ -74,8 +74,15 @@ class TaxCodeController extends BaseController
         $created = DB::connection((new TaxCode)->getConnectionName())->transaction(function () use ($data) {
             $latest = TaxCode::query()->where('code', $data['code'])->orderByDesc('effective_from')->lockForUpdate()->first();
             $from = Carbon::parse($data['effective_from'])->startOfDay();
+            if ($latest && $data['tax_type'] !== $latest->tax_type) {
+                throw ValidationException::withMessages(['tax_type' => [__('accounting::tax.validation.version_type_locked', ['type' => $latest->tax_type])]]);
+            }
             if ($latest && $from->lte($latest->effective_from)) {
                 throw ValidationException::withMessages(['effective_from' => [__('accounting::tax.validation.version_after', ['date' => $latest->effective_from->toDateString()])]]);
+            }
+            // Versions are contiguous: no day without a version once the code exists.
+            if ($latest && $latest->effective_to !== null && $latest->effective_to->copy()->addDay()->lt($from)) {
+                throw ValidationException::withMessages(['effective_from' => [__('accounting::tax.validation.version_gap', ['date' => $latest->effective_to->copy()->addDay()->toDateString()])]]);
             }
             if ($latest && JournalTaxLine::query()->where('tax_code_id', $latest->id)->whereHas('journal', fn ($q) => $q->whereDate('trx_date', '>=', $from->toDateString()))->exists()) {
                 throw ValidationException::withMessages(['effective_from' => [__('accounting::tax.validation.version_overlaps_lines')]]);
@@ -105,9 +112,30 @@ class TaxCodeController extends BaseController
         if ($code->isUsed()) {
             throw new TaxCodeInUseException($code->code);
         }
+        $this->assertVersionChain($code, $data);
         $code->fill($data)->save();
 
         return $this->successResponse('Tax code updated successfully', $code->fresh());
+    }
+
+    /** An edit keeps the version chain intact: same tax type as the other versions, no gap or overlap with the next one. */
+    protected function assertVersionChain(TaxCode $code, array $data): void
+    {
+        $siblings = TaxCode::query()->where('code', $code->code)->whereKeyNot($code->id);
+        if (isset($data['tax_type']) && $data['tax_type'] !== $code->tax_type && $siblings->clone()->exists()) {
+            throw ValidationException::withMessages(['tax_type' => [__('accounting::tax.validation.version_type_locked', ['type' => $code->tax_type])]]);
+        }
+        if (! array_key_exists('effective_to', $data)) {
+            return;
+        }
+        $to = $data['effective_to'] === null ? null : Carbon::parse($data['effective_to'])->startOfDay();
+        if ($to !== null && $to->lt($code->effective_from)) {
+            throw ValidationException::withMessages(['effective_to' => [__('validation.after_or_equal', ['attribute' => 'effective_to', 'date' => $code->effective_from->toDateString()])]]);
+        }
+        $next = $siblings->clone()->whereDate('effective_from', '>', $code->effective_from->toDateString())->orderBy('effective_from')->first();
+        if ($next !== null && ($to === null || ! $to->equalTo($next->effective_from->copy()->subDay()))) {
+            throw ValidationException::withMessages(['effective_to' => [__('accounting::tax.validation.version_range_locked', ['date' => $next->effective_from->copy()->subDay()->toDateString()])]]);
+        }
     }
 
     protected function rules(bool $creating): array
@@ -134,7 +162,7 @@ class TaxCodeController extends BaseController
             'gl_role_input' => ['nullable', Rule::in($roles)],
             'params' => 'nullable|array',
             'effective_from' => $creating ? 'required|date' : 'prohibited',
-            'effective_to' => 'nullable|date|after_or_equal:effective_from',
+            'effective_to' => $creating ? 'nullable|date|after_or_equal:effective_from' : 'nullable|date',
             'is_active' => 'sometimes|boolean',
             'source' => 'nullable|string|max:255',
         ];

@@ -19,6 +19,9 @@ final class TaxLineData
     /** Maximum masa between the faktur masa and the masa it is credited in (UU PPN Ps. 9(9) jo. UU HPP). */
     public const CREDIT_WINDOW = 3;
 
+    /** Kode transaksi reported on a faktur without any PPN being paid (tidak dipungut / DTP, dibebaskan). */
+    public const NOT_COLLECTED_KODE = ['07', '08'];
+
     public static function normalize(array $line, Carbon $trxDate, string $path = 'tax_lines.0'): array
     {
         $validator = Validator::make($line, [
@@ -60,11 +63,14 @@ final class TaxLineData
         $docType = $data['document_type'] ?? $code->document_type;
         $docNumber = isset($data['document_number']) ? trim($data['document_number']) : null;
         $reference = isset($data['reference_document_number']) ? TaxIdentity::digits($data['reference_document_number']) : null;
-        $masa = $data['masa'] ?? $trxDate->format('Y-m');
+        $trxMasa = $trxDate->format('Y-m');
+        $masa = $data['masa'] ?? $trxMasa;
         $isPpnInput = $code->tax_type === 'ppn' && $data['direction'] === 'input';
         $creditable = array_key_exists('ppn_creditable', $data) && $data['ppn_creditable'] !== null
             ? (bool) $data['ppn_creditable'] : ($code->tax_type === 'ppn' ? $code->ppn_creditable : null);
-        $creditMasa = $data['credit_masa'] ?? ($isPpnInput && $creditable ? $masa : null);
+        // Kode 07/08 purchases carry no PPN paid by us: nothing to credit ("creditable" there is the seller's side).
+        $creditsPpn = $isPpnInput && $creditable && ! in_array($kode, self::NOT_COLLECTED_KODE, true);
+        $creditMasa = $data['credit_masa'] ?? ($creditsPpn ? $masa : null);
 
         if (Money::cmp(Money::of($data['amount']), '0') < 0 && $code->tax_type !== 'pph21') {
             $errors["{$path}.amount"][] = __('accounting::tax.validation.amount_negative');
@@ -78,6 +84,9 @@ final class TaxLineData
             'reference_document_number' => $docType === 'nota_retur' ? TaxIdentity::fakturError($reference) : null,
             'masa' => TaxIdentity::masaError($masa),
             'credit_masa' => TaxIdentity::masaError($creditMasa),
+            // Codes seeded without an object code (e.g. PPH23_JASA_LAIN) need the caller's: the bupot cannot be filed without it.
+            'coretax_object_code' => ! in_array($code->tax_type, ['ppn', 'ppnbm', 'pph25', 'pph_badan'], true) && $code->coretax_object_code === null
+                && empty($data['coretax_object_code']) ? __('accounting::tax.validation.object_code_required', ['code' => $code->code]) : null,
         ];
         foreach ($checks as $field => $message) {
             if ($message !== null) {
@@ -85,14 +94,21 @@ final class TaxLineData
             }
         }
 
+        if (! isset($errors["{$path}.masa"])) {
+            // Output: never into a masa before the transaction's (already filed); input: within the credit window.
+            $shift = TaxIdentity::masaDiff($trxMasa, $masa);
+            if ($data['direction'] === 'output' && $shift < 0) {
+                $errors["{$path}.masa"][] = __('accounting::tax.validation.masa_before_trx', ['masa' => $trxMasa]);
+            } elseif ($data['direction'] === 'input' && abs($shift) > self::CREDIT_WINDOW) {
+                $errors["{$path}.masa"][] = __('accounting::tax.validation.masa_window', ['masa' => $trxMasa, 'window' => self::CREDIT_WINDOW]);
+            }
+        }
+
         if ($creditMasa !== null && ! isset($errors["{$path}.credit_masa"]) && ! isset($errors["{$path}.masa"])) {
-            if (! $isPpnInput || ! $creditable) {
+            if (! $creditsPpn) {
                 $errors["{$path}.credit_masa"][] = __('accounting::tax.validation.credit_masa_not_applicable');
-            } else {
-                $diff = TaxIdentity::masaDiff($masa, $creditMasa);
-                if ($diff < 0 || $diff > self::CREDIT_WINDOW) {
-                    $errors["{$path}.credit_masa"][] = __('accounting::tax.validation.credit_window', ['masa' => $masa, 'window' => self::CREDIT_WINDOW]);
-                }
+            } elseif ($message = self::creditWindowError(isset($data['document_date']) ? Carbon::parse($data['document_date'])->format('Y-m') : $masa, $creditMasa)) {
+                $errors["{$path}.credit_masa"][] = $message;
             }
         }
 
@@ -126,6 +142,15 @@ final class TaxLineData
             'kode_transaksi' => $kode,
             'coretax_object_code' => $data['coretax_object_code'] ?? $code->coretax_object_code,
         ];
+    }
+
+    /** Credit masa must be the faktur masa (document date, else the line masa) up to CREDIT_WINDOW masa later. */
+    public static function creditWindowError(string $fakturMasa, string $creditMasa): ?string
+    {
+        $diff = TaxIdentity::masaDiff($fakturMasa, $creditMasa);
+
+        return $diff < 0 || $diff > self::CREDIT_WINDOW
+            ? __('accounting::tax.validation.credit_window', ['masa' => $fakturMasa, 'window' => self::CREDIT_WINDOW]) : null;
     }
 
     /** Kode transaksi of a PPN code; PPN_UMUM's 01-vs-04 choice is configurable (compliance §4.3, §9 item 6). */

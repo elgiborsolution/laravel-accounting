@@ -80,6 +80,10 @@ config: `accounting.tax.rounding` (`ACCOUNTING_TAX_ROUNDING`), `accounting.tax.p
 Breaking only if you already sent an item key named `tax_lines` to `journalByMapping()`: it was ignored, it is now
 validated and stored (an invalid entry rejects the journal with a 422).
 
+`JournalService::reverse()` takes an optional third argument (`['tax_document' => [...]]`); a subclass overriding
+`reverse($journalId, string $reason)` must add it. Reversals now copy the original's tax lines (negated) into the
+reversal masa.
+
 ## From 3.x to 4.0
 
 Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.

@@ -75,6 +75,13 @@ return [
         'document_already_set' => 'Nomor dokumen sudah terisi dan tidak dapat diubah.',
         'version_overlaps_lines' => 'Versi yang berlaku sudah dipakai jurnal pada atau sesudah tanggal tersebut; pilih tanggal berlaku yang lebih akhir.',
         'version_after' => 'Tanggal berlaku versi baru harus sesudah versi terakhir (:date).',
+        'object_code_required' => 'Kode objek pajak wajib diisi untuk kode pajak :code.',
+        'masa_before_trx' => 'Masa pajak keluaran/potongan tidak boleh sebelum masa transaksi (:masa).',
+        'masa_window' => 'Masa pajak masukan harus dalam :window masa dari masa transaksi (:masa).',
+        'version_gap' => 'Versi baru harus mulai tepat sehari sesudah versi terakhir berakhir (:date).',
+        'version_type_locked' => 'Jenis pajak tidak dapat diubah antarversi kode yang sama (:type).',
+        'version_range_locked' => 'Akhir berlaku versi ini harus :date (sehari sebelum versi berikutnya).',
+        'reversal_document_required' => 'Nota retur pembalikan memerlukan nomor dokumen.',
     ],
     'errors' => [
         'code_not_effective' => 'Kode pajak :code tidak berlaku pada tanggal :date.',
@@ -86,7 +93,6 @@ return [
         'rate_override_facility' => 'Tarif khusus (misalnya tarif P3B) wajib disertai facility_code (nomor SKD/SKB).',
         'ptkp_status' => 'Status PTKP harus salah satu dari: :allowed.',
         'numeric' => 'Nilai :field harus berupa angka.',
-        'netting_negative' => 'Retur pada masa :masa melebihi faktur; buat jurnal penyesuaian PPN secara manual.',
         'netting_empty' => 'Tidak ada PPN Keluaran atau PPN Masukan pada masa :masa.',
         'no_input_role' => 'Kode pajak :code tidak memiliki peran akun untuk pajak yang dipotong pihak lain.',
     ],
@@ -115,7 +121,14 @@ return [
     ],
     'obligations' => [
         'pph21_26' => 'PPh Pasal 21/26', 'pph_unifikasi' => 'PPh Unifikasi (Pasal 4(2), 15, 22, 23, 26)', 'pph25' => 'Angsuran PPh Pasal 25',
-        'ppn' => 'PPN/PPnBM', 'efaktur' => 'Unggah e-Faktur', 'pph29' => 'PPh Pasal 29', 'spt_tahunan_badan' => 'SPT Tahunan PPh Badan', 'bpa1' => 'Bukti Potong A1 kepada Pegawai',
+        'ppn' => 'PPN/PPnBM', 'efaktur' => 'Unggah e-Faktur', 'pph29' => 'PPh Pasal 29', 'spt_tahunan_op' => 'SPT Tahunan PPh Orang Pribadi', 'spt_tahunan_badan' => 'SPT Tahunan PPh Badan', 'bpa1' => 'Bukti Potong A1 kepada Pegawai',
+    ],
+    // Netting totals appended to the Rekap PPN CSV
+    'totals' => [
+        'keluaran' => 'PPN Keluaran', 'retur_keluaran' => 'Retur PPN Keluaran', 'keluaran_net' => 'PPN Keluaran Neto',
+        'dipungut_pemungut_net' => 'PPN Dipungut oleh Pemungut', 'tidak_dipungut_dibebaskan' => 'PPN Tidak Dipungut/Dibebaskan',
+        'masukan' => 'PPN Masukan Dikreditkan', 'retur_masukan' => 'Retur PPN Masukan', 'masukan_net' => 'PPN Masukan Neto',
+        'kurang_lebih_bayar' => 'Kurang (Lebih) Bayar',
     ],
     'actions' => ['setor' => 'Setor', 'lapor' => 'Lapor', 'upload' => 'Unggah', 'serah' => 'Serahkan'],
     // CSV column captions (flattened row keys)

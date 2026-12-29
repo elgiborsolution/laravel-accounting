@@ -123,7 +123,8 @@ class TaxPostingService
      * Month-end PPN netting for a masa (YYYY-MM), from the posted tax lines: PPN Keluaran (net of retur; kode 07/08
      * excluded) - PPN dipungut by collectors (02/03) - PPN Masukan credited in this masa (credit_masa, net of retur)
      * - PPN Lebih Bayar brought forward. Positive: Kurang Bayar (pay by the end of next month, VAT_PAYMENT);
-     * negative: Lebih Bayar carried forward. Posted on the last day of the masa; idempotent per masa by default.
+     * negative: Lebih Bayar carried forward. A negative net figure (e.g. a sale reversed in a later masa) clears the
+     * account on the opposite side. Posted on the last day of the masa; idempotent per masa (and entity_id) by default.
      */
     public function ppnNetting(string $masa, array $data = []): JournalEntry
     {
@@ -131,13 +132,12 @@ class TaxPostingService
             throw ValidationException::withMessages(['masa' => [$error]]);
         }
         $date = Carbon::parse($masa.'-01')->endOfMonth()->startOfDay();
-        $sum = app(TaxReportService::class)->ppnSummary($masa);
+        $sum = app(TaxReportService::class)->ppnSummary($masa, $this->dimensions($data));
         $output = $sum['keluaran_net'];
         $collected = $sum['dipungut_pemungut_net'];
         $input = $sum['masukan_net'];
-        if (Money::cmp($output, '0') < 0 || Money::cmp($input, '0') < 0 || Money::cmp($collected, '0') < 0) {
-            throw ValidationException::withMessages(['masa' => [__('accounting::tax.errors.netting_negative', ['masa' => $masa])]]);
-        }
+        $positive = fn (string $v) => Money::cmp($v, '0') > 0 ? $v : '0';
+        $negative = fn (string $v) => Money::cmp($v, '0') < 0 ? Money::sub('0', $v) : '0';
 
         $overpaidAccount = app(AccountRoleService::class)->resolve('ppn_lebih_bayar');
         $broughtForward = $overpaidAccount === null ? '0' : Money::of(app(StatementService::class)->totals(null, $date, $this->dimensions($data))[$overpaidAccount] ?? '0');
@@ -149,11 +149,16 @@ class TaxPostingService
             throw ValidationException::withMessages(['masa' => [__('accounting::tax.errors.netting_empty', ['masa' => $masa])]]);
         }
 
-        return $this->post(AccountingServiceCode::TAX_PPN_NETTING, ['trx_date' => $date->toDateString(), 'idempotency_key' => $data['idempotency_key'] ?? 'tax:ppn-netting:'.$masa] + $data, [
-            $this->item('tax_ppn_netting_output_d', $output),
-            $this->item('tax_ppn_netting_overpaid_d', Money::cmp($balance, '0') < 0 ? Money::sub('0', $balance) : '0'),
-            $this->item('tax_ppn_netting_input_k', $input),
-            $this->item('tax_ppn_netting_collected_k', $collected),
+        $key = 'tax:ppn-netting:'.$masa.(empty($data['entity_id']) ? '' : ':'.$data['entity_id']);
+
+        return $this->post(AccountingServiceCode::TAX_PPN_NETTING, ['trx_date' => $date->toDateString(), 'idempotency_key' => $data['idempotency_key'] ?? $key] + $data, [
+            $this->item('tax_ppn_netting_output_d', $positive($output)),
+            $this->item('tax_ppn_netting_output_k', $negative($output)),
+            $this->item('tax_ppn_netting_overpaid_d', $negative($balance)),
+            $this->item('tax_ppn_netting_input_k', $positive($input)),
+            $this->item('tax_ppn_netting_input_d', $negative($input)),
+            $this->item('tax_ppn_netting_collected_k', $positive($collected)),
+            $this->item('tax_ppn_netting_collected_d', $negative($collected)),
             $this->item('tax_ppn_netting_overpaid_k', $used),
             $this->item('tax_ppn_netting_payable_k', Money::cmp($balance, '0') > 0 ? Money::sub($balance, $used) : '0'),
         ]);
@@ -161,12 +166,13 @@ class TaxPostingService
 
     /**
      * Supplier payment net of PPh 23 / 4(2) / 15 / 21 / 26 (withheld at payment). Keys: amount (payable settled),
-     * cash_account_id, payable_account_id, withholding {tax_code, gross (DPP excl. PPN, default amount), has_npwp,
+     * cash_account_id, payable_account_id, withholding {tax_code, gross (DPP excl. PPN, required), has_npwp,
      * rate + facility_code (treaty / SKB), document_number (bupot), document_date}. PPh 26 needs counterparty.country.
      */
     public function vendorPaymentWithholding(array $data): JournalEntry
     {
-        $this->validate($data, ['amount' => 'required|numeric|min:0', 'withholding' => 'required|array']);
+        // The payable may include PPN: the withholding base (DPP) must be explicit.
+        $this->validate($data, ['amount' => 'required|numeric|min:0', 'withholding' => 'required|array', 'withholding.gross' => 'required|numeric|min:0']);
         $date = $this->date($data);
         $amount = Money::of($data['amount']);
         $wht = $this->withholding($data['withholding'], $amount, $date);

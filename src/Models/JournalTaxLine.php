@@ -3,7 +3,10 @@
 namespace ESolution\LaravelAccounting\Models;
 
 use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
+use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Tax detail of a journal line (acc_journal_tax_lines): PPN/PPnBM per faktur or nota retur, PPh per bukti potong,
@@ -28,6 +31,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $document_number
  * @property \Illuminate\Support\Carbon|null $document_date
  * @property string|null $kode_transaksi
+ * @property string|null $reference_document_number
+ * @property string|null $cancels_tax_line_id
  */
 class JournalTaxLine extends TransactionDataModel
 {
@@ -43,7 +48,7 @@ class JournalTaxLine extends TransactionDataModel
         'dpp_nilai_lain', 'rate', 'amount', 'ppn_creditable', 'counterparty_name', 'counterparty_id_type',
         'counterparty_npwp', 'counterparty_nik', 'counterparty_nitku', 'counterparty_country', 'document_type',
         'document_number', 'document_date', 'reference_document_number', 'masa', 'credit_masa', 'facility_code',
-        'kode_transaksi', 'coretax_object_code',
+        'kode_transaksi', 'coretax_object_code', 'cancels_tax_line_id',
     ];
 
     protected $casts = [
@@ -75,8 +80,29 @@ class JournalTaxLine extends TransactionDataModel
             if (! $fillOnly) {
                 $guard($line);
             }
+            $line->validateDocument();
         });
         static::deleting($guard);
+    }
+
+    /**
+     * Rechecks a changed document number/date (the fill-once path bypasses TaxLineData): number format per document
+     * type, and the PPN credit window counted from the faktur date.
+     */
+    public function validateDocument(): void
+    {
+        $errors = [];
+        if ($this->isDirty('document_number') && $this->document_number !== null
+            && ($error = TaxIdentity::documentNumberError($this->document_type, $this->document_number, $this->document_type === 'faktur' ? $this->kode_transaksi : null))) {
+            $errors['document_number'][] = $error;
+        }
+        if ($this->isDirty('document_date') && $this->document_date !== null && $this->credit_masa !== null
+            && ($error = TaxLineData::creditWindowError($this->document_date->format('Y-m'), $this->credit_masa))) {
+            $errors['document_date'][] = $error;
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /** @return BelongsTo<JournalEntry, $this> */
