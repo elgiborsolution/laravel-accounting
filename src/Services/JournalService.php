@@ -12,6 +12,7 @@ use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
 use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\TaxLinesRequiredException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
@@ -307,7 +308,8 @@ class JournalService
      * Optional: `post` (default true; false keeps a draft), `idempotency_key` (same semantics as
      * journalByMapping), `entity_id`, `branch_id`, and per line `project_id`, `cost_center_id`,
      * `counterparty_type`, `counterparty_id`, `currency_code`, `exchange_rate`, `amount_foreign`
-     * (amount may then be omitted: amount = amount_foreign x exchange_rate). Errors: ValidationException.
+     * (amount may then be omitted: amount = amount_foreign x exchange_rate), `tax_lines` (G3, as in journalByMapping).
+     * Errors: ValidationException.
      */
     public function journalManual(array $data)
     {
@@ -338,9 +340,11 @@ class JournalService
                 'status' => JournalStatus::DRAFT,
             ] + $this->headerAttributes($data));
 
-            // Lines first, then post: lines cannot be added to a posted journal.
-            foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            // Lines (and their tax lines) first, then post: lines cannot be added to a posted journal.
+            $items = collect($data['details'] ?? $data['items'] ?? [])->values();
+            foreach ($details as $index => $detail) {
+                $line = JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $items[$index]['tax_lines'] ?? [], $trxDate, "details.{$index}.tax_lines");
             }
 
             if ($post) {
@@ -364,6 +368,12 @@ class JournalService
             $journal = $this->lockedDraft($id);
             $before = $this->draftSnapshot($journal);
             $details = $this->buildManualLines($data);
+            // Tax lines hang on the lines being replaced: the update must restate them (G3), never drop them silently.
+            $items = collect($data['details'] ?? $data['items'] ?? [])->values();
+            $restatesTax = $items->contains(fn ($item) => is_array($item) && array_key_exists('tax_lines', $item));
+            if (! $restatesTax && JournalTaxLine::query()->where('journal_entry_id', $journal->id)->exists()) {
+                throw new TaxLinesRequiredException;
+            }
 
             $journal->update(array_filter([
                 'trx_date' => isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : null,
@@ -371,9 +381,12 @@ class JournalService
                 'description' => array_key_exists('description', $data) ? $data['description'] : null,
             ], fn ($value) => $value !== null) + $this->headerAttributes($data));
 
+            JournalTaxLine::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
             JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
-            foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            $trxDate = Carbon::parse($journal->getAttribute('trx_date'));
+            foreach ($details as $index => $detail) {
+                $line = JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $items[$index]['tax_lines'] ?? [], $trxDate, "details.{$index}.tax_lines");
             }
 
             AuditLog::record($journal, 'updated', $before, $this->draftSnapshot($journal));
@@ -383,7 +396,7 @@ class JournalService
         });
     }
 
-    /** @throws JournalNotDraftException */
+    /** Deleting a draft also deletes its tax lines (foreign key cascade). @throws JournalNotDraftException */
     public function deleteDraft($id): void
     {
         $this->transaction(function () use ($id) {

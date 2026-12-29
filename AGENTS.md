@@ -175,7 +175,11 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   include reversals (mirrored lines in the reversal masa; a filed masa is never restated). Kode 07/08 input is never credited. Tax amounts round to whole rupiah, PKP floors to thousands.
   `acc_tax_codes` / `acc_journal_tax_lines` have `tenant_id` (unique `(tenant_id, code, effective_from)`); `TaxCode` is
   `Audited`; the MySQL/PG triggers (`LedgerDatabaseGuards::installTaxLineGuards()`) freeze posted tax lines except the
-  fill-once columns. `ppnNetting` / `currentIncomeTax` replay by idempotency key alone (their amounts are state-derived).
+  fill-once columns. `ppnNetting` / `currentIncomeTax` always recompute: same figures return the posted journal, other figures throw
+  `TaxSettlementOutdatedException` (409 `TAX_NETTING_OUTDATED`, `posted` / `current` / `delta` per role), a reversed one
+  is redone under `<key>:v2`, `:v3`. `ppnNetting` refuses `branch_id` (PPN per NPWP). Drafts: `journalManual` /
+  `updateDraft` take `details.*.tax_lines`; `updateDraft` of a draft with tax lines must resend them (409
+  `TAX_LINES_REQUIRED`); `deleteDraft` cascades to its tax lines.
 - Approval: only the `Contracts\JournalApprovalGate` hook (no laravel-approval-flow bridge here).
 - Column tenancy (`tenancy.mode = column`): every package model uses `BelongsToTenant` (global scope + stamping from
   `TenantResolver`); raw query-builder reads must call `AccountingTenancy::scope()`; no tenant = `TenantRequiredException`,

@@ -84,6 +84,9 @@ return [
         'reversal_document_required' => 'A reversal credit note (nota retur) needs a document number.',
     ],
     'errors' => [
+        'tax_lines_required' => 'This draft has tax lines; resend details.*.tax_lines (empty to remove them) so they are not dropped silently.',
+        'settlement_outdated' => 'Journal :journal was posted with other figures than the ledger gives now (difference: :delta). Reverse it and run again.',
+        'netting_branch' => 'PPN is netted per NPWP (entity), not per branch.',
         'code_not_effective' => 'Tax code :code is not in force on :date.',
         'code_in_use' => 'Tax code :code is used by journal tax lines; add a new version with a new effective date instead of editing it.',
         'not_type' => 'Tax code :code is not a :type code.',

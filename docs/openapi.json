@@ -3017,6 +3017,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
                                                 "type": {
                                                     "enum": [
                                                         "D",
@@ -3724,6 +3730,12 @@
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
                                                 },
                                                 "type": {
                                                     "enum": [
@@ -10268,6 +10280,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
                                                 "type": {
                                                     "enum": [
                                                         "D",
@@ -11013,6 +11031,12 @@
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
                                                 },
                                                 "type": {
                                                     "enum": [

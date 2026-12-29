@@ -70,6 +70,8 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   `docs/tax.md`.
 - `JournalService::reverse($id, $reason, $date = null, $options = [])` (and `POST journals/{id}/reverse` `tax_document`) mirrors the
   journal's tax lines in the reversal masa (negated pembatalan copy, or a nota retur for PPN faktur lines).
+- `ppnNetting` / `currentIncomeTax` recompute on every call (409 `TAX_NETTING_OUTDATED` with the delta when the posted
+  journal is stale; versioned key after a reversal); draft create/update carry `tax_lines` (409 `TAX_LINES_REQUIRED`).
 
 ### Fixed
 - A year-end closing journal could be reversed through the journal API (bypassing reopen-year).
