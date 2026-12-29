@@ -26,4 +26,10 @@ abstract class AccountingException extends Exception implements ApiException
     {
         return static::ERROR_CODE;
     }
+
+    /** Extra top-level fields of the JSON error body (both envelope modes). */
+    public function responseData(): array
+    {
+        return [];
+    }
 }

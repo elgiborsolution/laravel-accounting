@@ -53,6 +53,7 @@ return [
         'pph23_dibayar_di_muka' => 'PPh Pasal 23 Dibayar di Muka',
         'pph25_dibayar_di_muka' => 'PPh Pasal 25 Dibayar di Muka',
         'pph24_dibayar_di_muka' => 'PPh Pasal 24 (Kredit Pajak Luar Negeri)',
+        'pph_lebih_bayar' => 'Klaim PPh Badan Lebih Bayar',
         'pph_final_dibayar_di_muka' => 'PPh Final Pasal 4 Ayat (2) Dibayar di Muka',
         'aset_kontrak' => 'Aset Kontrak',
         'akun_kliring' => 'Akun Kliring (Ayat Silang)',

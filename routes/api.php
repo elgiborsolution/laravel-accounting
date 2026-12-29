@@ -10,6 +10,8 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\TaxCodeController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\TaxReportController;
 use ElgiborSolution\Support\Http\PackageRoutes;
 use Illuminate\Support\Facades\Route;
 
@@ -91,6 +93,19 @@ $defineRoutes = function (bool $tenant) use ($can) {
     // Account roles (Pemetaan Akun)
     Route::get($prefix.'account-roles', [AccountRoleController::class, 'index'])->name($name('account-roles.index'))->middleware($can('roles.view'));
     Route::put($prefix.'account-roles/{role}', [AccountRoleController::class, 'update'])->name($name('account-roles.update'))->middleware($can('roles.edit'));
+
+    // Tax (5.0 G3): date-effective tax codes and tax reports; format=csv additionally checks tax_reports.export
+    Route::get($prefix.'tax-codes', [TaxCodeController::class, 'index'])->name($name('tax-codes.index'))->middleware($can('tax_codes.view'));
+    Route::post($prefix.'tax-codes', [TaxCodeController::class, 'store'])->name($name('tax-codes.store'))->middleware($can('tax_codes.create'));
+    Route::get($prefix.'tax-codes/{id}', [TaxCodeController::class, 'show'])->name($name('tax-codes.show'))->middleware($can('tax_codes.view'));
+    Route::match(['put', 'patch'], $prefix.'tax-codes/{id}', [TaxCodeController::class, 'update'])->name($name('tax-codes.update'))->middleware($can('tax_codes.edit'));
+    Route::prefix($prefix.'tax/reports')->middleware($can('tax_reports.view'))->group(function () use ($name) {
+        Route::get('ppn-masa', [TaxReportController::class, 'ppnMasa'])->name($name('tax.reports.ppn-masa'));
+        Route::get('pph-masa', [TaxReportController::class, 'pphMasa'])->name($name('tax.reports.pph-masa'));
+        Route::get('bupot', [TaxReportController::class, 'bupotRegister'])->name($name('tax.reports.bupot'));
+        Route::get('fiscal-reconciliation', [TaxReportController::class, 'fiscalReconciliation'])->name($name('tax.reports.fiscal-reconciliation'));
+        Route::get('calendar', [TaxReportController::class, 'calendar'])->name($name('tax.reports.calendar'));
+    });
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.

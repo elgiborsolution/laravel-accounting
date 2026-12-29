@@ -59,6 +59,20 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - MySQL / PostgreSQL ledger guards (`Support\LedgerDatabaseGuards`); CI on SQLite, MySQL 8.4 and PostgreSQL 16.
 - `lang/{id,en}` messages, enum and dimension labels (`ACCOUNTING_LOCALE`, publish tag `accounting-lang`).
 
+- Tax (G3): date-effective `acc_tax_codes` (PPN schemes incl. DPP Nilai Lain 11/12, PPnBM, PPh 21 TER A/B/C, daily,
+  Pasal 17 last masa, non-employee, PPh 22, PPh 23, PPh 4(2), PPh 15, PPh 26, PPh 25, PPh Badan with Pasal 31E;
+  Coretax object codes, faktur kode transaksi, GL roles) seeded insert-missing; `acc_journal_tax_lines` written by
+  `journalByMapping()` from `items[].tax_lines` (NPWP/NIK/NITKU/faktur/masa validation, PPN credit window);
+  `Accounting::tax()` calculator, `Accounting::taxPosting()` templates (`TAX_*` services), `Accounting::taxReports()`
+  (PPN masa, PPh masa, bupot register, fiscal reconciliation, tax calendar); `tax-codes` CRUD with versioning and
+  `tax/reports/*` endpoints (JSON, CSV with Indonesian headers); permissions `Accounting.TaxCodes.*`,
+  `Accounting.TaxReports.*`; config `tax`; account `110709` and roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`;
+  `docs/tax.md`.
+- `JournalService::reverse($id, $reason, $date = null, $options = [])` (and `POST journals/{id}/reverse` `tax_document`) mirrors the
+  journal's tax lines in the reversal masa (negated pembatalan copy, or a nota retur for PPN faktur lines).
+- `ppnNetting` / `currentIncomeTax` recompute on every call (409 `TAX_NETTING_OUTDATED` with the delta when the posted
+  journal is stale; versioned key after a reversal); draft create/update carry `tax_lines` (409 `TAX_LINES_REQUIRED`).
+
 ### Fixed
 - A year-end closing journal could be reversed through the journal API (bypassing reopen-year).
 - A caller-chosen `source_type` `YEAR_END_CLOSING` hid revenue from profit and loss.

@@ -127,6 +127,18 @@ class ServiceCatalog
             $this->definition(AccountingServiceCode::TAX_INPUT, 'Tax Input', 'TAX', 'Records input tax generated from taxable purchases or expenses.'),
             $this->definition(AccountingServiceCode::VAT_PAYMENT, 'VAT Payment', 'TAX', 'Records settlement of output VAT payable to tax authorities.'),
             $this->definition(AccountingServiceCode::TAX_PAYMENT, 'Tax Payment', 'TAX', 'Records settlement of tax liabilities to tax authorities.'),
+            // 5.0 G3 tax templates (names per locale: lang/{id,en}/services.php)
+            $this->definition(AccountingServiceCode::TAX_SALES_PPN, 'Sales with VAT (Tax Template)', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_SALES_RETURN_PPN, 'Sales Return with Return Note', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PURCHASE_PPN, 'Purchase with VAT (Tax Template)', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PURCHASE_RETURN_PPN, 'Purchase Return with Return Note', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PPN_NETTING, 'Month-end VAT Netting', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_VENDOR_PAYMENT_WHT, 'Supplier Payment Net of Withholding Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_CUSTOMER_PAYMENT_WHT, 'Customer Receipt Net of Withholding Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PAYROLL_PPH21, 'Payroll with Income Tax Art. 21', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PPH25_INSTALLMENT, 'Income Tax Art. 25 Instalment', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, 'Current Tax and Income Tax Art. 29', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_DEFERRED, 'Deferred Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
         ];
     }
 

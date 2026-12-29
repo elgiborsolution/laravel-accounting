@@ -18,6 +18,8 @@ return [
     'pph22_dibayar_di_muka' => 'PPh Pasal 22 Dibayar di Muka',
     'pph23_dibayar_di_muka' => 'PPh Pasal 23 Dibayar di Muka',
     'pph25_dibayar_di_muka' => 'PPh Pasal 25 Dibayar di Muka',
+    'pph24_dibayar_di_muka' => 'PPh Pasal 24 Dibayar di Muka',
+    'pph_lebih_bayar' => 'PPh Badan Lebih Bayar',
     'pph_final_dibayar_di_muka' => 'PPh Final Dibayar di Muka',
     'akun_kliring' => 'Akun Kliring',
     'aset_tetap' => 'Aset Tetap',

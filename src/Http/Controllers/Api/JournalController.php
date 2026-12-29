@@ -211,9 +211,13 @@ class JournalController extends BaseController
                     $fail(Trans::get('messages.reversal_date_invalid'));
                 }
             }],
+            'tax_document' => 'nullable|array',
+            'tax_document.type' => 'nullable|in:pembatalan,nota_retur',
+            'tax_document.number' => 'nullable|string|max:40',
+            'tax_document.date' => 'nullable|date',
         ]);
 
-        $reversal = app(JournalService::class)->reverse($id, $validated['reason'], $validated['date'] ?? null);
+        $reversal = app(JournalService::class)->reverse($id, $validated['reason'], $validated['date'] ?? null, array_intersect_key($validated, ['tax_document' => true]));
 
         return $this->successResponse('Journal reversed successfully', [
             'original_journal_id' => $id,
@@ -235,6 +239,8 @@ class JournalController extends BaseController
             'details.*.type' => 'required|in:D,K',
             'details.*.amount' => 'nullable|required_without:details.*.amount_foreign|numeric|gt:0',
             'details.*.description' => 'nullable|string',
+            // Draft update: tax lines of each line (validated by TaxLineData; required when the draft has some).
+            'details.*.tax_lines' => 'sometimes|array',
         ] + $this->lineDimensionRules('details');
     }
 

@@ -39,6 +39,25 @@
                 },
                 "description": "Authorization error"
             },
+            "ModelNotFoundException": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "properties": {
+                                "message": {
+                                    "description": "Error overview.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "message"
+                            ],
+                            "type": "object"
+                        }
+                    }
+                },
+                "description": "Not found"
+            },
             "ValidationException": {
                 "content": {
                     "application/json": {
@@ -769,6 +788,160 @@
                     "updated_at"
                 ],
                 "title": "Service",
+                "type": "object"
+            },
+            "TaxCode": {
+                "properties": {
+                    "base_percent": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "coretax_object_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "document_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "dpp_denominator": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "dpp_numerator": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "effective_from": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "effective_to": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "gl_role": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "gl_role_input": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "is_final": {
+                        "type": "boolean"
+                    },
+                    "kode_transaksi": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "no_npwp_multiplier": {
+                        "type": "string"
+                    },
+                    "params": {
+                        "items": {},
+                        "type": [
+                            "array",
+                            "null"
+                        ]
+                    },
+                    "ppn_creditable": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "rate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "scheme": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "source": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "tax_type": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "code",
+                    "tax_type",
+                    "scheme",
+                    "name",
+                    "rate",
+                    "dpp_numerator",
+                    "dpp_denominator",
+                    "base_percent",
+                    "no_npwp_multiplier",
+                    "coretax_object_code",
+                    "kode_transaksi",
+                    "document_type",
+                    "ppn_creditable",
+                    "is_final",
+                    "gl_role",
+                    "gl_role_input",
+                    "params",
+                    "effective_from",
+                    "effective_to",
+                    "is_active",
+                    "source",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "TaxCode",
                 "type": "object"
             }
         },
@@ -2844,6 +3017,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
                                                 "type": {
                                                     "enum": [
                                                         "D",
@@ -3552,6 +3731,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
                                                 "type": {
                                                     "enum": [
                                                         "D",
@@ -3760,6 +3945,39 @@
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
+                                    },
+                                    "tax_document": {
+                                        "properties": {
+                                            "date": {
+                                                "format": "date-time",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "number": {
+                                                "maxLength": 40,
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "type": {
+                                                "enum": [
+                                                    "pembatalan",
+                                                    "nota_retur",
+                                                    null
+                                                ],
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        },
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -5070,6 +5288,8 @@
                                                         "pph22_dibayar_di_muka",
                                                         "pph23_dibayar_di_muka",
                                                         "pph25_dibayar_di_muka",
+                                                        "pph24_dibayar_di_muka",
+                                                        "pph_lebih_bayar",
                                                         "pph_final_dibayar_di_muka",
                                                         "akun_kliring",
                                                         "aset_tetap",
@@ -5479,6 +5699,8 @@
                                                         "pph22_dibayar_di_muka",
                                                         "pph23_dibayar_di_muka",
                                                         "pph25_dibayar_di_muka",
+                                                        "pph24_dibayar_di_muka",
+                                                        "pph_lebih_bayar",
                                                         "pph_final_dibayar_di_muka",
                                                         "akun_kliring",
                                                         "aset_tetap",
@@ -6471,6 +6693,1419 @@
                     "Statement"
                 ],
                 "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/tax-codes": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxCodes.View`.",
+                "operationId": "tax-codes.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "tax_type",
+                        "schema": {
+                            "enum": [
+                                "ppn",
+                                "ppnbm",
+                                "pph21",
+                                "pph22",
+                                "pph23",
+                                "pph4_2",
+                                "pph15",
+                                "pph26",
+                                "pph25",
+                                "pph_badan",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "code",
+                        "schema": {
+                            "maxLength": 60,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/TaxCode"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List tax code versions; filter by tax_type, code, or the versions in force on a date",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.TaxCodes.Create`.",
+                "operationId": "tax-codes.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "base_percent": {
+                                        "maximum": 100,
+                                        "minimum": 0,
+                                        "type": "number"
+                                    },
+                                    "code": {
+                                        "pattern": "^[A-Z0-9_]{2,60}$",
+                                        "type": "string"
+                                    },
+                                    "coretax_object_code": {
+                                        "pattern": "^\\d{2}-\\d{3}-\\d{2}$",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "document_type": {
+                                        "enum": [
+                                            "faktur",
+                                            "nota_retur",
+                                            "bupot_bppu",
+                                            "bupot_bpmp",
+                                            "bupot_bp21",
+                                            "bupot_bpa1",
+                                            "bupot_bpnr",
+                                            "bupot_bpsp",
+                                            "billing",
+                                            "ssp",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_denominator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_numerator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "effective_from": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                    },
+                                    "effective_to": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role_input": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "is_final": {
+                                        "type": "boolean"
+                                    },
+                                    "kode_transaksi": {
+                                        "enum": [
+                                            "01",
+                                            "02",
+                                            "03",
+                                            "04",
+                                            "05",
+                                            "06",
+                                            "07",
+                                            "08",
+                                            "09",
+                                            "10",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "no_npwp_multiplier": {
+                                        "maximum": 5,
+                                        "minimum": 1,
+                                        "type": "number"
+                                    },
+                                    "params": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "ppn_creditable": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "rate": {
+                                        "maximum": 200,
+                                        "minimum": 0,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "scheme": {
+                                        "enum": [
+                                            "umum",
+                                            "mewah_penuh",
+                                            "nilai_lain_khusus",
+                                            "besaran_tertentu",
+                                            "dibebaskan",
+                                            "tidak_dipungut",
+                                            "dtp",
+                                            "tarif",
+                                            "ter_bulanan",
+                                            "ter_harian",
+                                            "pasal17",
+                                            "bukan_pegawai",
+                                            "angsuran",
+                                            "badan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tax_type": {
+                                        "enum": [
+                                            "ppn",
+                                            "ppnbm",
+                                            "pph21",
+                                            "pph22",
+                                            "pph23",
+                                            "pph4_2",
+                                            "pph15",
+                                            "pph26",
+                                            "pph25",
+                                            "pph_badan"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "code",
+                                    "tax_type",
+                                    "name",
+                                    "effective_from"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TaxCode"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a tax code, or a new version of an existing code (effective_from after the latest version's)",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.Create"
+            }
+        },
+        "/api/accounting/tax-codes/{id}": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxCodes.View`.",
+                "operationId": "tax-codes.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "is_used": {
+                                                    "type": "boolean"
+                                                },
+                                                "tax_code": {
+                                                    "$ref": "#/components/schemas/TaxCode"
+                                                }
+                                            },
+                                            "required": [
+                                                "tax_code",
+                                                "is_used"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Show one tax code version, with whether it is already used by journal tax lines",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.TaxCodes.Edit`.",
+                "operationId": "tax-codes.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "base_percent": {
+                                        "maximum": 100,
+                                        "minimum": 0,
+                                        "type": "number"
+                                    },
+                                    "code": {
+                                        "type": "string"
+                                    },
+                                    "coretax_object_code": {
+                                        "pattern": "^\\d{2}-\\d{3}-\\d{2}$",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "document_type": {
+                                        "enum": [
+                                            "faktur",
+                                            "nota_retur",
+                                            "bupot_bppu",
+                                            "bupot_bpmp",
+                                            "bupot_bp21",
+                                            "bupot_bpa1",
+                                            "bupot_bpnr",
+                                            "bupot_bpsp",
+                                            "billing",
+                                            "ssp",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_denominator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_numerator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "effective_from": {
+                                        "type": "string"
+                                    },
+                                    "effective_to": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role_input": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "is_final": {
+                                        "type": "boolean"
+                                    },
+                                    "kode_transaksi": {
+                                        "enum": [
+                                            "01",
+                                            "02",
+                                            "03",
+                                            "04",
+                                            "05",
+                                            "06",
+                                            "07",
+                                            "08",
+                                            "09",
+                                            "10",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "no_npwp_multiplier": {
+                                        "maximum": 5,
+                                        "minimum": 1,
+                                        "type": "number"
+                                    },
+                                    "params": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "ppn_creditable": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "rate": {
+                                        "maximum": 200,
+                                        "minimum": 0,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "scheme": {
+                                        "enum": [
+                                            "umum",
+                                            "mewah_penuh",
+                                            "nilai_lain_khusus",
+                                            "besaran_tertentu",
+                                            "dibebaskan",
+                                            "tidak_dipungut",
+                                            "dtp",
+                                            "tarif",
+                                            "ter_bulanan",
+                                            "ter_harian",
+                                            "pasal17",
+                                            "bukan_pegawai",
+                                            "angsuran",
+                                            "badan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tax_type": {
+                                        "enum": [
+                                            "ppn",
+                                            "ppnbm",
+                                            "pph21",
+                                            "pph22",
+                                            "pph23",
+                                            "pph4_2",
+                                            "pph15",
+                                            "pph26",
+                                            "pph25",
+                                            "pph_badan"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TaxCode"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Edit a tax code version that has no journal tax lines yet (409 TAX_CODE_IN_USE otherwise: add a version)",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.Edit"
+            }
+        },
+        "/api/accounting/tax/reports/bupot": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tax.reports.bupot",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Bukti potong register: every PPh line of the masa with slip number, counterparty and amounts",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/tax/reports/calendar": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tax.reports.calendar",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "holiday_shift_applied": {
+                                                    "type": "boolean"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "year",
+                                                "holiday_shift_applied",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Tax calendar (setor / lapor deadlines) for the masa of a year and that year's annual returns",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/tax/reports/fiscal-reconciliation": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tax.reports.fiscal-reconciliation",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "year",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekonsiliasi fiskal worksheet for a fiscal year (from each P&L account's fiscal_treatment)",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/tax/reports/pph-masa": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tax.reports.pph-masa",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "direction": {
+                                                    "type": "string"
+                                                },
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "direction",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekap PPh potong/pungut per masa and tax object (direction output = withheld by us, input = withheld from us)",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/tax/reports/ppn-masa": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tax.reports.ppn-masa",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekap PPN Masa: keluaran / retur / masukan credited / non-creditable per kode transaksi, with the netting summary",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
             }
         },
         "/api/accounting/{tenantId}/account-roles": {
@@ -7621,7 +9256,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_58",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_67",
                 "parameters": [
                     {
                         "in": "path",
@@ -8386,7 +10021,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_52",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_61",
                 "parameters": [
                     {
                         "in": "path",
@@ -8644,6 +10279,12 @@
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
                                                 },
                                                 "type": {
                                                     "enum": [
@@ -9391,6 +11032,12 @@
                                                         "null"
                                                     ]
                                                 },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
                                                 "type": {
                                                     "enum": [
                                                         "D",
@@ -9617,6 +11264,39 @@
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
+                                    },
+                                    "tax_document": {
+                                        "properties": {
+                                            "date": {
+                                                "format": "date-time",
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "number": {
+                                                "maxLength": 40,
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            },
+                                            "type": {
+                                                "enum": [
+                                                    "pembatalan",
+                                                    "nota_retur",
+                                                    null
+                                                ],
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ]
+                                            }
+                                        },
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -11034,6 +12714,8 @@
                                                         "pph22_dibayar_di_muka",
                                                         "pph23_dibayar_di_muka",
                                                         "pph25_dibayar_di_muka",
+                                                        "pph24_dibayar_di_muka",
+                                                        "pph_lebih_bayar",
                                                         "pph_final_dibayar_di_muka",
                                                         "akun_kliring",
                                                         "aset_tetap",
@@ -11192,7 +12874,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_64",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_73",
                 "parameters": [
                     {
                         "in": "path",
@@ -11479,6 +13161,8 @@
                                                         "pph22_dibayar_di_muka",
                                                         "pph23_dibayar_di_muka",
                                                         "pph25_dibayar_di_muka",
+                                                        "pph24_dibayar_di_muka",
+                                                        "pph_lebih_bayar",
                                                         "pph_final_dibayar_di_muka",
                                                         "akun_kliring",
                                                         "aset_tetap",
@@ -12549,6 +14233,1487 @@
                     "Statement"
                 ],
                 "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/tax-codes": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxCodes.View`.",
+                "operationId": "tenant.tax-codes.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "tax_type",
+                        "schema": {
+                            "enum": [
+                                "ppn",
+                                "ppnbm",
+                                "pph21",
+                                "pph22",
+                                "pph23",
+                                "pph4_2",
+                                "pph15",
+                                "pph26",
+                                "pph25",
+                                "pph_badan",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "code",
+                        "schema": {
+                            "maxLength": 60,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/TaxCode"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List tax code versions; filter by tax_type, code, or the versions in force on a date",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.TaxCodes.Create`.",
+                "operationId": "tenant.tax-codes.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "base_percent": {
+                                        "maximum": 100,
+                                        "minimum": 0,
+                                        "type": "number"
+                                    },
+                                    "code": {
+                                        "pattern": "^[A-Z0-9_]{2,60}$",
+                                        "type": "string"
+                                    },
+                                    "coretax_object_code": {
+                                        "pattern": "^\\d{2}-\\d{3}-\\d{2}$",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "document_type": {
+                                        "enum": [
+                                            "faktur",
+                                            "nota_retur",
+                                            "bupot_bppu",
+                                            "bupot_bpmp",
+                                            "bupot_bp21",
+                                            "bupot_bpa1",
+                                            "bupot_bpnr",
+                                            "bupot_bpsp",
+                                            "billing",
+                                            "ssp",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_denominator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_numerator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "effective_from": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                    },
+                                    "effective_to": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role_input": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "is_final": {
+                                        "type": "boolean"
+                                    },
+                                    "kode_transaksi": {
+                                        "enum": [
+                                            "01",
+                                            "02",
+                                            "03",
+                                            "04",
+                                            "05",
+                                            "06",
+                                            "07",
+                                            "08",
+                                            "09",
+                                            "10",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "no_npwp_multiplier": {
+                                        "maximum": 5,
+                                        "minimum": 1,
+                                        "type": "number"
+                                    },
+                                    "params": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "ppn_creditable": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "rate": {
+                                        "maximum": 200,
+                                        "minimum": 0,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "scheme": {
+                                        "enum": [
+                                            "umum",
+                                            "mewah_penuh",
+                                            "nilai_lain_khusus",
+                                            "besaran_tertentu",
+                                            "dibebaskan",
+                                            "tidak_dipungut",
+                                            "dtp",
+                                            "tarif",
+                                            "ter_bulanan",
+                                            "ter_harian",
+                                            "pasal17",
+                                            "bukan_pegawai",
+                                            "angsuran",
+                                            "badan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tax_type": {
+                                        "enum": [
+                                            "ppn",
+                                            "ppnbm",
+                                            "pph21",
+                                            "pph22",
+                                            "pph23",
+                                            "pph4_2",
+                                            "pph15",
+                                            "pph26",
+                                            "pph25",
+                                            "pph_badan"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "code",
+                                    "tax_type",
+                                    "name",
+                                    "effective_from"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TaxCode"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a tax code, or a new version of an existing code (effective_from after the latest version's)",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/tax-codes/{id}": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxCodes.View`.",
+                "operationId": "tenant.tax-codes.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "is_used": {
+                                                    "type": "boolean"
+                                                },
+                                                "tax_code": {
+                                                    "$ref": "#/components/schemas/TaxCode"
+                                                }
+                                            },
+                                            "required": [
+                                                "tax_code",
+                                                "is_used"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Show one tax code version, with whether it is already used by journal tax lines",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.TaxCodes.Edit`.",
+                "operationId": "tenant.tax-codes.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "base_percent": {
+                                        "maximum": 100,
+                                        "minimum": 0,
+                                        "type": "number"
+                                    },
+                                    "code": {
+                                        "type": "string"
+                                    },
+                                    "coretax_object_code": {
+                                        "pattern": "^\\d{2}-\\d{3}-\\d{2}$",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "document_type": {
+                                        "enum": [
+                                            "faktur",
+                                            "nota_retur",
+                                            "bupot_bppu",
+                                            "bupot_bpmp",
+                                            "bupot_bp21",
+                                            "bupot_bpa1",
+                                            "bupot_bpnr",
+                                            "bupot_bpsp",
+                                            "billing",
+                                            "ssp",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_denominator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "dpp_numerator": {
+                                        "minimum": 1,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "effective_from": {
+                                        "type": "string"
+                                    },
+                                    "effective_to": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "gl_role_input": {
+                                        "enum": [
+                                            "kas",
+                                            "kas_kecil",
+                                            "bank",
+                                            "piutang_usaha",
+                                            "piutang_lain_lain",
+                                            "cadangan_kerugian_piutang",
+                                            "persediaan",
+                                            "persediaan_dalam_perjalanan",
+                                            "uang_muka_pembelian",
+                                            "beban_dibayar_di_muka",
+                                            "ppn_masukan",
+                                            "ppn_masukan_belum_dikreditkan",
+                                            "ppn_lebih_bayar",
+                                            "pph22_dibayar_di_muka",
+                                            "pph23_dibayar_di_muka",
+                                            "pph25_dibayar_di_muka",
+                                            "pph24_dibayar_di_muka",
+                                            "pph_lebih_bayar",
+                                            "pph_final_dibayar_di_muka",
+                                            "akun_kliring",
+                                            "aset_tetap",
+                                            "akumulasi_penyusutan",
+                                            "aset_pajak_tangguhan",
+                                            "utang_usaha",
+                                            "utang_lain_lain",
+                                            "uang_muka_pelanggan",
+                                            "beban_akrual",
+                                            "ppn_keluaran",
+                                            "ppn_kurang_bayar",
+                                            "ppnbm_terutang",
+                                            "ppn_dipungut_pemungut",
+                                            "utang_pph21",
+                                            "utang_pph23",
+                                            "utang_pph26",
+                                            "utang_pph4_2",
+                                            "utang_pph15",
+                                            "utang_pph22",
+                                            "utang_pph25",
+                                            "utang_pph29",
+                                            "utang_pajak_lainnya",
+                                            "utang_gaji",
+                                            "utang_bpjs",
+                                            "utang_dividen",
+                                            "liabilitas_pajak_tangguhan",
+                                            "modal_disetor",
+                                            "saldo_laba",
+                                            "prive_dividen",
+                                            "ikhtisar_laba_rugi",
+                                            "ekuitas_saldo_awal",
+                                            "surplus_revaluasi",
+                                            "pendapatan_penjualan",
+                                            "pendapatan_jasa",
+                                            "retur_penjualan",
+                                            "potongan_penjualan",
+                                            "beban_pokok_penjualan",
+                                            "penyesuaian_persediaan",
+                                            "beban_gaji",
+                                            "beban_operasional",
+                                            "beban_penyusutan",
+                                            "beban_amortisasi",
+                                            "beban_kerugian_piutang",
+                                            "pendapatan_lain_lain",
+                                            "pendapatan_bunga",
+                                            "laba_selisih_kurs",
+                                            "rugi_selisih_kurs",
+                                            "laba_pelepasan_aset_tetap",
+                                            "rugi_pelepasan_aset_tetap",
+                                            "beban_bunga",
+                                            "beban_administrasi_bank",
+                                            "beban_pph_final",
+                                            "selisih_pembulatan",
+                                            "beban_pajak_kini",
+                                            "beban_pajak_tangguhan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_active": {
+                                        "type": "boolean"
+                                    },
+                                    "is_final": {
+                                        "type": "boolean"
+                                    },
+                                    "kode_transaksi": {
+                                        "enum": [
+                                            "01",
+                                            "02",
+                                            "03",
+                                            "04",
+                                            "05",
+                                            "06",
+                                            "07",
+                                            "08",
+                                            "09",
+                                            "10",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "no_npwp_multiplier": {
+                                        "maximum": 5,
+                                        "minimum": 1,
+                                        "type": "number"
+                                    },
+                                    "params": {
+                                        "items": {
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
+                                    "ppn_creditable": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "rate": {
+                                        "maximum": 200,
+                                        "minimum": 0,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "scheme": {
+                                        "enum": [
+                                            "umum",
+                                            "mewah_penuh",
+                                            "nilai_lain_khusus",
+                                            "besaran_tertentu",
+                                            "dibebaskan",
+                                            "tidak_dipungut",
+                                            "dtp",
+                                            "tarif",
+                                            "ter_bulanan",
+                                            "ter_harian",
+                                            "pasal17",
+                                            "bukan_pegawai",
+                                            "angsuran",
+                                            "badan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tax_type": {
+                                        "enum": [
+                                            "ppn",
+                                            "ppnbm",
+                                            "pph21",
+                                            "pph22",
+                                            "pph23",
+                                            "pph4_2",
+                                            "pph15",
+                                            "pph26",
+                                            "pph25",
+                                            "pph_badan"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TaxCode"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Edit a tax code version that has no journal tax lines yet (409 TAX_CODE_IN_USE otherwise: add a version)",
+                "tags": [
+                    "TaxCode"
+                ],
+                "x-permission": "Accounting.TaxCodes.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/tax/reports/bupot": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tenant.tax.reports.bupot",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Bukti potong register: every PPh line of the masa with slip number, counterparty and amounts",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/tax/reports/calendar": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tenant.tax.reports.calendar",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "holiday_shift_applied": {
+                                                    "type": "boolean"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "year",
+                                                "holiday_shift_applied",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Tax calendar (setor / lapor deadlines) for the masa of a year and that year's annual returns",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/tax/reports/fiscal-reconciliation": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tenant.tax.reports.fiscal-reconciliation",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "year",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekonsiliasi fiskal worksheet for a fiscal year (from each P&L account's fiscal_treatment)",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/tax/reports/pph-masa": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tenant.tax.reports.pph-masa",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "direction": {
+                                                    "type": "string"
+                                                },
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "direction",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekap PPh potong/pungut per masa and tax object (direction output = withheld by us, input = withheld from us)",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/tax/reports/ppn-masa": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.View`.",
+                "operationId": "tenant.tax.reports.ppn-masa",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "masa": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "masa",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rekap PPN Masa: keluaran / retur / masukan credited / non-creditable per kode transaksi, with the netting summary",
+                "tags": [
+                    "TaxReport"
+                ],
+                "x-permission": "Accounting.TaxReports.View"
             }
         }
     },

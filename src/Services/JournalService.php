@@ -12,6 +12,7 @@ use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
 use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\TaxLinesRequiredException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
@@ -23,6 +24,10 @@ use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
+use ESolution\LaravelAccounting\Models\JournalTaxLine;
+use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
+use Illuminate\Support\Arr;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
@@ -100,7 +105,7 @@ class JournalService
                 throw new InvalidJournalLineException('Journal items cannot be empty');
             }
 
-            foreach ($providedItems as $item) {
+            foreach ($providedItems as $itemIndex => $item) {
                 $mappingKey = $item['mapping_key'] ?? null;
                 if (! $mappingKey) {
                     throw new InvalidJournalLineException('mapping_key is required for each item');
@@ -139,6 +144,10 @@ class JournalService
 
                 // Zero lines carry no ledger effect; callers may send them for optional mappings.
                 if (Money::isZero($amount)) {
+                    if (! empty($item['tax_lines'])) {
+                        throw new InvalidJournalLineException("Tax lines on mapping key '{$mappingKey}' need a non-zero amount; put them on a line with an amount");
+                    }
+
                     continue;
                 }
 
@@ -163,6 +172,8 @@ class JournalService
                     'debit' => $debit,
                     'credit' => $credit,
                     'description' => $item['description'] ?? $mapping->mapping_name,
+                    'tax_lines' => $item['tax_lines'] ?? [],
+                    'item_index' => $itemIndex,
                 ] + $lineAttributes;
             }
 
@@ -200,7 +211,8 @@ class JournalService
             ] + $this->headerAttributes($data));
 
             foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $line = JournalEntryDetail::create(Arr::except($detail, ['tax_lines', 'item_index']) + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $detail['tax_lines'], $trxDate, "items.{$detail['item_index']}.tax_lines");
             }
 
             if ($post) {
@@ -214,11 +226,90 @@ class JournalService
     }
 
     /**
+     * Tax lines of one journal line (5.0 G3): validated + normalised by TaxLineData, written before posting so they
+     * share the journal's transaction, idempotency and immutability.
+     */
+    protected function writeTaxLines(JournalEntry $journal, JournalEntryDetail $detail, mixed $taxLines, Carbon $trxDate, string $path): void
+    {
+        if (! is_array($taxLines)) {
+            throw new InvalidJournalLineException('tax_lines must be a list');
+        }
+
+        foreach (array_values($taxLines) as $i => $taxLine) {
+            if (! is_array($taxLine)) {
+                throw new InvalidJournalLineException('Each tax line must be an object');
+            }
+            JournalTaxLine::create(TaxLineData::normalize($taxLine, $trxDate, "{$path}.{$i}") + [
+                'journal_entry_id' => $journal->id,
+                'journal_entry_detail_id' => $detail->id,
+            ]);
+        }
+    }
+
+    /** Validated reversal tax document: ['type' => 'pembatalan'|'nota_retur', 'number' => ?, 'date' => ?]. */
+    protected function reversalTaxDocument(mixed $document): array
+    {
+        $document = is_array($document) ? $document : [];
+        $type = $document['type'] ?? 'pembatalan';
+        $number = isset($document['number']) ? trim((string) $document['number']) : null;
+        $errors = [];
+        if (! in_array($type, ['pembatalan', 'nota_retur'], true)) {
+            $errors['tax_document.type'][] = __('validation.in', ['attribute' => 'tax_document.type']);
+        } elseif ($type === 'nota_retur' && ($number === null || $number === '')) {
+            $errors['tax_document.number'][] = __('accounting::tax.validation.reversal_document_required');
+        } elseif ($number !== null && ($error = TaxIdentity::documentNumberError('nota_retur', $number))) {
+            $errors['tax_document.number'][] = $error;
+        }
+        if (isset($document['date']) && strtotime((string) $document['date']) === false) {
+            $errors['tax_document.date'][] = __('validation.date', ['attribute' => 'tax_document.date']);
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return ['type' => $type, 'number' => $number, 'date' => $document['date'] ?? null];
+    }
+
+    /**
+     * Mirror the original's tax lines on the reversal, in the reversal masa (or the original's, if later). A same-masa
+     * reversal nets to zero in the reports; a later one leaves the filed masa untouched and corrects the current one.
+     *
+     * @param  array<string, string>  $detailMap  original detail id => reversal detail id
+     */
+    protected function reverseTaxLines(JournalEntry $journal, JournalEntry $reversal, Carbon $trxDate, array $detailMap, array $document): void
+    {
+        $masa = $trxDate->format('Y-m');
+        foreach (JournalTaxLine::query()->where('journal_entry_id', $journal->id)->get() as $line) {
+            $copy = Arr::except($line->getAttributes(), ['id', 'created_at', 'updated_at', 'journal_entry_id', 'journal_entry_detail_id']);
+            $copy['journal_entry_id'] = $reversal->id;
+            $copy['journal_entry_detail_id'] = $detailMap[$line->journal_entry_detail_id] ?? null;
+            $copy['masa'] = max($masa, $line->masa);
+            $copy['credit_masa'] = $line->credit_masa === null ? null : max($masa, $line->credit_masa);
+            $copy['reference_document_number'] = $line->document_number ?? $line->reference_document_number;
+            $copy['cancels_tax_line_id'] = $line->id;
+
+            if ($document['type'] === 'nota_retur' && in_array($line->tax_type, ['ppn', 'ppnbm'], true) && $line->document_type === 'faktur') {
+                // Retur sections hold positive amounts and are subtracted; a nota retur is never credited.
+                $copy = array_merge($copy, ['document_type' => 'nota_retur', 'document_number' => $document['number'], 'credit_masa' => null,
+                    'document_date' => ($document['date'] === null ? $trxDate : Carbon::parse($document['date']))->toDateString(), 'cancels_tax_line_id' => null]);
+            } else {
+                foreach (['dpp', 'dpp_nilai_lain', 'amount'] as $field) {
+                    $copy[$field] = $line->{$field} === null ? null : Money::sub('0', (string) $line->{$field});
+                }
+                $copy['document_number'] = null;
+                $copy['document_date'] = null;
+            }
+            JournalTaxLine::create($copy);
+        }
+    }
+
+    /**
      * Create a manual journal entry: `details[] {account_id|account_code, type D/K, amount}` (>= 2 lines).
      * Optional: `post` (default true; false keeps a draft), `idempotency_key` (same semantics as
      * journalByMapping), `entity_id`, `branch_id`, and per line `project_id`, `cost_center_id`,
      * `counterparty_type`, `counterparty_id`, `currency_code`, `exchange_rate`, `amount_foreign`
-     * (amount may then be omitted: amount = amount_foreign x exchange_rate). Errors: ValidationException.
+     * (amount may then be omitted: amount = amount_foreign x exchange_rate), `tax_lines` (G3, as in journalByMapping).
+     * Errors: ValidationException.
      */
     public function journalManual(array $data)
     {
@@ -249,9 +340,11 @@ class JournalService
                 'status' => JournalStatus::DRAFT,
             ] + $this->headerAttributes($data));
 
-            // Lines first, then post: lines cannot be added to a posted journal.
-            foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            // Lines (and their tax lines) first, then post: lines cannot be added to a posted journal.
+            $items = collect($data['details'] ?? $data['items'] ?? [])->values();
+            foreach ($details as $index => $detail) {
+                $line = JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $items[$index]['tax_lines'] ?? [], $trxDate, "details.{$index}.tax_lines");
             }
 
             if ($post) {
@@ -275,6 +368,12 @@ class JournalService
             $journal = $this->lockedDraft($id);
             $before = $this->draftSnapshot($journal);
             $details = $this->buildManualLines($data);
+            // Tax lines hang on the lines being replaced: the update must restate them (G3), never drop them silently.
+            $items = collect($data['details'] ?? $data['items'] ?? [])->values();
+            $restatesTax = $items->contains(fn ($item) => is_array($item) && array_key_exists('tax_lines', $item));
+            if (! $restatesTax && JournalTaxLine::query()->where('journal_entry_id', $journal->id)->exists()) {
+                throw new TaxLinesRequiredException;
+            }
 
             $journal->update(array_filter([
                 'trx_date' => isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : null,
@@ -282,9 +381,12 @@ class JournalService
                 'description' => array_key_exists('description', $data) ? $data['description'] : null,
             ], fn ($value) => $value !== null) + $this->headerAttributes($data));
 
+            JournalTaxLine::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
             JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
-            foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            $trxDate = Carbon::parse($journal->getAttribute('trx_date'));
+            foreach ($details as $index => $detail) {
+                $line = JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $items[$index]['tax_lines'] ?? [], $trxDate, "details.{$index}.tax_lines");
             }
 
             AuditLog::record($journal, 'updated', $before, $this->draftSnapshot($journal));
@@ -294,7 +396,7 @@ class JournalService
         });
     }
 
-    /** @throws JournalNotDraftException */
+    /** Deleting a draft also deletes its tax lines (foreign key cascade). @throws JournalNotDraftException */
     public function deleteDraft($id): void
     {
         $this->transaction(function () use ($id) {
@@ -330,13 +432,18 @@ class JournalService
     }
 
     /**
-     * Reverse a posted journal with a mirror journal; the original becomes status `reversed`.
+     * Reverse a posted journal with a mirror journal; the original becomes status `reversed`. Its tax lines are
+     * mirrored in the reversal masa (= reversal date; an earlier, filed masa is never restated): by default a negated
+     * copy marking the cancellation (pembatalan, cancels_tax_line_id); with $options['tax_document'] =
+     * ['type' => 'nota_retur', 'number', 'date'] the PPN/PPnBM faktur lines become a nota retur instead.
      *
      * @param  ReversalDate|string|null  $date  original | today (default) | next_open_period | a Y-m-d date
      */
-    public function reverse($journalId, string $reason, ReversalDate|string|null $date = null)
+    public function reverse($journalId, string $reason, ReversalDate|string|null $date = null, array $options = [])
     {
-        return $this->transaction(function () use ($journalId, $reason, $date) {
+        $taxDocument = $this->reversalTaxDocument($options['tax_document'] ?? null);
+
+        return $this->transaction(function () use ($journalId, $reason, $date, $taxDocument) {
             // Row lock serializes concurrent reversals of the same journal.
             $journal = JournalEntry::query()->lockForUpdate()->find($journalId);
 
@@ -368,8 +475,9 @@ class JournalService
                 'branch_id' => $journal->branch_id,
             ]);
 
+            $detailMap = [];
             foreach ($journal->getRelation('details') as $detail) {
-                JournalEntryDetail::create([
+                $detailMap[$detail->id] = JournalEntryDetail::create([
                     'journal_entry_id' => $reversal->id,
                     'account_id' => $detail->account_id,
                     'debit' => Money::of($detail->getRawOriginal('credit') ?? 0),
@@ -383,8 +491,9 @@ class JournalService
                     'exchange_rate' => $detail->getRawOriginal('exchange_rate'),
                     'debit_foreign' => $detail->getRawOriginal('credit_foreign'),
                     'credit_foreign' => $detail->getRawOriginal('debit_foreign'),
-                ]);
+                ])->id;
             }
+            $this->reverseTaxLines($journal, $reversal, $trxDate, $detailMap, $taxDocument);
 
             $this->postJournal($reversal, false);
             $journal->unsetRelation('details')->update(['status' => JournalStatus::REVERSED, 'reversed_at' => now()]);

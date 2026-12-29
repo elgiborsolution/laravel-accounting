@@ -128,6 +128,32 @@ Breaking:
 - An empty classification field of an account with postings may only be filled with its category default.
 - `ReportService::applyBalances()` (protected) is now `static`; subclasses overriding it must declare it static.
 
+### Tax (G3)
+
+Run `php artisan migrate`. Migration `2026_12_30_000026` (after the G1 migrations) adds `acc_tax_codes` (master connection) and
+`acc_journal_tax_lines` (transaction connection), both with `tenant_id` and tenant-scoped unique keys.
+On MySQL/PostgreSQL it
+reinstalls the ledger guards so posted tax lines are frozen too (except filling a NULL document number/date); same
+privileges as `2026_12_30_000024`, skipped with `ACCOUNTING_DATABASE_GUARDS=false`. Tax code changes are audited. Then rerun the seeder (insert-missing, existing rows untouched):
+
+```bash
+php artisan accounting:coa:seed     # or db:seed --class=...AccountingSeeder
+```
+
+It adds the tax codes, the `TAX_*` services, the account `110709` (PPh Lebih Bayar / Klaim PPh Badan Lebih Bayar)
+and the roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`. On a chart without the template accounts, map those roles
+(`PUT account-roles/{role}`) before using the tax posting templates. Add the permissions
+`Accounting.TaxCodes.{View,Create,Edit}` and `Accounting.TaxReports.{View,Export}` to your permission sync. Optional
+config: `accounting.tax.rounding` (`ACCOUNTING_TAX_ROUNDING`), `accounting.tax.ppn_umum_kode_transaksi`
+(`ACCOUNTING_TAX_PPN_KODE`). Reference: [docs/tax.md](docs/tax.md).
+
+Breaking only if you already sent an item key named `tax_lines` to `journalByMapping()`: it was ignored, it is now
+validated and stored (an invalid entry rejects the journal with a 422).
+
+`JournalService::reverse()` takes an optional fourth argument (`['tax_document' => [...]]`, after G1's `$date`); a
+subclass overriding `reverse()` must add it. Reversals now copy the original's tax lines (negated) into the
+reversal masa.
+
 ## From 3.x to 4.0
 
 Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.

@@ -51,6 +51,24 @@ class AccountingService
         return app(StatementService::class);
     }
 
+    /** Tax calculator: ppn(), withholding(), pph21Monthly/Daily/Annual(), corporateIncomeTax(), pph25Installment(). */
+    public function tax(): TaxService
+    {
+        return app(TaxService::class);
+    }
+
+    /** Tax posting templates (sales/purchase with PPN, retur, PPN netting, withholding, payroll, PPh 25/29, deferred tax). */
+    public function taxPosting(): TaxPostingService
+    {
+        return app(TaxPostingService::class);
+    }
+
+    /** Tax reports: Rekap PPN / PPh masa, bukti potong register, rekonsiliasi fiskal, tax calendar. */
+    public function taxReports(): TaxReportService
+    {
+        return app(TaxReportService::class);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));
