@@ -32,10 +32,13 @@ class CsvLegacyJournalSource implements LegacyJournalSource
             if ($row['legacy_id'] === '' || $date === null) {
                 throw new InvalidArgumentException(Trans::get('integration.legacy.csv_row_invalid', ['line' => $line]));
             }
+            // Same amount rules as opening balances: plain digits, '.' decimals, no thousands separator.
             foreach (['debit', 'credit'] as $column) {
-                if (preg_match('/^\d{1,3}(\.\d{3})+$/', $row[$column])) {
+                $amount = Csv::amount($row[$column]);
+                if ($amount === null) {
                     throw new InvalidArgumentException(Trans::get('integration.csv.thousands', ['line' => $line, 'value' => $row[$column]]));
                 }
+                $row[$column] = $amount;
             }
             $groups[$row['legacy_id']] ??= ['date' => $date, 'description' => $row['description'] ?? null, 'entity' => $row['entity_id'] ?? null, 'branch' => $row['branch_id'] ?? null, 'lines' => []];
             $groups[$row['legacy_id']]['lines'][] = [

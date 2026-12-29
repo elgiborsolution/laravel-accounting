@@ -6,7 +6,7 @@ return [
         'unreadable' => 'File :file cannot be read.',
         'missing_columns' => 'File :file is missing required columns: :columns.',
         'semicolon' => 'File :file is separated by semicolons (;). Save it again as CSV with commas (,), or change the list separator in the regional settings.',
-        'thousands' => 'Line :line: amount :value uses a thousands separator. Write plain digits with a dot for decimals (e.g. 1500000 or 1500000.50).',
+        'thousands' => 'Line :line: amount :value is invalid (thousands separator, minus sign or not a number). Write plain digits with a dot for decimals (e.g. 1500000 or 1500000.50).',
     ],
 
     'opening_balance' => [

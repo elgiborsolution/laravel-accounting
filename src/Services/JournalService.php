@@ -75,6 +75,9 @@ class JournalService
     public function journalByMapping(array $data)
     {
         $this->assertCallerSourceType($data['source_type'] ?? null);
+        if ($lengthErrors = self::headerLengthErrors($data)) {
+            throw new InvalidJournalLineException(Arr::first($lengthErrors)[0]);
+        }
 
         return $this->idempotent($data, false, fn (array $keyAttributes) => $this->createJournalByMapping($data, $keyAttributes));
     }
@@ -314,6 +317,9 @@ class JournalService
     public function journalManual(array $data)
     {
         self::assertManualSourceType($data['source_type'] ?? null);
+        if ($lengthErrors = self::headerLengthErrors($data)) {
+            throw ValidationException::withMessages($lengthErrors);
+        }
 
         return $this->createManual($data);
     }
@@ -329,6 +335,23 @@ class JournalService
         }
 
         return $this->createManual(['source_type' => $sourceType] + $data);
+    }
+
+    /** Header string columns and their sizes: longer input is a 422, not a database error (MySQL strict mode). */
+    protected const HEADER_MAX_LENGTHS = ['source_type' => 100, 'source_id' => 64, 'reference_no' => 100];
+
+    /** @return array<string, list<string>> field => [message] */
+    protected static function headerLengthErrors(array $data): array
+    {
+        $errors = [];
+        foreach (self::HEADER_MAX_LENGTHS as $field => $max) {
+            $value = $data[$field] ?? null;
+            if ($value !== null && (! is_scalar($value) || mb_strlen((string) $value) > $max)) {
+                $errors[$field] = [__('validation.max.string', ['attribute' => str_replace('_', ' ', $field), 'max' => $max])];
+            }
+        }
+
+        return $errors;
     }
 
     /** Reserved types (except the default MANUAL_JOURNAL) are refused from callers, like journalByMapping(). */
@@ -393,6 +416,10 @@ class JournalService
      */
     public function updateDraft($id, array $data): JournalEntry
     {
+        if ($lengthErrors = self::headerLengthErrors($data)) {
+            throw ValidationException::withMessages($lengthErrors);
+        }
+
         return $this->transaction(function () use ($id, $data) {
             $journal = $this->lockedDraft($id);
             $before = $this->draftSnapshot($journal);

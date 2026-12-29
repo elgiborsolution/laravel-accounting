@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\JournalPosted;
 use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -176,6 +177,26 @@ class JournalLifecycleTest extends TestCase
         $this->assertSame('POS_SHIFT', $journals->journalManual($this->payload(['source_type' => 'POS_SHIFT']))->source_type);
         $this->expectException(\InvalidArgumentException::class);
         $journals->journalManualForPackage('YEAR_END_CLOSING', $this->payload());
+    }
+
+    public function test_header_fields_longer_than_their_columns_are_422(): void
+    {
+        $journals = app(JournalService::class);
+        foreach (['source_id' => 65, 'source_type' => 101, 'reference_no' => 101] as $field => $length) {
+            try {
+                $journals->journalManual($this->payload([$field => str_repeat('x', $length)]));
+                $this->fail("{$field} of {$length} chars accepted.");
+            } catch (ValidationException $e) {
+                $this->assertSame([$field], array_keys($e->errors()));
+            }
+        }
+        $this->assertSame(64, strlen($journals->journalManual($this->payload(['source_id' => str_repeat('x', 64)]))->source_id));
+
+        $this->seedSaleService();
+        $this->expectException(InvalidJournalLineException::class);
+        $journals->journalByMapping(['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'source_id' => str_repeat('x', 65), 'items' => [
+            ['mapping_key' => 'sale_cash_d', 'amount' => 1], ['mapping_key' => 'sale_revenue_k', 'amount' => 1],
+        ]]);
     }
 
     public function test_manual_idempotency_ignores_spelled_out_defaults(): void

@@ -2,11 +2,13 @@
 
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
+use ESolution\LaravelAccounting\Contracts\LegacyJournalSource;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Services\LegacyImportService;
 use ESolution\LaravelAccounting\Support\Legacy\CsvLegacyJournalSource;
+use ESolution\LaravelAccounting\Support\Legacy\LegacyJournal;
 use ESolution\LaravelAccounting\Support\Legacy\QueryLegacyJournalSource;
 use ESolution\LaravelAccounting\Testing\InteractsWithLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
@@ -140,19 +142,34 @@ class LegacyImportTest extends TestCase
 
     public function test_invalid_amount_and_impossible_date_fail(): void
     {
-        $file = tempnam(sys_get_temp_dir(), 'legacy').'.csv';
-        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-1,2026-03-01,1-1100,abc,0\nX-1,2026-03-01,3-1000,0,100\n");
-        $report = $this->import(['source' => $file]);
-        $this->assertSame(1, $report['exit']);
+        // Any source: a journal with an unreadable amount is failed and fails its period's verification.
+        $source = new class implements LegacyJournalSource
+        {
+            public function name(): string
+            {
+                return 'mem';
+            }
+
+            public function journals(?string $from = null, ?string $to = null): iterable
+            {
+                yield new LegacyJournal('X-1', '2026-03-01', null, [['account_code' => '1-1100', 'debit' => 'abc', 'credit' => '0'], ['account_code' => '3-1000', 'debit' => '0', 'credit' => '100']]);
+            }
+        };
+        $report = app(LegacyImportService::class)->import($source, app(LegacyImportService::class)->loadMap(self::MAP));
         $this->assertSame(['X-1'], array_column($report['failed'], 'legacy_id'));
         $period = collect($report['verification'])->firstWhere('period', '2026-03');
         $this->assertFalse($period['ok'], 'A journal with an invalid amount must fail its period.');
         $this->assertSame('X-1', $period['problems'][0]['legacy_id']);
 
-        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-2,2026-02-30,1-1100,100,0\nX-2,2026-02-30,3-1000,0,100\n");
-        $this->assertSame(1, $this->import(['source' => $file])['exit']);
+        // CSV: the opening-balance amount rules, with the file line. "150.000" is never read as 150.
+        $file = tempnam(sys_get_temp_dir(), 'legacy').'.csv';
+        foreach (['150.000', '1.500.000,00', '-100', 'abc'] as $bad) {
+            file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-3,2026-03-02,1-1100,100,0\nX-3,2026-03-02,3-1000,0,{$bad}\n");
+            $this->assertSame(1, Artisan::call('accounting:import-legacy', ['source' => $file, '--source-name' => 'kasir-lama', '--map' => self::MAP]));
+            $this->assertStringContainsString('Baris 3', Artisan::output(), $bad);
+        }
 
-        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-3,2026-03-02,1-1100,150.000,0\nX-3,2026-03-02,3-1000,0,150.000\n");
+        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-2,2026-02-30,1-1100,100,0\nX-2,2026-02-30,3-1000,0,100\n");
         $this->assertSame(1, $this->import(['source' => $file])['exit']);
         $this->assertSame(0, JournalEntry::query()->count());
         unlink($file);

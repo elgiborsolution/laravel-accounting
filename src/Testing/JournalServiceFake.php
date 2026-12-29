@@ -62,6 +62,9 @@ class JournalServiceFake extends JournalService
     public function journalByMapping(array $data)
     {
         $this->assertCallerSourceType($data['source_type'] ?? null);
+        if ($lengthErrors = self::headerLengthErrors($data)) {
+            throw new InvalidJournalLineException(reset($lengthErrors)[0]);
+        }
         if ($replay = $this->recordedReplay($data)) {
             return $replay;
         }
@@ -139,6 +142,9 @@ class JournalServiceFake extends JournalService
     public function journalManual(array $data)
     {
         self::assertManualSourceType($data['source_type'] ?? null);
+        if ($lengthErrors = self::headerLengthErrors($data)) {
+            throw ValidationException::withMessages($lengthErrors);
+        }
 
         return $this->recordManual($data);
     }

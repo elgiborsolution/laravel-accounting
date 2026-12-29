@@ -6,7 +6,7 @@ return [
         'unreadable' => 'File :file tidak dapat dibaca.',
         'missing_columns' => 'File :file tidak memiliki kolom wajib: :columns.',
         'semicolon' => 'File :file memakai pemisah titik koma (;). Simpan ulang sebagai CSV dengan pemisah koma (,), atau ubah pemisah daftar di pengaturan regional.',
-        'thousands' => 'Baris :line: jumlah :value memakai pemisah ribuan. Tulis angka polos dengan titik untuk desimal (contoh 1500000 atau 1500000.50).',
+        'thousands' => 'Baris :line: jumlah :value tidak valid (pemisah ribuan, minus, atau bukan angka). Tulis angka polos dengan titik untuk desimal (contoh 1500000 atau 1500000.50).',
     ],
 
     'opening_balance' => [
