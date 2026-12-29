@@ -16,7 +16,7 @@ class ServiceSeeder extends Seeder
         $services = $this->loadLocalizedSeederData('services.php');
 
         foreach ($services as $service) {
-            Service::updateOrCreate(
+            $this->seedRow(Service::class,
                 ['service_code' => $service['service_code']],
                 [
                     'service_name' => $service['service_name'],

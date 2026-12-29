@@ -2,11 +2,14 @@
 
 namespace ESolution\LaravelAccounting\Repositories;
 
+use ESolution\LaravelAccounting\Support\DateRange;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Service;
+use ESolution\LaravelAccounting\Support\Dimensions;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class JournalRepository
@@ -101,20 +104,28 @@ class JournalRepository
         return $journal;
     }
 
-    public function getPostedDetailsByAccount(string $accountId, string $startDate, string $endDate): Collection
+    /** Ledger (posted and reversed) lines of an account in a date range, optionally one dimension slice. */
+    public function getPostedDetailsByAccount(string $accountId, string $startDate, string $endDate, array $filters = []): Collection
     {
         $prefix = config('accounting.table_prefix', 'acc_');
+        $headers = $prefix.'journal_entries';
+        $lines = $prefix.'journal_entry_details';
 
-        return JournalEntryDetail::query()
-            ->select($prefix.'journal_entry_details.*')
-            ->join($prefix.'journal_entries', $prefix.'journal_entries.id', '=', $prefix.'journal_entry_details.journal_entry_id')
-            ->where('account_id', $accountId)
-            ->whereDate($prefix.'journal_entries.trx_date', '>=', $startDate)
-            ->whereDate($prefix.'journal_entries.trx_date', '<=', $endDate)
-            ->where($prefix.'journal_entries.status', JournalStatus::POSTED->value)
-            ->orderBy($prefix.'journal_entries.trx_date')
-            ->orderBy($prefix.'journal_entries.journal_no')
-            ->orderBy($prefix.'journal_entry_details.created_at')
+        $query = JournalEntryDetail::query()
+            ->select($lines.'.*')
+            ->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+            ->where($lines.'.account_id', $accountId)
+            ->whereIn($headers.'.status', JournalStatus::ledgerValues());
+        DateRange::apply($query, $headers.'.trx_date', $startDate, $endDate);
+
+        foreach (Dimensions::onlyKnown($filters) as $column => $value) {
+            $query->where((Dimensions::level($column) === 'header' ? $headers : $lines).'.'.$column, $value);
+        }
+
+        return $query
+            ->orderBy($headers.'.trx_date')
+            ->orderBy($headers.'.journal_no')
+            ->orderBy($lines.'.created_at')
             ->get();
     }
 }

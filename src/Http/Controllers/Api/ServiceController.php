@@ -13,6 +13,7 @@ use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ServiceController extends BaseController
 {
@@ -42,7 +43,7 @@ class ServiceController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $validated = $request->validate([
-            'service_code' => ['required', 'string', 'max:100', Rule::unique(Service::validationTable(), 'service_code')],
+            'service_code' => ['required', 'string', 'max:100', Service::uniqueRule('service_code')],
             'service_name' => 'required|string|max:200',
             'module_name' => 'required|string|max:100',
             'description' => 'nullable|string',
@@ -51,7 +52,7 @@ class ServiceController extends BaseController
             'mappings.*.mapping_key' => 'required|string|max:150',
             'mappings.*.mapping_name' => 'required|string|max:200',
             'mappings.*.position' => 'required|in:D,K',
-            'mappings.*.account_id' => ['nullable', Rule::exists(Account::validationTable(), 'id')],
+            'mappings.*.account_id' => ['nullable', Account::existsRule()],
             'mappings.*.sequence_no' => 'nullable|integer',
             'mappings.*.is_dynamic' => 'nullable|boolean',
             'mappings.*.is_required' => 'nullable|boolean',
@@ -117,17 +118,17 @@ class ServiceController extends BaseController
         $service = Service::findOrFail($id);
 
         $validated = $request->validate([
-            'service_code' => ['nullable', 'string', 'max:100', Rule::unique(Service::validationTable(), 'service_code')->ignore($id)],
+            'service_code' => ['nullable', 'string', 'max:100', Service::uniqueRule('service_code')->ignore($id)],
             'service_name' => 'nullable|string|max:200',
             'module_name' => 'nullable|string|max:100',
             'description' => 'nullable|string',
             'status' => 'nullable|boolean',
             'mappings' => 'nullable|array',
-            'mappings.*.id' => ['nullable', Rule::exists(ServiceAccount::validationTable(), 'id')],
+            'mappings.*.id' => ['nullable', ServiceAccount::existsRule()],
             'mappings.*.mapping_key' => 'required|string|max:150',
             'mappings.*.mapping_name' => 'required|string|max:200',
             'mappings.*.position' => 'required|in:D,K',
-            'mappings.*.account_id' => ['nullable', Rule::exists(Account::validationTable(), 'id')],
+            'mappings.*.account_id' => ['nullable', Account::existsRule()],
             'mappings.*.sequence_no' => 'nullable|integer',
             'mappings.*.is_dynamic' => 'nullable|boolean',
             'mappings.*.is_required' => 'nullable|boolean',
@@ -148,8 +149,12 @@ class ServiceController extends BaseController
                 $existingMappingIds = [];
                 foreach ($validated['mappings'] as $mappingData) {
                     if (isset($mappingData['id'])) {
-                        $mapping = ServiceAccount::where('service_id', $service->id)->findOrFail($mappingData['id']);
-                        $mapping->update($mappingData);
+                        // Only this service's mappings: an id of another service's mapping must not be editable here.
+                        $mapping = ServiceAccount::query()->where('service_id', $service->id)->find($mappingData['id']);
+                        if (! $mapping) {
+                            throw ValidationException::withMessages(['mappings' => ['The selected mapping does not belong to this service.']]);
+                        }
+                        $mapping->update(collect($mappingData)->except('service_id')->all());
                         $existingMappingIds[] = $mapping->id;
                     } else {
                         $newMapping = ServiceAccount::create($mappingData + ['service_id' => $service->id]);
@@ -157,9 +162,11 @@ class ServiceController extends BaseController
                     }
                 }
                 // Delete mappings not in the request
+                // One by one so every removal is audited.
                 ServiceAccount::where('service_id', $service->id)
                     ->whereNotIn('id', $existingMappingIds)
-                    ->delete();
+                    ->get()
+                    ->each->delete();
             }
 
             $service = app(ServiceRepository::class)->loadMappings($service);

@@ -4,6 +4,15 @@ namespace ESolution\LaravelAccounting\Services;
 
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Enums\PeriodStatus;
+use ESolution\LaravelAccounting\Events\PeriodClosed;
+use ESolution\LaravelAccounting\Events\PeriodReopened;
+use ESolution\LaravelAccounting\Events\YearClosed;
+use ESolution\LaravelAccounting\Events\YearReopened;
+use ESolution\LaravelAccounting\Exceptions\PeriodStateException;
+use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\Trans;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
 use ESolution\LaravelAccounting\Exceptions\FiscalYearClosedException;
 use ESolution\LaravelAccounting\Exceptions\FiscalYearNotClosableException;
@@ -18,7 +27,6 @@ use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\Money;
-use Exception;
 use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -60,26 +68,80 @@ class ClosingService
     }
 
     /**
-     * Perform monthly closing.
+     * Soft-close a month: regular postings are refused, users with accounting.permissions.periods.post_soft_closed
+     * may still post (adjusting entries). No snapshots; closeMonth() later makes it a hard close.
+     *
+     * @throws PeriodStateException when the month is already soft-closed or closed
+     */
+    public function softCloseMonth($year, $month, $userId = null): FiscalPeriod
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
+            app(FiscalPeriodService::class)->ensureForDate(Carbon::create((int) $year, (int) $month, 1));
+            $period = $this->lockPeriod($year, $month);
+
+            if ($period->status() !== PeriodStatus::OPEN) {
+                throw new PeriodStateException(Trans::get($period->is_closed ? 'messages.period_already_closed' : 'messages.period_already_soft_closed', ['period' => $this->label($year, $month)]));
+            }
+
+            $period->update(['soft_closed_at' => now(), 'soft_closed_by' => $userId === null ? null : (string) $userId]);
+
+            event(new PeriodClosed($period, PeriodStatus::SOFT_CLOSED, $userId === null ? null : (string) $userId, AccountingTenancy::current()));
+            $this->clearCache();
+
+            return $period;
+        });
+    }
+
+    /**
+     * Status of every month of a fiscal year (created on demand), with the year's closing state.
+     *
+     * @return array{fiscal_year: int, year_closed: bool, periods: list<array<string, mixed>>}
+     */
+    public function periodStatuses(int $fiscalYear): array
+    {
+        [$start, $end] = $this->fiscalYearRange($fiscalYear);
+        $periods = [];
+
+        for ($month = $start->copy(); $month->lte($end); $month->addMonth()) {
+            $period = app(FiscalPeriodService::class)->ensureForDate($month);
+            $status = $period->status();
+            $periods[] = [
+                'year' => (int) $period->year,
+                'month' => (int) $period->month,
+                'start_date' => $period->start_date?->toDateString(),
+                'end_date' => $period->end_date?->toDateString(),
+                'status' => $status->value,
+                'status_label' => $status->label(),
+                'closed_at' => $period->closed_at?->toIso8601String(),
+                'closed_by' => $period->closed_by,
+                'soft_closed_at' => $period->soft_closed_at?->toIso8601String(),
+                'soft_closed_by' => $period->soft_closed_by,
+            ];
+        }
+
+        return [
+            'fiscal_year' => $fiscalYear,
+            'year_closed' => FiscalYearClosing::where('fiscal_year', $fiscalYear)->exists(),
+            'periods' => $periods,
+        ];
+    }
+
+    /**
+     * Hard-close a month (tutup buku): snapshot every account's balance into acc_monthly_balances and refuse
+     * all further postings. A soft-closed month can be closed.
+     *
+     * @throws PeriodStateException|UnbalancedJournalException
      */
     public function closeMonth($year, $month, $userId = null)
     {
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create($year, $month, 1));
 
-            // 1. Validate fiscal period exists
             // Row lock: postings into this period wait until the close commits.
-            $period = FiscalPeriod::where('year', $year)
-                ->where('month', $month)
-                ->lockForUpdate()
-                ->first();
-
-            if (! $period) {
-                throw new Exception("Fiscal period {$year}-{$month} not found");
-            }
+            $period = $this->lockPeriod($year, $month);
 
             if ($period->is_closed) {
-                throw new Exception("Fiscal period {$year}-{$month} is already closed");
+                throw new PeriodStateException(Trans::get('messages.period_already_closed', ['period' => $this->label($year, $month)]));
             }
 
             // 2. Validate journals are balanced
@@ -87,14 +149,16 @@ class ClosingService
             $detailTable = $this->journalDetailTable();
             $journalTableWrapped = $this->wrapTable($this->journalTableRaw());
             $detailTableWrapped = $this->wrapTable($this->journalDetailTableRaw());
+            // Sargable date range (whereYear/whereMonth would defeat the trx_date index).
+            // Half-open range: correct where SQLite stores dates as "Y-m-d H:i:s" (see DateRange).
+            $range = [$period->start_date->toDateString(), $period->end_date->copy()->addDay()->toDateString()];
 
             $db = DB::connection($this->transactionConnection());
 
-            $totals = $db->table($journalTable)
+            $totals = AccountingTenancy::scope($db->table($journalTable), $journalTable)
                 ->join($detailTable, "{$journalTable}.id", '=', "{$detailTable}.journal_entry_id")
-                ->whereYear("{$journalTable}.trx_date", $year)
-                ->whereMonth("{$journalTable}.trx_date", $month)
-                ->where("{$journalTable}.status", JournalStatus::POSTED->value)
+                ->where("{$journalTable}.trx_date", '>=', $range[0])->where("{$journalTable}.trx_date", '<', $range[1])
+                ->whereIn("{$journalTable}.status", JournalStatus::ledgerValues())
                 ->select(
                     DB::raw("SUM({$detailTableWrapped}.debit) as total_debit"),
                     DB::raw("SUM({$detailTableWrapped}.credit) as total_credit")
@@ -105,7 +169,7 @@ class ClosingService
             $totalCredit = Money::of($totals->total_credit ?? 0);
 
             if (Money::cmp($totalDebit, $totalCredit) !== 0) {
-                throw new Exception("Journals are not balanced for the period {$year}-{$month}. Total Debit: {$totalDebit}, Total Credit: {$totalCredit}");
+                throw new UnbalancedJournalException(Trans::get('messages.period_unbalanced', ['period' => $this->label($year, $month), 'debit' => $totalDebit, 'credit' => $totalCredit]));
             }
 
             // 3. Get all accounts with their category types
@@ -119,11 +183,10 @@ class ClosingService
                 ->map(fn (array $balance) => $balance['opening_balance']);
 
             // 5. Get current month activity grouped by account
-            $activities = $db->table($journalTable)
+            $activities = AccountingTenancy::scope($db->table($journalTable), $journalTable)
                 ->join($detailTable, "{$journalTable}.id", '=', "{$detailTable}.journal_entry_id")
-                ->whereYear("{$journalTable}.trx_date", $year)
-                ->whereMonth("{$journalTable}.trx_date", $month)
-                ->where("{$journalTable}.status", JournalStatus::POSTED->value)
+                ->where("{$journalTable}.trx_date", '>=', $range[0])->where("{$journalTable}.trx_date", '<', $range[1])
+                ->whereIn("{$journalTable}.status", JournalStatus::ledgerValues())
                 ->groupBy("{$detailTable}.account_id")
                 ->select(
                     "{$detailTable}.account_id",
@@ -173,6 +236,7 @@ class ClosingService
                 'closed_by' => $userId === null ? null : (string) $userId,
             ]);
 
+            event(new PeriodClosed($period, PeriodStatus::CLOSED, $userId === null ? null : (string) $userId, AccountingTenancy::current()));
             $this->clearCache();
 
             return $period;
@@ -212,28 +276,34 @@ class ClosingService
     }
 
     /**
-     * Reopen a closed month.
+     * Reopen a soft-closed or closed month (to open).
+     *
+     * @throws PeriodStateException|FiscalYearClosedException
      */
     public function reopenMonth($year, $month, $userId = null)
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month) {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
-            $period = FiscalPeriod::where('year', $year)
-                ->where('month', $month)
-                ->lockForUpdate()
-                ->first();
+            $period = $this->lockPeriod($year, $month);
 
             $fiscalYear = $this->fiscalYearOf(Carbon::create((int) $year, (int) $month, 1));
             if (FiscalYearClosing::where('fiscal_year', $fiscalYear)->lockForUpdate()->exists()) {
                 throw new FiscalYearClosedException("Fiscal year {$fiscalYear} is closed. Reopen the year first.");
             }
 
-            if (! $period) {
-                throw new Exception("Fiscal period {$year}-{$month} not found");
+            $previous = $period->status();
+
+            if ($previous === PeriodStatus::OPEN) {
+                throw new PeriodStateException(Trans::get('messages.period_not_closed', ['period' => $this->label($year, $month)]));
             }
 
-            if (! $period->is_closed) {
-                throw new Exception("Fiscal period {$year}-{$month} is not closed");
+            if ($previous === PeriodStatus::SOFT_CLOSED) {
+                $period->update(['soft_closed_at' => null, 'soft_closed_by' => null]);
+
+                event(new PeriodReopened($period, $previous, $userId === null ? null : (string) $userId, AccountingTenancy::current()));
+                $this->clearCache();
+
+                return $period;
             }
 
             // Check if any subsequent months are closed
@@ -245,13 +315,15 @@ class ClosingService
             })->where('is_closed', true)->exists();
 
             if ($subsequentClosed) {
-                throw new Exception('Cannot reopen this month because subsequent months are already closed. Please reopen them first.');
+                throw new PeriodStateException(Trans::get('messages.period_later_closed', ['period' => $this->label($year, $month)]));
             }
 
             $period->update([
                 'is_closed' => false,
                 'closed_at' => null,
                 'closed_by' => null,
+                'soft_closed_at' => null,
+                'soft_closed_by' => null,
             ]);
 
             // Snapshots of this and later months are stale once postings are allowed again;
@@ -263,6 +335,7 @@ class ClosingService
                 })
                 ->delete();
 
+            event(new PeriodReopened($period, $previous, $userId === null ? null : (string) $userId, AccountingTenancy::current()));
             $this->clearCache();
 
             return $period;
@@ -341,6 +414,7 @@ class ClosingService
                 throw new FiscalYearClosedException("Fiscal year {$fiscalYear} is already closed.");
             }
 
+            event(new YearClosed($closing, AccountingTenancy::current()));
             $this->clearCache();
 
             return $closing;
@@ -368,9 +442,11 @@ class ClosingService
                     ->all();
 
                 $reversal = $this->postClosingJournal($original->trx_date, $lines, 'Reversal of '.$original->journal_no, $original->reference_no, $original);
+                $original->update(['status' => JournalStatus::REVERSED, 'reversed_at' => now()]);
             }
 
             $closing->delete();
+            event(new YearReopened($fiscalYear, $reversal, AccountingTenancy::current()));
             $this->clearCache();
 
             return $reversal;
@@ -557,10 +633,22 @@ class ClosingService
 
     protected function getTenantId(): ?string
     {
-        if (function_exists('tenancy') && tenancy()->initialized) {
-            return tenancy()->tenant->id;
+        return AccountingTenancy::current();
+    }
+
+    protected function lockPeriod($year, $month): FiscalPeriod
+    {
+        $period = FiscalPeriod::where('year', $year)->where('month', $month)->lockForUpdate()->first();
+
+        if (! $period) {
+            throw new PeriodStateException(Trans::get('messages.period_not_found', ['period' => $this->label($year, $month)]));
         }
 
-        return null;
+        return $period;
+    }
+
+    protected function label($year, $month): string
+    {
+        return sprintf('%04d-%02d', (int) $year, (int) $month);
     }
 }

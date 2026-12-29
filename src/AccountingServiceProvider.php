@@ -11,7 +11,11 @@ use ESolution\LaravelAccounting\Support\Roles\DatabaseAccountRoleResolver;
 use ESolution\LaravelAccounting\Services\AccountBalanceService;
 use ESolution\LaravelAccounting\Services\AccountingService;
 use ESolution\LaravelAccounting\Services\ClosingService;
+use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
 use ESolution\LaravelAccounting\Services\CoaService;
+use ESolution\LaravelAccounting\Services\DailyBalanceService;
+use ESolution\LaravelAccounting\Support\AllowAllJournalApprovalGate;
+use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Services\FiscalPeriodService;
 use ESolution\LaravelAccounting\Services\JournalService;
 use ESolution\LaravelAccounting\Services\MappingService;
@@ -75,6 +79,16 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(AccountRoleService::class, fn ($app) => new AccountRoleService($app->make(AccountRoleResolver::class)));
         $this->app->singleton(CoaInstaller::class, fn () => new CoaInstaller);
         $this->app->singleton(StatementService::class, fn () => new StatementService);
+        $this->app->singleton(DailyBalanceService::class, fn ($app) => new DailyBalanceService(
+            $app->make(AccountingConnectionResolver::class),
+            $app->make(AccountingTableResolver::class)
+        ));
+        $this->app->singleton(LedgerDatabaseGuards::class, fn ($app) => new LedgerDatabaseGuards(
+            $app->make(AccountingConnectionResolver::class),
+            $app->make(AccountingTableResolver::class)
+        ));
+        // No approval step by default; bind your own JournalApprovalGate to require one.
+        $this->app->bindIf(JournalApprovalGate::class, AllowAllJournalApprovalGate::class);
 
         // Register services
         $this->app->singleton(AccountingService::class, function ($app) {
@@ -172,7 +186,15 @@ class AccountingServiceProvider extends ServiceProvider
 
         // Load migrations
         if ($this->app->runningInConsole()) {
-            $this->commands([Console\CloseYearCommand::class, Console\InstallCommand::class, Console\SeedCoaCommand::class, Console\MigrateCoaCommand::class]);
+            $this->commands([
+                Console\CloseYearCommand::class,
+                Console\CloseMonthCommand::class,
+                Console\InstallCommand::class,
+                Console\RebuildBalancesCommand::class,
+                Console\SeedCommand::class,
+                Console\SeedCoaCommand::class,
+                Console\MigrateCoaCommand::class,
+            ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
 

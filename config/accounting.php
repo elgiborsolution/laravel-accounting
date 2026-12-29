@@ -61,6 +61,107 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Language of messages and labels
+    |--------------------------------------------------------------------------
+    |
+    | Locale of the package's own messages and enum labels (lang/id, lang/en).
+    | Indonesian by default; null follows the app locale (id or en, else id).
+    |
+    */
+    'locale' => env('ACCOUNTING_LOCALE', 'id'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tenancy mode
+    |--------------------------------------------------------------------------
+    |
+    | - connection (default): one database (connection) per tenant, as in 4.x;
+    |   tenant_id stays '' on every row.
+    | - column: one shared database; every row carries tenant_id (the key from
+    |   laravel-support's TenantResolver::current()), every query is scoped to it
+    |   and every unique key is per tenant. No tenant resolved = refused
+    |   (TenantRequiredException), never "all tenants". Jobs and commands name the
+    |   tenant with TenantResolver::runAs() / --tenant.
+    |
+    */
+    'tenancy' => [
+        'mode' => env('ACCOUNTING_TENANCY_MODE', 'connection'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Dimensions and currency
+    |--------------------------------------------------------------------------
+    |
+    | Optional analysis dimensions stored on journals: header entity_id (legal
+    | entity / PT) and branch_id; line project_id, cost_center_id and
+    | counterparty_type + counterparty_id; line currency_code, exchange_rate and
+    | foreign amounts. Set a dimension to false to ignore it on input. Labels come
+    | from lang/{id,en}/dimensions.php (publish the lang files to rename them).
+    |
+    */
+    'dimensions' => [
+        'entity' => true,
+        'branch' => true,
+        'project' => true,
+        'cost_center' => true,
+        'counterparty' => true,
+        'currency' => true,
+    ],
+
+    'currency' => [
+        // ISO 4217 code of the ledger (book) currency. Debit/credit are always in this currency.
+        'base' => env('ACCOUNTING_BASE_CURRENCY', 'IDR'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Daily balances
+    |--------------------------------------------------------------------------
+    |
+    | acc_daily_balances holds posted debit/credit per account x date x the
+    | dimensions below, maintained when a journal is posted, so balances and
+    | reports never rescan journal lines. Allowed: entity, branch, project,
+    | cost_center. After changing this list run `php artisan accounting:rebuild-balances`.
+    | A report filtered by a dimension that is not listed reads journal lines.
+    |
+    */
+    'daily_balances' => [
+        'dimensions' => ['entity', 'branch'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Integrity
+    |--------------------------------------------------------------------------
+    |
+    | database_guards: on MySQL and PostgreSQL the migrations add CHECK
+    | constraints on journal line amounts and triggers that refuse UPDATE/DELETE
+    | of posted journals and their lines (SQLite: model guards only). MySQL with
+    | binary logging needs the TRIGGER privilege plus SUPER or
+    | log_bin_trust_function_creators=1; set false only if you cannot grant it.
+    |
+    */
+    'integrity' => [
+        'database_guards' => env('ACCOUNTING_DATABASE_GUARDS', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Seeding
+    |--------------------------------------------------------------------------
+    |
+    | Seeders only insert missing rows; existing accounts, names and mappings are
+    | never overwritten. `php artisan accounting:seed --sync` sets sync to true
+    | for that run and resets seeded rows to the package defaults.
+    |
+    */
+    'seeding' => [
+        'sync' => false,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Fiscal Settings
     |--------------------------------------------------------------------------
     |
@@ -182,6 +283,9 @@ return [
         'journals' => [
             'view' => 'Accounting.Journals.View',
             'create' => 'Accounting.Journals.Create',
+            'edit' => 'Accounting.Journals.Edit',
+            'delete' => 'Accounting.Journals.Delete',
+            'post' => 'Accounting.Journals.Post',
             'reverse' => 'Accounting.Journals.Reverse',
         ],
         'reports' => [
@@ -193,8 +297,16 @@ return [
             'edit' => 'Accounting.Roles.Edit',
         ],
         'periods' => [
+            'view' => 'Accounting.Periods.View',
+            'close' => 'Accounting.Periods.Close',
+            'reopen' => 'Accounting.Periods.Reopen',
+            // Not a route: lets a user post into a soft-closed month (adjusting entries).
+            'post_soft_closed' => 'Accounting.Periods.PostSoftClosed',
             'close_year' => 'Accounting.Periods.CloseYear',
             'reopen_year' => 'Accounting.Periods.ReopenYear',
+        ],
+        'audit_logs' => [
+            'view' => 'Accounting.AuditLogs.View',
         ],
     ],
 

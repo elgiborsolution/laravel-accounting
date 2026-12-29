@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Services;
 
+use ESolution\LaravelAccounting\Support\DateRange;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Models\MonthlyBalance;
@@ -9,6 +10,8 @@ use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\Dimensions;
 use ESolution\LaravelAccounting\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,9 +31,9 @@ class AccountBalanceService
     /**
      * Balances per account for a month as exact decimal strings (API output); same as getExactBalances().
      */
-    public function getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection
+    public function getBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection
     {
-        return $this->getExactBalances($accountIds, $year, $month);
+        return $this->getExactBalances($accountIds, $year, $month, $filters);
     }
 
     /**
@@ -38,8 +41,12 @@ class AccountBalanceService
      * opening_balance, total_debit, total_credit, ending_balance (normal-side signed).
      * Uses the closed monthly snapshot when present, otherwise the latest earlier
      * snapshot plus posted journal lines, so open months are always current.
+     *
+     * $filters (dimension column => value, see Support\Dimensions::filters()): balances of that slice only,
+     * from acc_daily_balances (or journal lines for untracked dimensions); monthly snapshots are per account
+     * and are not used then.
      */
-    public function getExactBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection
+    public function getExactBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection
     {
         $accountIds = collect($accountIds)
             ->filter()
@@ -57,6 +64,10 @@ class AccountBalanceService
 
         $accountRecords = $this->accounts->findManyByIds($accountIds);
         $categoryTypes = $this->categories->allOrdered()->pluck('type', 'id');
+
+        if (($filters = Dimensions::onlyKnown($filters)) !== []) {
+            return $this->filteredBalances($accountIds, $accountRecords, $categoryTypes, $periodStart, $periodEnd, $filters);
+        }
 
         $currentBalances = MonthlyBalance::query()
             ->whereIn('account_id', $accountIds)
@@ -138,6 +149,33 @@ class AccountBalanceService
         });
     }
 
+    /** Balances of a dimension slice: everything from movement totals, no snapshots. */
+    protected function filteredBalances(Collection $accountIds, Collection $accountRecords, Collection $categoryTypes, Carbon $periodStart, Carbon $periodEnd, array $filters): Collection
+    {
+        $earliest = $this->periods->resolveEarliestJournalDate();
+        $before = $earliest && $earliest->lt($periodStart)
+            ? $this->loadJournalTotals($accountIds->all(), $earliest, $periodStart->copy()->subDay()->endOfDay(), [], $filters)
+            : collect();
+        $current = $this->loadJournalTotals($accountIds->all(), $periodStart, $periodEnd, [], $filters);
+
+        return $accountIds->mapWithKeys(function (string $accountId) use ($accountRecords, $categoryTypes, $before, $current) {
+            $isDebitNormal = in_array($this->normalizeCategoryType($categoryTypes->get($accountRecords->get($accountId)?->category_id, 'ASSET')), ['ASSET', 'EXPENSE'], true);
+            $prior = $before->get($accountId);
+            $now = $current->get($accountId);
+
+            $opening = Money::applyMovement(Money::of(0), Money::of($prior->total_debit ?? 0), Money::of($prior->total_credit ?? 0), $isDebitNormal);
+            $debit = Money::of($now->total_debit ?? 0);
+            $credit = Money::of($now->total_credit ?? 0);
+
+            return [$accountId => [
+                'opening_balance' => $opening,
+                'total_debit' => $debit,
+                'total_credit' => $credit,
+                'ending_balance' => Money::applyMovement($opening, $debit, $credit, $isDebitNormal),
+            ]];
+        });
+    }
+
     protected function loadPreviousBalances(Collection $accountIds, int $year, int $month): Collection
     {
         if ($accountIds->isEmpty()) {
@@ -192,10 +230,12 @@ class AccountBalanceService
     }
 
     /**
-     * Posted debit/credit sums per account in a date range.
-     * $excludeSourceTypes drops journals by source_type (e.g. YEAR_END_CLOSING for P&L / cash flow).
+     * Posted (incl. reversed) debit/credit sums per account in a date range, from acc_daily_balances.
+     * $excludeSourceTypes drops journals by source_type (e.g. YEAR_END_CLOSING for P&L / cash flow); any other
+     * type than YEAR_END_CLOSING, or a filter on an untracked dimension, reads journal lines instead.
+     * $filters: dimension column => value (Support\Dimensions::filters()).
      */
-    public function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate, array $excludeSourceTypes = []): Collection
+    public function loadJournalTotals(array $accountIds, Carbon $startDate, Carbon $endDate, array $excludeSourceTypes = [], array $filters = []): Collection
     {
         $accountIds = array_values(array_unique(array_filter($accountIds)));
 
@@ -203,16 +243,38 @@ class AccountBalanceService
             return collect();
         }
 
+        $filters = Dimensions::onlyKnown($filters);
+
+        if (array_diff($excludeSourceTypes, [ClosingService::CLOSING_SOURCE_TYPE]) === []) {
+            $daily = app(DailyBalanceService::class)->totals($accountIds, $startDate, $endDate, $filters, $excludeSourceTypes !== []);
+            if ($daily !== null) {
+                return $daily;
+            }
+        }
+
+        return $this->loadLineTotals($accountIds, $startDate, $endDate, $excludeSourceTypes, $filters);
+    }
+
+    /** Same sums read from journal lines (sargable date range on trx_date). */
+    protected function loadLineTotals(array $accountIds, Carbon $startDate, Carbon $endDate, array $excludeSourceTypes, array $filters): Collection
+    {
         $tablePrefix = $this->tables->tablePrefix();
         $rawTable = $this->tables->rawTable('journal_entry_details', $this->transactionConnection());
+        $headers = $tablePrefix.'journal_entries';
+        $lines = $tablePrefix.'journal_entry_details';
 
-        return DB::connection($this->transactionConnection())
-            ->table($tablePrefix.'journal_entry_details')
-            ->join($tablePrefix.'journal_entries', $tablePrefix.'journal_entries.id', '=', $tablePrefix.'journal_entry_details.journal_entry_id')
-            ->whereIn($tablePrefix.'journal_entry_details.account_id', $accountIds)
-            ->whereDate($tablePrefix.'journal_entries.trx_date', '>=', $startDate->toDateString())
-            ->whereDate($tablePrefix.'journal_entries.trx_date', '<=', $endDate->toDateString())
-            ->where($tablePrefix.'journal_entries.status', JournalStatus::POSTED->value)
+        $query = DB::connection($this->transactionConnection())
+            ->table($lines)
+            ->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+            ->whereIn($lines.'.account_id', $accountIds)
+            ->whereIn($headers.'.status', JournalStatus::ledgerValues());
+        DateRange::apply($query, $headers.'.trx_date', $startDate, $endDate);
+
+        foreach ($filters as $column => $value) {
+            $query->where((Dimensions::level($column) === 'header' ? $headers : $lines).'.'.$column, $value);
+        }
+
+        return AccountingTenancy::scope($query, $headers)
             ->when($excludeSourceTypes !== [], fn ($query) => $query->where(function ($q) use ($tablePrefix, $excludeSourceTypes) {
                 $q->whereNull($tablePrefix.'journal_entries.source_type')
                     ->orWhereNotIn($tablePrefix.'journal_entries.source_type', $excludeSourceTypes);

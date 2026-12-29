@@ -77,7 +77,8 @@ class MigrateCoaCommand extends Command
             DB::connection((new Account)->getConnectionName())->transaction(function () use ($plan, $roles) {
                 foreach ($plan['rows'] as $row) {
                     if ($row['attributes'] !== []) {
-                        $row['account']->update($row['attributes']);
+                        // Explicit reclassification from the mapping file: allowed on accounts with postings (audited).
+                        Account::withoutStructureLock(fn () => $row['account']->update($row['attributes']));
                     }
                     foreach ($row['roles'] as $role) {
                         $roles->assign($role, (string) $row['account']->id);

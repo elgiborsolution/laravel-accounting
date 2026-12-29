@@ -30,6 +30,12 @@ The package also ships with API controllers, reusable services, seeders, a facto
 - SAK statements: Laporan Posisi Keuangan, Laporan Laba Rugi dan PKL, Laporan Perubahan Ekuitas, Laporan Arus Kas (indirect and direct), Neraca Saldo, Buku Besar, Jurnal Umum; comparative column, JSON and CSV
 - 4.x reports (general ledger, trial balance, profit & loss, balance sheet, cash flow), deprecated
 - Tenant-aware routes when a `{tenantId}` segment is used
+- Two tenancy modes: database per tenant (`connection`) or one shared database with `tenant_id` on every row (`column`)
+- Journal dimensions (entity, branch, project, cost centre, counterparty) and multi-currency lines; reports filter by them
+- Daily balance table maintained on posting, so balances and reports do not rescan journal lines
+- Draft / post / edit draft / delete draft lifecycle, approval hook, reversal date options, idempotent posting (code and HTTP)
+- Soft and hard month close (tutup buku) over the API, a command and PHP; domain events after commit
+- Database guards on MySQL/PostgreSQL (CHECK constraint + immutability triggers), structural locks and an audit log
 
 ## Technical Design Summary
 
@@ -246,8 +252,16 @@ resolve through role permissions automatically; otherwise define Gates.
 | `Accounting.Services.Edit` | `PUT/PATCH services/{id}`, `PATCH services/{id}/toggle-status` |
 | `Accounting.Services.Delete` | `DELETE services/{id}` |
 | `Accounting.Journals.View` | `GET journals`, `GET journals/{id}` |
-| `Accounting.Journals.Create` | `POST journals` (manual journal, posted immediately) |
+| `Accounting.Journals.Create` | `POST journals` (manual journal; posted unless `post: false`), `POST journals/mapped` |
+| `Accounting.Journals.Edit` | `PUT/PATCH journals/{id}` (drafts only) |
+| `Accounting.Journals.Delete` | `DELETE journals/{id}` (drafts only) |
+| `Accounting.Journals.Post` | `POST journals/{id}/post` |
 | `Accounting.Journals.Reverse` | `POST journals/{id}/reverse` |
+| `Accounting.Periods.View` | `GET periods` |
+| `Accounting.Periods.Close` | `POST periods/{year}/{month}/close` |
+| `Accounting.Periods.Reopen` | `POST periods/{year}/{month}/reopen` |
+| `Accounting.Periods.PostSoftClosed` | not a route: post into a soft-closed month (adjusting entries) |
+| `Accounting.AuditLogs.View` | `GET audit-logs` |
 | `Accounting.Reports.View` | `GET reports/*`, `GET statements/*` |
 | `Accounting.Reports.Export` | `format=csv` on `GET statements/*` (in addition to `Reports.View`) |
 | `Accounting.Roles.View` | `GET account-roles` |
@@ -262,8 +276,10 @@ php artisan authentication:sync-permissions \
   Accounting.Categories.View Accounting.Categories.Create Accounting.Categories.Edit Accounting.Categories.Delete \
   Accounting.Accounts.View Accounting.Accounts.Create Accounting.Accounts.Edit Accounting.Accounts.Delete \
   Accounting.Services.View Accounting.Services.Create Accounting.Services.Edit Accounting.Services.Delete \
-  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Reverse \
-  Accounting.Reports.View Accounting.Reports.Export Accounting.Roles.View Accounting.Roles.Edit \
+  Accounting.Journals.View Accounting.Journals.Create Accounting.Journals.Edit Accounting.Journals.Delete \
+  Accounting.Journals.Post Accounting.Journals.Reverse \
+  Accounting.Periods.View Accounting.Periods.Close Accounting.Periods.Reopen Accounting.Periods.PostSoftClosed \
+  Accounting.AuditLogs.View Accounting.Reports.View Accounting.Reports.Export Accounting.Roles.View Accounting.Roles.Edit \
   Accounting.Periods.CloseYear Accounting.Periods.ReopenYear
 ```
 
@@ -457,6 +473,101 @@ $balanceSheet = $reportService->balanceSheet(2026, 1);
 $profitLossRange = $reportService->profitLoss(null, null, '2026-01-01', '2026-03-31');
 $cashFlow = $reportService->cashFlow(2026, 1); // or cashFlow(null, null, '2026-01-01', '2026-03-31')
 ```
+
+### Tenancy modes
+
+`accounting.tenancy.mode` (`ACCOUNTING_TENANCY_MODE`):
+
+- `connection` (default, as in 4.x): one database per tenant (stancl/tenancy or `master_data`); `tenant_id` stays `''`.
+- `column`: one shared database. Every table has `tenant_id`, filled from laravel-support's
+  `TenantResolver::current()` on create (a caller-supplied `tenant_id` is ignored), every query is scoped to it by a
+  global scope, and every unique key (account code, category code, journal number, idempotency key, ...) is per tenant.
+  With no tenant resolved, reads and writes throw `TenantRequiredException` (403 `ACCOUNTING_TENANT_REQUIRED`); there
+  is no "all tenants" fallback. Queue jobs wrap work in `TenantResolver::runAs($tenant, fn () => ...)`; commands take
+  `--tenant=`.
+
+### Dimensions and currency
+
+Journal headers carry `entity_id` (legal entity / PT) and `branch_id`; lines carry `project_id`, `cost_center_id`,
+`counterparty_type` + `counterparty_id`, `currency_code` (default `currency.base`, IDR), `exchange_rate`
+(decimal 18,6) and `debit_foreign` / `credit_foreign`. All are optional strings (your own ids) and returned on reads.
+
+```php
+app(JournalService::class)->journalManual([
+    'trx_date' => '2026-07-10',
+    'branch_id' => 'JKT',
+    'details' => [
+        ['account_id' => $bank, 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '15500', 'amount_foreign' => '100'],
+        ['account_id' => $sales, 'type' => 'K', 'amount' => '1550000', 'project_id' => 'PRJ-7'],
+    ],
+]);
+```
+
+- Debit/credit are always in the book currency. A foreign line needs `exchange_rate` and `amount_foreign`; the book
+  amount is `round(amount_foreign x rate, 2)` (or must equal it when `amount` is also sent). Book-currency lines must
+  use rate 1 and no foreign amount.
+- `accounting.dimensions.<name> = false` ignores that input. Labels live in `lang/{id,en}/dimensions.php`
+  (`php artisan vendor:publish --tag=accounting-lang` to rename them).
+- Reports (`trial-balance`, `profit-loss`, `balance-sheet`, `cash-flow`, `general-ledger`) and `ReportService::filtered([...])`
+  accept `entity_id`, `branch_id`, `project_id`, `cost_center_id`. `GET journals` filters by `entity_id` / `branch_id`.
+- Reversals copy every dimension and swap the foreign amounts.
+
+### Daily balances
+
+`acc_daily_balances` keeps posted debit/credit per account, date and the dimensions in `daily_balances.dimensions`
+(default entity, branch). It is updated in the posting transaction (posts and reversals), and balances/reports read it
+instead of scanning journal lines. A filter on a dimension that is not tracked falls back to journal lines.
+The migration backfills existing journals. After changing the tracked list, or to repair, run
+`php artisan accounting:rebuild-balances [--from=Y-m-d] [--to=Y-m-d] [--tenant=]`.
+
+### Journal lifecycle
+
+- `POST journals` with `"post": false` saves a draft (it gets its journal number when created). Drafts can be
+  replaced with `PUT journals/{id}`, deleted with `DELETE journals/{id}` and posted with `POST journals/{id}/post`
+  (`JournalService::updateDraft()`, `deleteDraft()`, `post()`). Posted journals are immutable (409
+  `ACCOUNTING_JOURNAL_NOT_DRAFT`); posting an already posted journal returns it unchanged.
+- `POST journals/mapped` is `journalByMapping()` over HTTP (`service_code`, `items[]`).
+- Idempotency: `idempotency_key` in the body (or an `Idempotency-Key` header) on `POST journals` and
+  `POST journals/mapped`, or in the `journalManual()` / `journalByMapping()` input. A repeat returns the first journal
+  (HTTP 200 instead of 201) and writes nothing.
+- Approval hook: bind `ESolution\LaravelAccounting\Contracts\JournalApprovalGate` (`allows(JournalEntry): bool`).
+  `false` keeps new journals as drafts and makes `post` answer 409 `ACCOUNTING_JOURNAL_APPROVAL_PENDING`. Default:
+  always allowed.
+- Reversal: `POST journals/{id}/reverse` with `reason` and optional `date`: `today` (default), `original`,
+  `next_open_period` or a `Y-m-d` date. The original journal gets status `reversed` (it and its reversal both stay in
+  the ledger and net to zero).
+
+### Month close (tutup buku) over the API
+
+- `GET periods?fiscal_year=2026` lists the 12 months with `status` `open`, `soft_closed` or `closed`.
+- `POST periods/{year}/{month}/close` hard-closes (snapshots balances, no posting). `{"mode": "soft"}` soft-closes:
+  only users with `Accounting.Periods.PostSoftClosed` can still post adjusting entries. A soft-closed month can be
+  hard-closed.
+- `POST periods/{year}/{month}/reopen` reopens a soft- or hard-closed month. Invalid state transitions are 409
+  `ACCOUNTING_PERIOD_STATE`.
+- Command: `php artisan accounting:close-month 2026 3 [--soft] [--reopen] [--tenant=]`.
+
+### Events
+
+Dispatched after the database transaction commits (never on rollback), each with `tenantId`:
+`JournalPosted`, `JournalReversed`, `PeriodClosed`, `PeriodReopened`, `YearClosed`, `YearReopened`
+(namespace `ESolution\LaravelAccounting\Events`). The package cache is also flushed after commit.
+
+### Integrity and audit log
+
+- On MySQL and PostgreSQL the migrations add a CHECK constraint (line amounts >= 0, exactly one side > 0) and triggers
+  that refuse UPDATE/DELETE of posted journals and their lines (marking a journal `reversed` is the only allowed change).
+  MySQL with binary logging needs the TRIGGER privilege plus SUPER or `log_bin_trust_function_creators=1`; set
+  `integrity.database_guards = false` if you cannot grant it. SQLite relies on the model guards.
+- An account's `category_id` / `parent_id`, and a category's `type` / `parent_id`, cannot change once posted journals
+  use them (409 `ACCOUNTING_STRUCTURE_LOCKED`). Category parents cannot form a cycle and must have the same type (422).
+- Changes to accounts, categories, services, mappings, report mappings, fiscal periods and year closings are written
+  to `acc_audit_logs` (before/after, user). `GET audit-logs?auditable_type=&auditable_id=&event=`.
+
+### Seeding
+
+`php artisan accounting:seed [--tenant=]` inserts missing defaults only; it never overwrites renamed accounts or edited
+mappings. `--sync` resets seeded rows to the package defaults.
 
 ## Chart of accounts, roles and statements (5.0)
 

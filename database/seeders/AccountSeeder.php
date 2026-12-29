@@ -26,7 +26,7 @@ class AccountSeeder extends Seeder
                 throw new RuntimeException("Default accounting seeding failed. Category code [{$account['category_code']}] is not available.");
             }
 
-            Account::updateOrCreate(
+            $this->seedRow(Account::class,
                 ['code' => $account['code']],
                 [
                     'category_id' => $category->id,
