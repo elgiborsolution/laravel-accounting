@@ -3,26 +3,149 @@
 namespace ESolution\LaravelAccounting\Console;
 
 use ElgiborSolution\Support\Console\InstallsPackage;
+use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
+use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
+use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
+use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
+use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Console\Command;
+use Illuminate\Support\Arr;
 
+/**
+ * One-command setup, safe to re-run: publish config, migrate, seed the CoA template + account roles + services +
+ * tax codes (insert-missing), sync permissions (laravel-authentication), run the doctor, print next steps.
+ * Exit code = the doctor's (1 when it finds errors).
+ */
 class InstallCommand extends Command
 {
     use InstallsPackage;
+    use RunsForTenant;
 
-    protected $signature = 'accounting:install {--force : Overwrite already published files}';
+    public const TENANCY_MODES = ['connection', 'column'];
 
-    protected $description = 'Publish the accounting config and print the next setup steps';
+    protected $signature = 'accounting:install
+        {--industry= : dagang | jasa | manufaktur}
+        {--entity= : pt | cv | ud | koperasi}
+        {--tier= : sak_indonesia | sak_ep | sak_emkm}
+        {--tenancy= : connection (database per tenant / single tenant) | column (shared database, tenant_id)}
+        {--locale= : id | en (names of the seeded accounts; default accounting.default_language)}
+        {--tenant= : Tenant to seed and check (column mode, or a stancl/tenancy tenant)}
+        {--tenants : Database per tenant (stancl/tenancy): run tenants:migrate with the package migrations}
+        {--force : Overwrite already published files}';
+
+    protected $description = 'Install laravel-accounting: config, migrations, CoA template, tax codes, permissions, doctor (idempotent).';
 
     public function handle(): int
     {
+        $env = [];
+        $choices = [];
+        foreach ([
+            'industry' => [CoaTemplate::INDUSTRIES, 'accounting.coa.industry', 'ACCOUNTING_COA_INDUSTRY'],
+            'entity' => [CoaTemplate::ENTITIES, 'accounting.coa.entity', 'ACCOUNTING_COA_ENTITY'],
+            'tier' => [CoaTemplate::TIERS, 'accounting.coa.tier', 'ACCOUNTING_COA_TIER'],
+            'tenancy' => [self::TENANCY_MODES, 'accounting.tenancy.mode', 'ACCOUNTING_TENANCY_MODE'],
+        ] as $option => [$allowed, $configKey, $envKey]) {
+            $current = (string) config($configKey);
+            $value = $this->option($option) ?? ($this->input->isInteractive()
+                ? $this->choice(Trans::get('integration.install.choose_'.$option), $allowed, in_array($current, $allowed, true) ? $current : $allowed[0])
+                : $current);
+
+            if (! in_array($value, $allowed, true)) {
+                $this->error(Trans::get('messages.template.invalid_option', ['option' => $option, 'value' => $value, 'allowed' => implode(', ', $allowed)]));
+
+                return self::FAILURE;
+            }
+            if ($value !== $current) {
+                $env[] = "{$envKey}={$value}";
+            }
+            // This run uses the choice; .env keeps it for the app (printed below).
+            config([$configKey => $value]);
+            $choices[$option] = $value;
+        }
+
         $this->publishTags(['accounting-config']);
-        $this->permissionsHint('accounting');
-        $this->nextSteps([
-            'php artisan migrate (migrations are loaded from the package)',
-            'php artisan db:seed --class="ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder"',
-            'Multi-tenant: define the elgibor.tenant-access Gate (or set ELGIBOR_TENANT_USER_ATTRIBUTE)',
-        ]);
+        if ($env !== []) {
+            $this->warn(Trans::get('integration.install.env_hint'));
+            array_map(fn ($line) => $this->line('  '.$line), $env);
+        }
+
+        $this->call('migrate', ['--force' => true]);
+        $tenant = $this->option('tenant');
+        $stancl = $choices['tenancy'] === 'connection' && $this->usesStancl();
+
+        if ($stancl) {
+            $path = 'vendor/elgibor-solution/laravel-accounting/database/migrations/accounting';
+            $this->warn(Trans::get('integration.install.stancl'));
+            $this->line("  php artisan tenants:migrate --path={$path}");
+            if ($this->getApplication()?->has('tenants:migrate') && ($this->option('tenants') || ($this->input->isInteractive() && $this->confirm(Trans::get('integration.install.run_tenants_migrate'))))) {
+                $this->call('tenants:migrate', ['--path' => [realpath(__DIR__.'/../../database/migrations/accounting')], '--realpath' => true, '--force' => true]);
+            }
+        }
+
+        $seedHere = ($tenant !== null && $tenant !== '') || ($choices['tenancy'] === 'connection' && ! $stancl);
+        if (! $seedHere) {
+            $this->warn(Trans::get('integration.install.column_needs_tenant'));
+            $this->line('  php artisan accounting:install --tenant=<id> --no-interaction');
+        } elseif ($this->forTenant($tenant, fn () => $this->seed($choices)) === self::FAILURE) {
+            return self::FAILURE;
+        }
+
+        $this->syncPermissions();
+
+        $doctor = $this->call('accounting:doctor', array_filter(['--tenant' => $tenant]));
+
+        $this->newLine();
+        $this->info(Trans::get('integration.install.next_steps'));
+        foreach (['step_opening', 'step_post', 'step_doctor', 'step_docs'] as $i => $step) {
+            $this->line(($i + 1).'. '.Trans::get('integration.install.'.$step));
+        }
+
+        return $doctor === self::SUCCESS ? self::SUCCESS : self::FAILURE;
+    }
+
+    protected function seed(array $choices): int
+    {
+        $seeder = (new AccountingSeeder)->withOptions(array_filter([
+            'industry' => $choices['industry'],
+            'entity' => $choices['entity'],
+            'tier' => $choices['tier'],
+            'locale' => $this->option('locale'),
+        ]));
+        $seeder->setCommand($this);
+
+        try {
+            $seeder->run();
+        } catch (AccountingConfigurationException $e) {
+            // A 4.x chart: never mix the template in silently (accounting:coa:migrate maps it).
+            $this->warn(Trans::get('integration.install.legacy_coa'));
+
+            return self::SUCCESS;
+        }
+
+        $report = $seeder->report;
+        $this->info("Template {$report['template']}: created ".json_encode($report['created'] ?: (object) []).'.');
 
         return self::SUCCESS;
+    }
+
+    protected function syncPermissions(): void
+    {
+        $names = array_values(array_unique(array_filter(Arr::flatten((array) config('accounting.permissions', [])), fn ($n) => is_string($n) && $n !== '')));
+
+        if ($this->getApplication()?->has('authentication:sync-permissions')) {
+            $this->call('authentication:sync-permissions', ['names' => $names]);
+            $this->info(Trans::get('integration.install.permissions_synced'));
+
+            return;
+        }
+
+        $this->line(Trans::get('integration.install.permissions_manual').' '.implode(', ', $names));
+    }
+
+    protected function usesStancl(): bool
+    {
+        $model = config('tenancy.tenant_model');
+
+        return function_exists('tenancy') && is_string($model) && class_exists($model);
     }
 }

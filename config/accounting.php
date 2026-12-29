@@ -237,6 +237,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Opening balances and legacy ledger import (5.0 G4, docs/adoption.md)
+    |--------------------------------------------------------------------------
+    |
+    | opening_balance.difference_role: account role that absorbs the difference of an unbalanced opening
+    | balance (e.g. 'ekuitas_saldo_awal'); null (default) refuses unbalanced input.
+    | legacy_sources: named database sources for `accounting:import-legacy <name>` (QueryLegacyJournalSource),
+    | e.g. a Financia-shaped ledger:
+    |   'financia' => [
+    |       'connection' => 'legacy',
+    |       'journals' => ['table' => 'es_journals', 'id' => 'id', 'date' => 'trx_date', 'description' => 'description',
+    |                      'entity_id' => 'perusahaan_id', 'branch_id' => 'cabang_id', 'soft_delete' => 'deleted_at'],
+    |       'lines' => ['table' => 'es_journal_details', 'journal_id' => 'journals_id', 'account_code' => 'gl_account_code',
+    |                   'debit' => 'total_debit', 'credit' => 'total_kredit', 'description' => 'description',
+    |                   'project_id' => 'project_id', 'soft_delete' => 'deleted_at'],
+    |   ],
+    |
+    */
+    'opening_balance' => [
+        'difference_role' => env('ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE'),
+    ],
+
+    'legacy_sources' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Statements
     |--------------------------------------------------------------------------
     |
@@ -322,6 +347,9 @@ return [
         ],
         'audit_logs' => [
             'view' => 'Accounting.AuditLogs.View',
+        ],
+        'opening_balances' => [
+            'create' => 'Accounting.OpeningBalances.Create',
         ],
         'tax_codes' => [
             'view' => 'Accounting.TaxCodes.View',

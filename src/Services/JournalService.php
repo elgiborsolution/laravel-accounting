@@ -327,8 +327,9 @@ class JournalService
                 'journal_no' => $journalNo,
                 'trx_date' => $trxDate,
                 'service_id' => null,
-                'source_type' => 'MANUAL_JOURNAL',
-                'source_id' => null,
+                // Internal callers (opening balance, legacy import) tag their journals; HTTP input never carries these.
+                'source_type' => $data['source_type'] ?? 'MANUAL_JOURNAL',
+                'source_id' => $data['source_id'] ?? null,
                 'reference_no' => $referenceNo !== '' ? $referenceNo : $journalNo,
                 'description' => $data['description'] ?? null,
                 'status' => JournalStatus::DRAFT,

@@ -193,6 +193,9 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\RebuildBalancesCommand::class,
                 Console\SeedCoaCommand::class,
                 Console\MigrateCoaCommand::class,
+                Console\DoctorCommand::class,
+                Console\OpeningBalanceCommand::class,
+                Console\ImportLegacyCommand::class,
             ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');

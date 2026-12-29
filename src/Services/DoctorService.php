@@ -1,0 +1,421 @@
+<?php
+
+namespace ESolution\LaravelAccounting\Services;
+
+use ElgiborSolution\Support\Tenancy\TenantResolver;
+use ESolution\LaravelAccounting\Database\Seeders\TaxCodeSeeder;
+use ESolution\LaravelAccounting\Enums\AccountType;
+use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AccountCategory;
+use ESolution\LaravelAccounting\Models\AccountRole;
+use ESolution\LaravelAccounting\Models\AuditLog;
+use ESolution\LaravelAccounting\Models\FiscalPeriod;
+use ESolution\LaravelAccounting\Models\JournalEntry;
+use ESolution\LaravelAccounting\Models\JournalEntryDetail;
+use ESolution\LaravelAccounting\Models\JournalTaxLine;
+use ESolution\LaravelAccounting\Models\Service;
+use ESolution\LaravelAccounting\Models\ServiceAccount;
+use ESolution\LaravelAccounting\Models\TaxCode;
+use ESolution\LaravelAccounting\Support\AccountingCache;
+use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
+use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\DateRange;
+use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
+use ESolution\LaravelAccounting\Support\Money;
+use ESolution\LaravelAccounting\Support\Trans;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Health check of an installed ledger (`accounting:doctor`, gap I4). Each finding: code, severity
+ * (ok | warning | error), title, message, hint (Indonesian by default, accounting.locale), details.
+ * Read-only: never writes.
+ */
+class DoctorService
+{
+    /** laravel-authentication's permission model, checked when that package is installed. */
+    public static string $permissionModel = 'ElgiborSolution\\Authentication\\Models\\Permission';
+
+    /** Months scanned by balance_drift without $deep (ending at the last posting). */
+    public const DRIFT_SAMPLE_MONTHS = 3;
+
+    protected array $findings = [];
+
+    /** @return list<array{code: string, severity: string, title: string, message: string, hint: ?string, details: array}> */
+    public function run(bool $deep = false): array
+    {
+        $this->findings = [];
+
+        if (! $this->schema()) {
+            return $this->findings;
+        }
+
+        $this->cacheTags();
+        $this->databaseGuards();
+        $this->permissions();
+
+        if (! $this->tenancy()) {
+            return $this->findings;
+        }
+
+        $this->requiredRoles();
+        $this->mappedAccounts();
+        $this->servicesWithoutMappings();
+        $this->saldoLaba();
+        $this->retainedEarningsFallback();
+        $this->accountAttributes();
+        $this->fiscalPeriods();
+        $this->unbalancedJournals();
+        $this->balanceDrift($deep);
+        $this->taxCodes();
+
+        return $this->findings;
+    }
+
+    public static function hasErrors(array $findings): bool
+    {
+        return in_array('error', array_column($findings, 'severity'), true);
+    }
+
+    // ------------------------------------------------------------------ checks
+
+    protected function schema(): bool
+    {
+        $missing = [];
+        foreach ([AccountCategory::class, Account::class, Service::class, ServiceAccount::class, AccountRole::class, TaxCode::class, JournalEntry::class, JournalEntryDetail::class, FiscalPeriod::class, JournalTaxLine::class, AuditLog::class] as $class) {
+            /** @var Model $model */
+            $model = new $class;
+            if (! $model->getConnection()->getSchemaBuilder()->hasTable($model->getTable())) {
+                $missing[] = $model->getTable();
+            }
+        }
+        $daily = app(AccountingTableResolver::class)->table('daily_balances');
+        if (! $this->transactionDb()->getSchemaBuilder()->hasTable($daily)) {
+            $missing[] = $daily;
+        }
+
+        return $this->add('schema', $missing === [] ? 'ok' : 'error', ['tables' => implode(', ', $missing)], ['missing_tables' => $missing]);
+    }
+
+    protected function tenancy(): bool
+    {
+        if (! AccountingTenancy::columnMode()) {
+            $stamped = Account::query()->where(AccountingTenancy::COLUMN, '!=', '')->exists()
+                || JournalEntry::query()->where(AccountingTenancy::COLUMN, '!=', '')->exists();
+
+            $this->add('tenancy', $stamped ? 'warning' : 'ok', [], [], $stamped ? 'connection_stamped' : null);
+
+            return true;
+        }
+
+        $noColumn = [];
+        foreach ([Account::class, AccountCategory::class, Service::class, ServiceAccount::class, AccountRole::class, TaxCode::class, JournalEntry::class, JournalEntryDetail::class, FiscalPeriod::class, JournalTaxLine::class] as $class) {
+            $model = new $class;
+            if (! $model->getConnection()->getSchemaBuilder()->hasColumn($model->getTable(), AccountingTenancy::COLUMN)) {
+                $noColumn[] = $model->getTable();
+            }
+        }
+        if ($noColumn !== []) {
+            return $this->add('tenancy', 'error', ['tables' => implode(', ', $noColumn)], ['tables_without_tenant_id' => $noColumn], 'column_missing');
+        }
+
+        $tenant = app(TenantResolver::class)->current();
+        if ($tenant === null || $tenant === '') {
+            $this->add('tenancy', 'warning', [], [], 'no_tenant');
+
+            return false;
+        }
+
+        return $this->add('tenancy', 'ok', [], ['tenant' => $tenant]);
+    }
+
+    protected function requiredRoles(): void
+    {
+        $roles = app(AccountRoleService::class);
+        $unmapped = array_values(array_filter($roles->requiredRoles(), fn ($role) => $roles->resolve($role) === null));
+
+        $this->add('roles_required', $unmapped === [] ? 'ok' : 'error', ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped]);
+    }
+
+    protected function mappedAccounts(): void
+    {
+        $catalog = app(AccountRoleService::class)->catalog();
+        $problems = [];
+        $accounts = Account::query()->get(['id', 'code', 'status', 'is_postable', 'account_type'])->keyBy(fn ($a) => (string) $a->id);
+        $issue = function (?string $accountId, ?string $expectedType = null) use ($accounts): ?string {
+            $account = $accountId === null ? null : $accounts->get($accountId);
+
+            return match (true) {
+                $account === null => 'missing',
+                ! $account->status => 'inactive',
+                ! $account->is_postable => 'not_postable',
+                $expectedType !== null && AccountType::tryFrom((string) $account->account_type)?->element() !== $expectedType => 'wrong_type',
+                default => null,
+            };
+        };
+
+        foreach (AccountRole::query()->whereNotNull('account_id')->get() as $mapping) {
+            if ($problem = $issue((string) $mapping->account_id, $catalog[$mapping->role_key]['type'] ?? null)) {
+                $problems[] = ['role' => $mapping->role_key, 'scope' => trim($mapping->scope_type.':'.$mapping->scope_id, ':'), 'account' => $accounts->get((string) $mapping->account_id)?->code, 'problem' => $problem];
+            }
+        }
+        foreach (ServiceAccount::query()->where('status', true)->whereNotNull('account_id')->get() as $line) {
+            if ($problem = $issue((string) $line->account_id)) {
+                $problems[] = ['mapping_key' => $line->mapping_key, 'account' => $accounts->get((string) $line->account_id)?->code, 'problem' => $problem];
+            }
+        }
+
+        $list = implode(', ', array_map(fn ($p) => ($p['role'] ?? $p['mapping_key']).' → '.($p['account'] ?? '?').' ('.$p['problem'].')', array_slice($problems, 0, 10)));
+        $this->add('mapped_accounts', $problems === [] ? 'ok' : 'error', ['list' => $list, 'count' => count($problems)], $problems);
+    }
+
+    protected function servicesWithoutMappings(): void
+    {
+        $withLines = ServiceAccount::query()->where('status', true)->distinct()->pluck('service_id')->map(fn ($id) => (string) $id)->all();
+        $services = Service::query()->where('is_active', true)->get(['id', 'service_code'])
+            ->reject(fn ($s) => in_array((string) $s->id, $withLines, true))->pluck('service_code')->values()->all();
+
+        $this->add('services_unmapped', $services === [] ? 'ok' : 'warning', ['services' => implode(', ', $services)], ['services' => $services]);
+    }
+
+    protected function saldoLaba(): void
+    {
+        if (! Account::query()->whereNotNull('template_key')->exists()) {
+            $this->add('saldo_laba', 'ok', [], ['skipped' => 'legacy chart, see retained_earnings_fallback']);
+
+            return;
+        }
+
+        $accountId = app(AccountRoleService::class)->resolve('saldo_laba');
+        $account = $accountId ? Account::query()->find($accountId) : null;
+        $valid = $account && $account->status && $account->is_postable && AccountType::tryFrom((string) $account->account_type) === AccountType::EQUITY;
+
+        $this->add('saldo_laba', $valid ? 'ok' : 'error', ['account' => $account?->code ?? '-'], ['account' => $account?->code]);
+    }
+
+    protected function retainedEarningsFallback(): void
+    {
+        if (Account::query()->whereNotNull('template_key')->exists() || app(AccountRoleService::class)->resolve('saldo_laba') !== null) {
+            $this->add('retained_earnings_fallback', 'ok');
+
+            return;
+        }
+
+        // ClosingService falls back to this code on a pure 4.x chart.
+        $code = (string) (config('accounting.closing.retained_earnings_account') ?? '3101');
+        $account = Account::query()->where('code', $code)->first();
+        $category = $account ? AccountCategory::query()->find($account->category_id) : null;
+        $valid = $account && $account->status && $account->is_postable && strtoupper((string) $category?->type) === 'EQUITY';
+
+        $this->add('retained_earnings_fallback', $valid ? 'warning' : 'error', ['code' => $code], ['code' => $code], $valid ? null : 'invalid');
+    }
+
+    protected function accountAttributes(): void
+    {
+        $missing = ['account_type' => [], 'cash_flow_tag' => [], 'fiscal_treatment' => []];
+        foreach (Account::query()->where('status', true)->where('is_postable', true)->get(['code', 'account_type', 'cash_flow_tag', 'fiscal_treatment']) as $account) {
+            $type = AccountType::tryFrom((string) $account->account_type);
+            if ($type === null) {
+                $missing['account_type'][] = $account->code;
+
+                continue;
+            }
+            if ($account->cash_flow_tag === null || $account->cash_flow_tag === '') {
+                $missing['cash_flow_tag'][] = $account->code;
+            }
+            if ($type->isProfitOrLoss() && ($account->fiscal_treatment === null || $account->fiscal_treatment === '')) {
+                $missing['fiscal_treatment'][] = $account->code;
+            }
+        }
+        $missing = array_filter($missing);
+        $summary = implode('; ', array_map(fn ($attribute, $codes) => $attribute.': '.implode(', ', array_slice($codes, 0, 10)).(count($codes) > 10 ? ' …' : ''), array_keys($missing), $missing));
+
+        $this->add('account_attributes', $missing === [] ? 'ok' : 'warning', ['list' => $summary], $missing);
+    }
+
+    protected function fiscalPeriods(): void
+    {
+        $months = FiscalPeriod::query()->orderBy('year')->orderBy('month')->get(['year', 'month'])
+            ->map(fn ($p) => sprintf('%04d-%02d', $p->year, $p->month))->unique()->values()->all();
+        $gaps = [];
+        if (count($months) > 1) {
+            for ($month = Carbon::parse($months[0].'-01'); $month->format('Y-m') < end($months); $month->addMonth()) {
+                if (! in_array($month->format('Y-m'), $months, true)) {
+                    $gaps[] = $month->format('Y-m');
+                }
+            }
+        }
+
+        $this->add('fiscal_periods', $gaps === [] ? 'ok' : 'warning', ['months' => implode(', ', array_slice($gaps, 0, 12))], ['missing_months' => $gaps]);
+    }
+
+    protected function unbalancedJournals(): void
+    {
+        [$headers, $lines] = $this->journalTables();
+        $grammar = $this->transactionDb()->getQueryGrammar();
+        [$debit, $credit] = ['SUM('.$grammar->wrap($lines.'.debit').')', 'SUM('.$grammar->wrap($lines.'.credit').')'];
+
+        $query = $this->transactionDb()->table($lines)->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+            ->whereIn($headers.'.status', JournalStatus::ledgerValues())
+            ->groupBy($headers.'.id', $headers.'.journal_no', $headers.'.trx_date')
+            ->select($headers.'.journal_no', $headers.'.trx_date')
+            ->selectRaw("{$debit} as debit")->selectRaw("{$credit} as credit")
+            ->havingRaw("{$debit} <> {$credit}");
+        AccountingTenancy::scope($query, $headers);
+        $rows = $query->limit(100)->get();
+
+        $periods = $rows->map(fn ($r) => Carbon::parse($r->trx_date)->format('Y-m'))->unique()->sort()->values()->all();
+        $this->add('unbalanced_periods', $rows->isEmpty() ? 'ok' : 'error', ['periods' => implode(', ', $periods), 'journals' => $rows->pluck('journal_no')->take(10)->implode(', ')], [
+            'periods' => $periods,
+            'journals' => $rows->map(fn ($r) => ['journal_no' => $r->journal_no, 'debit' => Money::of($r->debit ?? 0), 'credit' => Money::of($r->credit ?? 0)])->all(),
+        ]);
+    }
+
+    protected function balanceDrift(bool $deep): void
+    {
+        [$headers, $lines] = $this->journalTables();
+        $ledger = AccountingTenancy::scope($this->transactionDb()->table($headers)->whereIn('status', JournalStatus::ledgerValues()));
+        $max = (clone $ledger)->max('trx_date');
+        if ($max === null) {
+            $this->add('balance_drift', 'ok', [], ['range' => null]);
+
+            return;
+        }
+
+        $to = Carbon::parse($max)->startOfDay();
+        $from = $deep ? Carbon::parse((clone $ledger)->min('trx_date'))->startOfDay() : $to->copy()->subMonths(self::DRIFT_SAMPLE_MONTHS - 1)->startOfMonth();
+        $daily = app(DailyBalanceService::class)->totals(null, $from, $to) ?? collect();
+
+        $grammar = $this->transactionDb()->getQueryGrammar();
+        $query = $this->transactionDb()->table($lines)->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+            ->whereIn($headers.'.status', JournalStatus::ledgerValues())
+            ->groupBy($lines.'.account_id')
+            ->select($lines.'.account_id')
+            ->selectRaw('SUM('.$grammar->wrap($lines.'.debit').') as total_debit')
+            ->selectRaw('SUM('.$grammar->wrap($lines.'.credit').') as total_credit');
+        DateRange::apply($query, $headers.'.trx_date', $from, $to);
+        $actual = AccountingTenancy::scope($query, $headers)->get()->keyBy('account_id');
+
+        $drift = [];
+        foreach ($actual->keys()->merge($daily->keys())->unique() as $accountId) {
+            $expected = [Money::of($actual->get($accountId)->total_debit ?? 0), Money::of($actual->get($accountId)->total_credit ?? 0)];
+            $stored = [Money::of($daily->get($accountId)->total_debit ?? 0), Money::of($daily->get($accountId)->total_credit ?? 0)];
+            if (Money::cmp($expected[0], $stored[0]) !== 0 || Money::cmp($expected[1], $stored[1]) !== 0) {
+                $drift[] = ['account_id' => (string) $accountId, 'lines' => $expected, 'daily_balances' => $stored];
+            }
+        }
+
+        $codes = Account::query()->whereIn('id', array_column($drift, 'account_id'))->pluck('code', 'id');
+        $this->add('balance_drift', $drift === [] ? 'ok' : 'error', [
+            'accounts' => collect($drift)->map(fn ($d) => $codes[$d['account_id']] ?? $d['account_id'])->take(10)->implode(', '),
+            'from' => $from->toDateString(), 'to' => $to->toDateString(),
+        ], ['range' => [$from->toDateString(), $to->toDateString()], 'deep' => $deep, 'accounts' => $drift]);
+    }
+
+    protected function taxCodes(): void
+    {
+        $today = now()->toDateString();
+        if (! TaxCode::query()->exists()) {
+            $this->add('tax_codes', 'error', [], [], 'none');
+
+            return;
+        }
+
+        $missing = [];
+        foreach (TaxCodeSeeder::rows() as $row) {
+            if ($row['effective_from'] > $today || ($row['effective_to'] !== null && $row['effective_to'] < $today)) {
+                continue;
+            }
+            $effective = TaxCode::query()->where('code', $row['code'])->where('is_active', true)
+                ->whereDate('effective_from', '<=', $today)
+                ->where(fn ($q) => $q->whereNull('effective_to')->orWhereDate('effective_to', '>=', $today))->exists();
+            if (! $effective) {
+                $missing[$row['code']] = $row['code'];
+            }
+        }
+
+        $this->add('tax_codes', $missing === [] ? 'ok' : 'warning', ['codes' => implode(', ', $missing)], ['codes' => array_values($missing)]);
+    }
+
+    protected function cacheTags(): void
+    {
+        $this->add('cache_tags', AccountingCache::supportsTags() ? 'ok' : 'warning', ['store' => (string) config('cache.default')]);
+    }
+
+    protected function databaseGuards(): void
+    {
+        $guards = app(LedgerDatabaseGuards::class);
+        if (! $guards->supported()) {
+            $this->add('db_guards', 'ok', [], ['driver' => $this->transactionDb()->getDriverName(), 'note' => 'model guards only']);
+
+            return;
+        }
+        if (! filter_var(config('accounting.integrity.database_guards', true), FILTER_VALIDATE_BOOL)) {
+            $this->add('db_guards', 'warning', [], [], 'disabled');
+
+            return;
+        }
+
+        $this->add('db_guards', $guards->installed() ? 'ok' : 'error');
+    }
+
+    protected function permissions(): void
+    {
+        $model = static::$permissionModel;
+        if (! class_exists($model)) {
+            $this->add('permissions', 'ok', [], ['skipped' => 'laravel-authentication not installed']);
+
+            return;
+        }
+
+        $names = array_values(array_unique(array_filter(Arr::flatten((array) config('accounting.permissions', [])), fn ($n) => is_string($n) && $n !== '')));
+        try {
+            $existing = $model::query()->whereIn('name', $names)->pluck('name')->all();
+        } catch (Throwable) {
+            $existing = [];
+        }
+        $missing = array_values(array_diff($names, $existing));
+
+        $this->add('permissions', $missing === [] ? 'ok' : 'warning', ['count' => count($missing), 'names' => implode(', ', array_slice($missing, 0, 10))], ['missing' => $missing]);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** Records a finding; returns true when the severity is not an error. $variant picks message/hint keys "<code>.<variant>". */
+    protected function add(string $code, string $severity, array $replace = [], array $details = [], ?string $variant = null): bool
+    {
+        $base = 'integration.doctor.'.$code;
+        $key = $variant === null ? $base : $base.'.'.$variant;
+        $message = $severity === 'ok' ? Trans::get('integration.doctor.ok') : Trans::get(($variant === null ? $base : $key).'.message', $replace);
+        $hint = $severity === 'ok' ? null : Trans::get(($variant === null ? $base : $key).'.hint', $replace);
+
+        $this->findings[] = [
+            'code' => $code,
+            'severity' => $severity,
+            'title' => Trans::get($base.'.title'),
+            'message' => $message,
+            'hint' => $hint,
+            'details' => $details,
+        ];
+
+        return $severity !== 'error';
+    }
+
+    protected function journalTables(): array
+    {
+        $tables = app(AccountingTableResolver::class);
+
+        return [$tables->table('journal_entries'), $tables->table('journal_entry_details')];
+    }
+
+    protected function transactionDb(): Connection
+    {
+        return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection());
+    }
+}
