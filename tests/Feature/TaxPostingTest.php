@@ -605,4 +605,61 @@ class TaxPostingTest extends TestCase
             $this->assertArrayHasKey('branch_id', $e->errors());
         }
     }
+
+    public function test_re_netting_after_a_later_dated_reversal_keeps_the_earlier_carry_forward(): void
+    {
+        $this->post->purchaseWithPpn(['trx_date' => '2026-02-10', 'price' => 1000000]);   // Feb: lebih bayar 110.000
+        $this->post->ppnNetting('2026-02');
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 2000000]);     // 220.000
+        $first = $this->post->ppnNetting('2026-03');                                      // uses 110.000 -> KB 110.000
+        $this->assertSame(['110703' => ['0.00', '110000.00'], '210501' => ['220000.00', '0.00'], '210502' => ['0.00', '110000.00']], $this->lines($first));
+
+        $this->post->salesWithPpn(['trx_date' => '2026-03-20', 'price' => 1000000]);     // late: +110.000
+        Carbon::setTestNow('2026-04-10 09:00:00');
+        try {
+            Accounting::journal()->reverse($first->id, 'netting ulang');                  // default date: April
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $again = $this->post->ppnNetting('2026-03');
+        $this->assertSame(['110703' => ['0.00', '110000.00'], '210501' => ['330000.00', '0.00'], '210502' => ['0.00', '220000.00']], $this->lines($again));
+        $this->assertSame('0.00', $this->balance('110703'));
+    }
+
+    public function test_current_tax_after_a_later_dated_reversal_keeps_the_credits(): void
+    {
+        $this->post->pph25Installment(['trx_date' => '2026-02-15', 'amount' => 8000000]);
+        $first = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->post->pph25Installment(['trx_date' => '2026-03-15', 'amount' => 8000000]);
+        Carbon::setTestNow('2027-01-15 09:00:00');
+        try {
+            Accounting::journal()->reverse($first->id, 'hitung ulang');                  // default date: January
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $again = $this->post->currentIncomeTax(['year' => 2026, 'current_tax' => 30000000]);
+        $this->assertSame(['110706' => ['0.00', '16000000.00'], '210511' => ['0.00', '14000000.00'], '9101' => ['30000000.00', '0.00']], $this->lines($again));
+    }
+
+    public function test_outdated_settlement_figures_are_in_the_http_error_body(): void
+    {
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000]);
+        $this->post->ppnNetting('2026-03');
+        $this->post->salesWithPpn(['trx_date' => '2026-03-20', 'price' => 1000000]);
+        try {
+            $this->post->ppnNetting('2026-03');
+            $this->fail('outdated');
+        } catch (TaxSettlementOutdatedException $e) {
+            $body = app(\ESolution\LaravelAccounting\Support\AccountingExceptionResponder::class)->domainResponse($e)->getData(true);
+            $this->assertSame([409, 'TAX_NETTING_OUTDATED', '110000.00', '220000.00', '110000.00'], [$body['status'], $body['code'], $body['posted']['ppn_keluaran'], $body['current']['ppn_keluaran'], $body['delta']['ppn_keluaran']]);
+
+            config(['elgibor.responses.envelope' => true]);
+            $request = \Illuminate\Http\Request::create('/api/accounting/tax/reports/ppn-masa');
+            $request->setRouteResolver(fn () => app('router')->getRoutes()->match($request));
+            $enveloped = $e->render($request)?->getData(true);
+            $this->assertSame(['110000.00', 'TAX_NETTING_OUTDATED'], [$enveloped['delta']['ppn_keluaran'] ?? null, $enveloped['code'] ?? null]);
+        }
+    }
 }

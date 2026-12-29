@@ -176,7 +176,8 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   `acc_tax_codes` / `acc_journal_tax_lines` have `tenant_id` (unique `(tenant_id, code, effective_from)`); `TaxCode` is
   `Audited`; the MySQL/PG triggers (`LedgerDatabaseGuards::installTaxLineGuards()`) freeze posted tax lines except the
   fill-once columns. `ppnNetting` / `currentIncomeTax` always recompute: same figures return the posted journal, other figures throw
-  `TaxSettlementOutdatedException` (409 `TAX_NETTING_OUTDATED`, `posted` / `current` / `delta` per role), a reversed one
+  `TaxSettlementOutdatedException` (409 `TAX_NETTING_OUTDATED`, `posted` / `current` / `delta` per role, also as
+  top-level JSON fields via `AccountingException::responseData()`), a reversed one
   is redone under `<key>:v2`, `:v3`. `ppnNetting` refuses `branch_id` (PPN per NPWP). Drafts: `journalManual` /
   `updateDraft` take `details.*.tax_lines`; `updateDraft` of a draft with tax lines must resend them (409
   `TAX_LINES_REQUIRED`); `deleteDraft` cascades to its tax lines.

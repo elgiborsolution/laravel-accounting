@@ -127,8 +127,10 @@ Kunci umum: `trx_date`, `idempotency_key`, `reference_no`, `description`, `sourc
 
 **Netting dan PPh kini dihitung ulang setiap kali / settlements are always recomputed.** `ppnNetting` dan
 `currentIncomeTax`: angka sama -> jurnal yang sudah diposting dikembalikan; angka berbeda (posting terlambat) -> 409
-`TAX_NETTING_OUTDATED` dengan angka terposting, angka sekarang dan selisih per peran akun; balik jurnal itu, lalu
-jalankan ulang -> jurnal baru dengan kunci `...:v2`, `:v3`. Netting PPN per NPWP (`entity_id`); `branch_id` ditolak (422).
+`TAX_NETTING_OUTDATED` dengan angka terposting, angka sekarang dan selisih per peran akun (field JSON `posted`,
+`current`, `delta` pada body error, di kedua mode envelope); balik jurnal itu, lalu
+jalankan ulang -> jurnal baru dengan kunci `...:v2`, `:v3`. Kompensasi lebih bayar dan kredit PPh dihitung tanpa semua
+jurnal keluarga kunci itu (semua versi dan pembaliknya, apa pun tanggal pembalikannya). Netting PPN per NPWP (`entity_id`); `branch_id` ditolak (422).
 *Same figures return the posted journal; different figures are a 409 with the delta; after reversing, the period is
 re-settled under a versioned key.*
 
