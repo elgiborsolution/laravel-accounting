@@ -53,6 +53,19 @@ enum AccountingServiceCode: string
     case VAT_PAYMENT = 'VAT_PAYMENT';
     case TAX_PAYMENT = 'TAX_PAYMENT';
 
+    // 5.0 G3 tax posting templates (Services\TaxPostingService)
+    case TAX_SALES_PPN = 'TAX_SALES_PPN';
+    case TAX_SALES_RETURN_PPN = 'TAX_SALES_RETURN_PPN';
+    case TAX_PURCHASE_PPN = 'TAX_PURCHASE_PPN';
+    case TAX_PURCHASE_RETURN_PPN = 'TAX_PURCHASE_RETURN_PPN';
+    case TAX_PPN_NETTING = 'TAX_PPN_NETTING';
+    case TAX_VENDOR_PAYMENT_WHT = 'TAX_VENDOR_PAYMENT_WHT';
+    case TAX_CUSTOMER_PAYMENT_WHT = 'TAX_CUSTOMER_PAYMENT_WHT';
+    case TAX_PAYROLL_PPH21 = 'TAX_PAYROLL_PPH21';
+    case TAX_PPH25_INSTALLMENT = 'TAX_PPH25_INSTALLMENT';
+    case TAX_CURRENT_INCOME_TAX = 'TAX_CURRENT_INCOME_TAX';
+    case TAX_DEFERRED = 'TAX_DEFERRED';
+
     /** @deprecated 5.0: no longer seeded (closed P&L into Ikhtisar Laba Rugi every month, breaking YTD P&L). */
     case MONTH_END_CLOSING = 'MONTH_END_CLOSING';
     case YEAR_END_CLOSING = 'YEAR_END_CLOSING';

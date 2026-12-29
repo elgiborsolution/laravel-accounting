@@ -121,6 +121,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tax (5.0 G3, docs/tax.md)
+    |--------------------------------------------------------------------------
+    |
+    | rounding: whole-rupiah rounding of DPP / PPN / PPnBM / PPh (PER-11/PJ/2025 Ps. 129): half_up (default,
+    | >= 0,50 up), half_down (0,50 down), down, up. ppn_umum_kode_transaksi: kode transaksi for PPN_UMUM (11/12)
+    | sales, '04' (default, DPP Nilai Lain) or '01'; confirm with your tax adviser (compliance §9 item 6).
+    |
+    */
+    'tax' => [
+        'rounding' => env('ACCOUNTING_TAX_ROUNDING', 'half_up'),
+        'ppn_umum_kode_transaksi' => env('ACCOUNTING_TAX_PPN_KODE', '04'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Statements
     |--------------------------------------------------------------------------
     |
@@ -195,6 +210,15 @@ return [
         'periods' => [
             'close_year' => 'Accounting.Periods.CloseYear',
             'reopen_year' => 'Accounting.Periods.ReopenYear',
+        ],
+        'tax_codes' => [
+            'view' => 'Accounting.TaxCodes.View',
+            'create' => 'Accounting.TaxCodes.Create',
+            'edit' => 'Accounting.TaxCodes.Edit',
+        ],
+        'tax_reports' => [
+            'view' => 'Accounting.TaxReports.View',
+            'export' => 'Accounting.TaxReports.Export',
         ],
     ],
 

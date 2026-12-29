@@ -9,6 +9,9 @@ use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
+use ESolution\LaravelAccounting\Models\JournalTaxLine;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
+use Illuminate\Support\Arr;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
@@ -119,7 +122,7 @@ class JournalService
                 throw new InvalidJournalLineException('Journal items cannot be empty');
             }
 
-            foreach ($providedItems as $item) {
+            foreach ($providedItems as $itemIndex => $item) {
                 $mappingKey = $item['mapping_key'] ?? null;
                 if (! $mappingKey) {
                     throw new InvalidJournalLineException('mapping_key is required for each item');
@@ -175,6 +178,8 @@ class JournalService
                     'debit' => $debit,
                     'credit' => $credit,
                     'description' => $item['description'] ?? $mapping->mapping_name,
+                    'tax_lines' => $item['tax_lines'] ?? [],
+                    'item_index' => $itemIndex,
                 ];
             }
 
@@ -213,7 +218,8 @@ class JournalService
             ]);
 
             foreach ($details as $detail) {
-                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+                $line = JournalEntryDetail::create(Arr::except($detail, ['tax_lines', 'item_index']) + ['journal_entry_id' => $journal->id]);
+                $this->writeTaxLines($journal, $line, $detail['tax_lines'], $trxDate, "items.{$detail['item_index']}.tax_lines");
             }
 
             if (config('accounting.journal.auto_post', true)) {
@@ -224,6 +230,27 @@ class JournalService
 
             return $journal;
         });
+    }
+
+    /**
+     * Tax lines of one journal line (5.0 G3): validated + normalised by TaxLineData, written before posting so they
+     * share the journal's transaction, idempotency and immutability.
+     */
+    protected function writeTaxLines(JournalEntry $journal, JournalEntryDetail $detail, mixed $taxLines, Carbon $trxDate, string $path): void
+    {
+        if (! is_array($taxLines)) {
+            throw new InvalidJournalLineException('tax_lines must be a list');
+        }
+
+        foreach (array_values($taxLines) as $i => $taxLine) {
+            if (! is_array($taxLine)) {
+                throw new InvalidJournalLineException('Each tax line must be an object');
+            }
+            JournalTaxLine::create(TaxLineData::normalize($taxLine, $trxDate, "{$path}.{$i}") + [
+                'journal_entry_id' => $journal->id,
+                'journal_entry_detail_id' => $detail->id,
+            ]);
+        }
     }
 
     /**

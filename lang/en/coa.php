@@ -53,6 +53,7 @@ return [
         'pph23_dibayar_di_muka' => 'Prepaid Income Tax Article 23',
         'pph25_dibayar_di_muka' => 'Prepaid Income Tax Article 25',
         'pph24_dibayar_di_muka' => 'Income Tax Article 24 (Foreign Tax Credit)',
+        'pph_lebih_bayar' => 'Corporate Income Tax Overpaid (Refund Claim)',
         'pph_final_dibayar_di_muka' => 'Prepaid Final Income Tax Article 4(2)',
         'aset_kontrak' => 'Contract Assets',
         'akun_kliring' => 'Clearing Account (Suspense)',

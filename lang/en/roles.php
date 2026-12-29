@@ -18,6 +18,8 @@ return [
     'pph22_dibayar_di_muka' => 'Prepaid Income Tax Art. 22',
     'pph23_dibayar_di_muka' => 'Prepaid Income Tax Art. 23',
     'pph25_dibayar_di_muka' => 'Prepaid Income Tax Art. 25',
+    'pph24_dibayar_di_muka' => 'Prepaid Income Tax Art. 24',
+    'pph_lebih_bayar' => 'Corporate Income Tax Overpaid',
     'pph_final_dibayar_di_muka' => 'Prepaid Final Income Tax',
     'akun_kliring' => 'Clearing Account',
     'aset_tetap' => 'Fixed Assets',

@@ -61,6 +61,25 @@ Not breaking: the 4.x `reports/*` endpoints keep their responses and are depreca
 (new permission `Accounting.Reports.Export` for CSV, `Accounting.Roles.View` / `Accounting.Roles.Edit` for
 `account-roles`; add them to your permission sync).
 
+### Tax (G3)
+
+Run `php artisan migrate`. Migration `2026_12_30_000019` adds `acc_tax_codes` (master connection) and
+`acc_journal_tax_lines` (transaction connection). Then rerun the seeder (insert-missing, existing rows untouched):
+
+```bash
+php artisan accounting:coa:seed     # or db:seed --class=...AccountingSeeder
+```
+
+It adds the tax codes, the `TAX_*` services, the account `110709` (PPh Lebih Bayar / Klaim PPh Badan Lebih Bayar)
+and the roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`. On a chart without the template accounts, map those roles
+(`PUT account-roles/{role}`) before using the tax posting templates. Add the permissions
+`Accounting.TaxCodes.{View,Create,Edit}` and `Accounting.TaxReports.{View,Export}` to your permission sync. Optional
+config: `accounting.tax.rounding` (`ACCOUNTING_TAX_ROUNDING`), `accounting.tax.ppn_umum_kode_transaksi`
+(`ACCOUNTING_TAX_PPN_KODE`). Reference: [docs/tax.md](docs/tax.md).
+
+Breaking only if you already sent an item key named `tax_lines` to `journalByMapping()`: it was ignored, it is now
+validated and stored (an invalid entry rejects the journal with a 422).
+
 ## From 3.x to 4.0
 
 Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.

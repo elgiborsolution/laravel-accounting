@@ -106,6 +106,8 @@ Required roles (checked by `missingRequired()`, input for a future doctor comman
 | `pph22_dibayar_di_muka` | PPh Pasal 22 Dibayar di Muka | asset |  | `pph22_dibayar_di_muka` |
 | `pph23_dibayar_di_muka` | PPh Pasal 23 Dibayar di Muka | asset |  | `pph23_dibayar_di_muka` |
 | `pph25_dibayar_di_muka` | PPh Pasal 25 Dibayar di Muka | asset |  | `pph25_dibayar_di_muka` |
+| `pph24_dibayar_di_muka` | PPh Pasal 24 Dibayar di Muka | asset |  | `pph24_dibayar_di_muka` |
+| `pph_lebih_bayar` | PPh Badan Lebih Bayar | asset |  | `pph_lebih_bayar` |
 | `pph_final_dibayar_di_muka` | PPh Final Dibayar di Muka | asset |  | `pph_final_dibayar_di_muka` |
 | `akun_kliring` | Akun Kliring | asset |  | `akun_kliring` |
 | `aset_tetap` | Aset Tetap | asset |  | `peralatan_kantor` |
@@ -171,6 +173,9 @@ or equals the role default; a line pointed at another account keeps it. Then the
 role's default mapping. Clear a line's `role_key` through the services API (`mappings.*.role_key: null`) to opt it
 out of roles. Existing 4.x calls keep working unchanged.
 
+The `TAX_*` services added by the 5.0 tax workstream are posted by `Accounting::taxPosting()` (journal examples in
+[tax.md](tax.md)); optional lines carry zero when not used.
+
 Changes against the 4.x seed: cash and bank are separate roles; sales returns and discounts are contra revenue under
 Pendapatan; PPN Masukan is a current asset; `PURCHASE_CASH_VAT` and `PURCHASE_CREDIT_VAT` added; `STOCK_TRANSFER`
 has dynamic inventory lines; `MONTH_END_CLOSING` is no longer seeded (month closing posts no journal); VAT names
@@ -217,6 +222,17 @@ no longer contain a rate.
 | `TAX_INPUT` | `tax_input_vat_d`: D `ppn_masukan`<br>`tax_input_payable_k`: K `utang_usaha` (dynamic) |
 | `VAT_PAYMENT` | `vat_payment_vat_d`: D `ppn_kurang_bayar` (dynamic)<br>`vat_payment_cash_k`: K `bank` (dynamic) |
 | `TAX_PAYMENT` | `tax_payment_payable_d`: D `utang_pajak_lainnya` (dynamic)<br>`tax_payment_cash_k`: K `bank` (dynamic) |
+| `TAX_SALES_PPN` | `tax_sales_receivable_d`: D `piutang_usaha` (dynamic)<br>`tax_sales_ppn_collected_d`: D `ppn_dipungut_pemungut` (optional)<br>`tax_sales_revenue_k`: K `pendapatan_penjualan` (dynamic)<br>`tax_sales_ppn_k`: K `ppn_keluaran` (optional)<br>`tax_sales_ppnbm_k`: K `ppnbm_terutang` (optional)<br>`tax_sales_cogs_d`: D `beban_pokok_penjualan` (optional)<br>`tax_sales_inventory_k`: K `persediaan` (dynamic, optional) |
+| `TAX_SALES_RETURN_PPN` | `tax_sales_return_return_d`: D `retur_penjualan` (dynamic)<br>`tax_sales_return_ppn_d`: D `ppn_keluaran` (optional)<br>`tax_sales_return_ppnbm_d`: D `ppnbm_terutang` (optional)<br>`tax_sales_return_ppn_collected_k`: K `ppn_dipungut_pemungut` (optional)<br>`tax_sales_return_receivable_k`: K `piutang_usaha` (dynamic)<br>`tax_sales_return_inventory_d`: D `persediaan` (dynamic, optional)<br>`tax_sales_return_cogs_k`: K `beban_pokok_penjualan` (optional) |
+| `TAX_PURCHASE_PPN` | `tax_purchase_cost_d`: D `persediaan` (dynamic)<br>`tax_purchase_ppn_d`: D `ppn_masukan` (optional)<br>`tax_purchase_payable_k`: K `utang_usaha` (dynamic)<br>`tax_purchase_withholding_k`: K `utang_pph23` (dynamic, optional) |
+| `TAX_PURCHASE_RETURN_PPN` | `tax_purchase_return_payable_d`: D `utang_usaha` (dynamic)<br>`tax_purchase_return_cost_k`: K `persediaan` (dynamic)<br>`tax_purchase_return_ppn_k`: K `ppn_masukan` (optional) |
+| `TAX_PPN_NETTING` | `tax_ppn_netting_output_d`: D `ppn_keluaran` (optional)<br>`tax_ppn_netting_overpaid_d`: D `ppn_lebih_bayar` (optional)<br>`tax_ppn_netting_input_k`: K `ppn_masukan` (optional)<br>`tax_ppn_netting_collected_k`: K `ppn_dipungut_pemungut` (optional)<br>`tax_ppn_netting_overpaid_k`: K `ppn_lebih_bayar` (optional)<br>`tax_ppn_netting_payable_k`: K `ppn_kurang_bayar` (optional) |
+| `TAX_VENDOR_PAYMENT_WHT` | `tax_vendor_payment_payable_d`: D `utang_usaha` (dynamic)<br>`tax_vendor_payment_cash_k`: K `bank` (dynamic)<br>`tax_vendor_payment_withholding_k`: K `utang_pph23` (dynamic, optional) |
+| `TAX_CUSTOMER_PAYMENT_WHT` | `tax_customer_payment_cash_d`: D `bank` (dynamic)<br>`tax_customer_payment_prepaid_d`: D `pph23_dibayar_di_muka` (dynamic, optional)<br>`tax_customer_payment_receivable_k`: K `piutang_usaha` (dynamic) |
+| `TAX_PAYROLL_PPH21` | `tax_payroll_salary_d`: D `beban_gaji` (dynamic)<br>`tax_payroll_bpjs_employer_d`: D `beban_gaji` (dynamic, optional)<br>`tax_payroll_pph21_refund_d`: D `utang_pph21` (optional)<br>`tax_payroll_pph21_k`: K `utang_pph21` (optional)<br>`tax_payroll_bpjs_k`: K `utang_bpjs` (optional)<br>`tax_payroll_net_k`: K `utang_gaji` (dynamic, optional) |
+| `TAX_PPH25_INSTALLMENT` | `tax_pph25_prepaid_d`: D `pph25_dibayar_di_muka`<br>`tax_pph25_cash_k`: K `bank` (dynamic) |
+| `TAX_CURRENT_INCOME_TAX` | `tax_current_expense_d`: D `beban_pajak_kini` (optional)<br>`tax_current_overpaid_d`: D `pph_lebih_bayar` (optional)<br>`tax_current_pph22_k`: K `pph22_dibayar_di_muka` (optional)<br>`tax_current_pph23_k`: K `pph23_dibayar_di_muka` (optional)<br>`tax_current_pph24_k`: K `pph24_dibayar_di_muka` (optional)<br>`tax_current_pph25_k`: K `pph25_dibayar_di_muka` (optional)<br>`tax_current_payable_k`: K `utang_pph29` (optional) |
+| `TAX_DEFERRED` | `tax_deferred_asset_d`: D `aset_pajak_tangguhan` (optional)<br>`tax_deferred_liability_d`: D `liabilitas_pajak_tangguhan` (optional)<br>`tax_deferred_expense_d`: D `beban_pajak_tangguhan` (optional)<br>`tax_deferred_asset_k`: K `aset_pajak_tangguhan` (optional)<br>`tax_deferred_liability_k`: K `liabilitas_pajak_tangguhan` (optional)<br>`tax_deferred_benefit_k`: K `beban_pajak_tangguhan` (optional) |
 | `YEAR_END_CLOSING` | `year_closing_income_summary_d`: D `ikhtisar_laba_rugi`<br>`year_closing_retained_earnings_k`: K `saldo_laba` |
 
 ## Statements
@@ -331,6 +347,7 @@ Rows without "Only for" are in every template. Accounts with children become non
 | 110706 | `pph25_dibayar_di_muka` | PPh Pasal 25 Dibayar di Muka | Prepaid Income Tax Article 25 |  |  |
 | 110707 | `pph24_dibayar_di_muka` | PPh Pasal 24 (Kredit Pajak Luar Negeri) | Income Tax Article 24 (Foreign Tax Credit) |  |  |
 | 110708 | `pph_final_dibayar_di_muka` | PPh Final Pasal 4 Ayat (2) Dibayar di Muka | Prepaid Final Income Tax Article 4(2) |  |  |
+| 110709 | `pph_lebih_bayar` | Klaim PPh Badan Lebih Bayar | Corporate Income Tax Overpaid (Refund Claim) |  |  |
 | 1108 | `aset_kontrak` | Aset Kontrak | Contract Assets |  | sak_indonesia |
 | 1109 | `akun_kliring` | Akun Kliring (Ayat Silang) | Clearing Account (Suspense) |  |  |
 | 1201 | `aset_tetap` | Aset Tetap | Property, Plant and Equipment |  |  |

@@ -32,6 +32,15 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - `accounting:coa:migrate --map=file.csv` and the 4.x seed map `database/seeders/data/coa/legacy-4x-map.csv`.
 - Optional income summary (Ikhtisar Laba Rugi) in the year-end close (`accounting.closing.use_income_summary`).
 - `docs/coa.md`.
+- Tax (G3): date-effective `acc_tax_codes` (PPN schemes incl. DPP Nilai Lain 11/12, PPnBM, PPh 21 TER A/B/C, daily,
+  Pasal 17 last masa, non-employee, PPh 22, PPh 23, PPh 4(2), PPh 15, PPh 26, PPh 25, PPh Badan with Pasal 31E;
+  Coretax object codes, faktur kode transaksi, GL roles) seeded insert-missing; `acc_journal_tax_lines` written by
+  `journalByMapping()` from `items[].tax_lines` (NPWP/NIK/NITKU/faktur/masa validation, PPN credit window);
+  `Accounting::tax()` calculator, `Accounting::taxPosting()` templates (`TAX_*` services), `Accounting::taxReports()`
+  (PPN masa, PPh masa, bupot register, fiscal reconciliation, tax calendar); `tax-codes` CRUD with versioning and
+  `tax/reports/*` endpoints (JSON, CSV with Indonesian headers); permissions `Accounting.TaxCodes.*`,
+  `Accounting.TaxReports.*`; config `tax`; account `110709` and roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`;
+  `docs/tax.md`.
 
 ### Deprecated
 - `reports/*` endpoints and `ReportService` (use `statements/*`); 4.x flat seeders; `AccountingServiceCode::MONTH_END_CLOSING`.
