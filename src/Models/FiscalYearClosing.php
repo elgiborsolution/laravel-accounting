@@ -2,8 +2,12 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
+
 class FiscalYearClosing extends TransactionDataModel
 {
+    use Audited;
+
     protected string $baseTable = 'fiscal_year_closings';
 
     protected $fillable = [

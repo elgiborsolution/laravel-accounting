@@ -35,7 +35,7 @@ class ServiceAccountSeeder extends Seeder
                 throw new RuntimeException("Default service mapping seeding failed. Account code [{$template['account_code']}] is not available for mapping [{$template['mapping_key']}].");
             }
 
-            ServiceAccount::updateOrCreate(
+            $this->seedRow(ServiceAccount::class,
                 ['mapping_key' => $template['mapping_key']],
                 [
                     'service_id' => $service->id,

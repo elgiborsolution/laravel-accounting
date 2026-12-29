@@ -1,6 +1,7 @@
 <?php
 
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
+use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Traits\HandlesMasterConnection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -10,8 +11,8 @@ use Illuminate\Support\Facades\Schema;
  * Tax (5.0 G3, gaps T1/T2/T6): date-effective tax code master (acc_tax_codes, master connection) and tax lines
  * linked to journal lines (acc_journal_tax_lines, transaction connection). Compliance reference §3, §4.
  *
- * G1 rebase (tenancy.mode = column): add tenant_id to BOTH tables, make the acc_tax_codes unique key
- * (tenant_id, code, effective_from) and include both tables in the tenant_id global scope.
+ * Column tenancy (G1): both tables carry tenant_id ('' in connection mode); the version key is
+ * (tenant_id, code, effective_from) and the models' BelongsToTenant global scope applies.
  * Rerun-safe: each table is only created when missing.
  */
 return new class extends Migration
@@ -23,8 +24,9 @@ return new class extends Migration
         $prefix = config('accounting.table_prefix', 'acc_');
 
         if (! $this->tableExists($prefix.'tax_codes')) {
-            $this->schema()->create($prefix.'tax_codes', function (Blueprint $table) {
+            $this->schema()->create($prefix.'tax_codes', function (Blueprint $table) use ($prefix) {
                 $table->uuid('id')->primary();
+                $table->string('tenant_id', 64)->default('');
                 $table->string('code', 40);
                 $table->string('tax_type', 20);                  // ppn | ppnbm | pph21 | pph22 | pph23 | pph4_2 | pph15 | pph26 | pph25 | pph_badan
                 $table->string('scheme', 40)->nullable();        // PPN scheme or PPh calculation method
@@ -48,8 +50,8 @@ return new class extends Migration
                 $table->string('source')->nullable();                       // regulation
                 $table->timestamps();
 
-                $table->unique(['code', 'effective_from']);
-                $table->index(['tax_type', 'effective_from']);
+                $table->unique(['tenant_id', 'code', 'effective_from'], $prefix.'tax_codes_tenant_code_from_unique');
+                $table->index(['tenant_id', 'tax_type', 'effective_from'], $prefix.'tax_codes_tenant_type_index');
             });
         }
 
@@ -58,6 +60,7 @@ return new class extends Migration
 
             Schema::create($prefix.'journal_tax_lines', function (Blueprint $table) use ($prefix, $crossFk) {
                 $table->uuid('id')->primary();
+                $table->string('tenant_id', 64)->default('');
                 $table->uuid('journal_entry_id');
                 $table->uuid('journal_entry_detail_id')->nullable();
                 $table->uuid('tax_code_id')->nullable();
@@ -88,10 +91,10 @@ return new class extends Migration
                 $table->uuid('cancels_tax_line_id')->nullable();
                 $table->timestamps();
 
-                $table->index(['masa', 'tax_type']);
-                $table->index('credit_masa');
+                $table->index(['tenant_id', 'masa', 'tax_type'], $prefix.'journal_tax_lines_tenant_masa_index');
+                $table->index(['tenant_id', 'credit_masa'], $prefix.'journal_tax_lines_tenant_credit_index');
                 $table->index('journal_entry_id');
-                $table->index('document_number');
+                $table->index(['tenant_id', 'document_number'], $prefix.'journal_tax_lines_tenant_document_index');
 
                 $table->foreign('journal_entry_id')->references('id')->on($prefix.'journal_entries')->cascadeOnDelete();
                 $table->foreign('journal_entry_detail_id')->references('id')->on($prefix.'journal_entry_details')->cascadeOnDelete();
@@ -99,6 +102,11 @@ return new class extends Migration
                     $table->foreign('tax_code_id')->references('id')->on($prefix.'tax_codes')->restrictOnDelete();
                 }
             });
+        }
+
+        // Extends the MySQL/PostgreSQL ledger triggers (2026_12_30_000024) to the tax lines; idempotent.
+        if (config('accounting.integrity.database_guards', true)) {
+            app(LedgerDatabaseGuards::class)->install();
         }
     }
 

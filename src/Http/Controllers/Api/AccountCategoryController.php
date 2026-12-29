@@ -13,7 +13,6 @@ use ESolution\LaravelAccounting\Services\AccountCategoryTreeService;
 use ESolution\LaravelAccounting\Http\Resources\AccountCategoryResource;
 use Illuminate\Http\Request;
 use ESolution\LaravelAccounting\Support\AccountingCache;
-use Illuminate\Validation\Rule;
 
 class AccountCategoryController extends BaseController
 {
@@ -77,9 +76,9 @@ class AccountCategoryController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $validated = $request->validate([
-            'parent_id' => ['nullable', Rule::exists(AccountCategory::validationTable(), 'id')],
+            'parent_id' => ['nullable', AccountCategory::existsRule()],
             'type' => 'required|in:ASSET,LIABILITY,EQUITY,REVENUE,EXPENSE,asset,liability,equity,revenue,expense',
-            'category_code' => ['required', 'string', 'max:50', Rule::unique(AccountCategory::validationTable(), 'category_code')],
+            'category_code' => ['required', 'string', 'max:50', AccountCategory::uniqueRule('category_code')],
             'category_name' => 'required|string|max:100',
             'report_type' => 'nullable|string|max:50',
             'sequence_no' => 'nullable|integer',
@@ -134,9 +133,9 @@ class AccountCategoryController extends BaseController
         $category = AccountCategory::findOrFail($id);
 
         $validated = $request->validate([
-            'parent_id' => ['nullable', Rule::exists(AccountCategory::validationTable(), 'id')],
+            'parent_id' => ['nullable', AccountCategory::existsRule()],
             'type' => 'nullable|in:ASSET,LIABILITY,EQUITY,REVENUE,EXPENSE,asset,liability,equity,revenue,expense',
-            'category_code' => ['nullable', 'string', 'max:50', Rule::unique(AccountCategory::validationTable(), 'category_code')->ignore($id)],
+            'category_code' => ['nullable', 'string', 'max:50', AccountCategory::uniqueRule('category_code')->ignore($id)],
             'category_name' => 'nullable|string|max:100',
             'report_type' => 'nullable|string|max:50',
             'sequence_no' => 'nullable|integer',

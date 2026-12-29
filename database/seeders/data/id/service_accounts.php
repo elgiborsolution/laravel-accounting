@@ -58,6 +58,10 @@ return [
     ['service_code' => 'STOCK_OPNAME_LOSS', 'mapping_key' => 'stock_opname_loss_loss_d', 'mapping_name' => 'Selisih Persediaan Kurang - Kerugian Persediaan', 'position' => 'D', 'account_code' => '5301', 'sequence_no' => 1, 'is_dynamic' => false, 'is_required' => true, 'is_active' => true],
     ['service_code' => 'STOCK_OPNAME_LOSS', 'mapping_key' => 'stock_opname_loss_inventory_k', 'mapping_name' => 'Selisih Persediaan Kurang - Persediaan', 'position' => 'K', 'account_code' => '1201', 'sequence_no' => 2, 'is_dynamic' => false, 'is_required' => true, 'is_active' => true],
 
+    // Both sides dynamic: send the destination (D) and source (K) inventory account_id.
+    ['service_code' => 'STOCK_TRANSFER', 'mapping_key' => 'stock_transfer_destination_d', 'mapping_name' => 'Transfer Persediaan - Persediaan Tujuan', 'position' => 'D', 'account_code' => '1201', 'sequence_no' => 1, 'is_dynamic' => true, 'is_required' => true, 'is_active' => true],
+    ['service_code' => 'STOCK_TRANSFER', 'mapping_key' => 'stock_transfer_source_k', 'mapping_name' => 'Transfer Persediaan - Persediaan Asal', 'position' => 'K', 'account_code' => '1201', 'sequence_no' => 2, 'is_dynamic' => true, 'is_required' => true, 'is_active' => true],
+
     ['service_code' => 'CASH_IN', 'mapping_key' => 'cash_in_cash_d', 'mapping_name' => 'Penerimaan Kas - Kas/Bank', 'position' => 'D', 'account_code' => '1001', 'sequence_no' => 1, 'is_dynamic' => true, 'is_required' => true, 'is_active' => true],
     ['service_code' => 'CASH_IN', 'mapping_key' => 'cash_in_other_income_k', 'mapping_name' => 'Penerimaan Kas - Pendapatan Lain', 'position' => 'K', 'account_code' => '4101', 'sequence_no' => 2, 'is_dynamic' => false, 'is_required' => true, 'is_active' => true],
 

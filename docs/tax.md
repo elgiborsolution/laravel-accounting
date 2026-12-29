@@ -27,8 +27,8 @@ sebelumnya (ditolak bila versi lama sudah dipakai jurnal pada/sesudah tanggal it
 tumpang tindih, dan jenis pajak sama di semua versi. *A used code is never edited; post a new version. Versions are
 contiguous (no gap, no overlap) and keep the same tax type.*
 
-**Pembalikan / reversal.** `JournalService::reverse($id, $alasan, $options)` mencerminkan baris pajak pada jurnal balik
-di masa pembalikan (masa yang sudah dilaporkan tidak berubah): default salinan negatif sebagai pembatalan
+**Pembalikan / reversal.** `JournalService::reverse($id, $alasan, $date, $options)` mencerminkan baris pajak pada jurnal balik
+di masa pembalikan (= tanggal pembalikan, termasuk opsi `date` G1: `original`, `today`, `next_open_period`, tanggal) (masa yang sudah dilaporkan tidak berubah): default salinan negatif sebagai pembatalan
 (`cancels_tax_line_id`, `reference_document_number` = nomor asli); dengan `tax_document` `{type: nota_retur, number,
 date}` baris PPN/PPnBM faktur menjadi nota retur. Pembalikan dalam masa yang sama saling meniadakan. Membatalkan faktur yang sudah dilaporkan tetap memerlukan pembatalan
 faktur di Coretax dan pembetulan SPT Masa PPN untuk masa aslinya; paket tidak membuat pembetulan itu. *Cancelling an
@@ -45,6 +45,12 @@ tepat Rp0,50, compliance §9 item 5). PKP tahunan dibulatkan ke bawah ribuan (UU
 kode billing 15 digit, NTPN 16 karakter, masa `YYYY-MM`, negara ISO-3, kode objek `NN-NNN-NN` (wajib dari pemanggil
 untuk kode tanpa kode objek: `PPH23_JASA_LAIN`, `PPH15_CHARTER_PENERBANGAN_DN`). Nomor/tanggal dokumen yang diisi
 setelah posting divalidasi ulang di model. Baris pajak pada item bernilai nol ditolak (`JOURNAL_INVALID_LINE`).
+
+**Tenancy, audit, guard database.** Kedua tabel memakai `tenant_id` (mode `column`: scope global, kunci unik
+`(tenant_id, code, effective_from)`); seeding per tenant lewat `accounting:coa:seed --tenant=`. Perubahan kode pajak
+(buat, versi baru, ubah) tercatat di `acc_audit_logs`. Di MySQL/PostgreSQL trigger menolak INSERT/UPDATE/DELETE baris
+pajak jurnal *posted*, kecuali mengisi `document_number` / `document_date` yang masih NULL. *Both tables are
+tenant-scoped; tax code changes are audited; database triggers freeze posted tax lines except the fill-once fields.*
 
 ## Kode pajak / Tax codes (seeded)
 
@@ -134,7 +140,8 @@ yang ke akun kliring; PPnBM tetap di piutang. Penjualan harga termasuk PPN belum
 | `tax-codes` (GET/POST), `tax-codes/{id}` (GET/PUT) | | CRUD kode pajak, `?date=` = versi berlaku |
 
 Laporan membaca baris pajak semua jurnal *posted*, termasuk jurnal balik (baris cerminannya ada di masa pembalikan).
-Filter `entity_id` / `branch_id` (422 selama kolomnya belum ada, seperti laporan keuangan). Label mengikuti
+Filter `entity_id` / `branch_id` (kolom jurnal G1; `ppnNetting($masa, ['entity_id' => ...])` per entitas, kunci
+idempotensi `tax:ppn-netting:<masa>:<entity>`). Label mengikuti
 `accounting.default_language`, sama dengan header CSV. `format=csv` (perlu `Accounting.TaxReports.Export`): UTF-8 BOM,
 header berbahasa Indonesia (`lang/id/tax.php` `columns`), Rekap PPN diakhiri ringkasan kompensasi, sel teks diamankan
 dari formula injection.

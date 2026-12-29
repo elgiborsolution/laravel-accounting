@@ -87,8 +87,8 @@ class AccountController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $validated = $request->validate([
-            'category_id' => ['required', Rule::exists(AccountCategory::validationTable(), 'id')],
-            'code' => ['required', 'string', 'max:30', Rule::unique(Account::validationTable(), 'code')],
+            'category_id' => ['required', AccountCategory::existsRule()],
+            'code' => ['required', 'string', 'max:30', Account::uniqueRule('code')],
             'name' => 'required|string|max:200',
             'is_postable' => 'nullable|boolean',
             'status' => 'nullable|boolean',
@@ -154,8 +154,8 @@ class AccountController extends BaseController
         $account = Account::findOrFail($id);
 
         $validated = $request->validate([
-            'category_id' => ['nullable', Rule::exists(AccountCategory::validationTable(), 'id')],
-            'code' => ['nullable', 'string', 'max:30', Rule::unique(Account::validationTable(), 'code')->ignore($id)],
+            'category_id' => ['nullable', AccountCategory::existsRule()],
+            'code' => ['nullable', 'string', 'max:30', Account::uniqueRule('code')->ignore($id)],
             'name' => 'nullable|string|max:200',
             'is_postable' => 'nullable|boolean',
             'status' => 'nullable|boolean',

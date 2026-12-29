@@ -3,8 +3,10 @@
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
@@ -47,9 +49,21 @@ $defineRoutes = function (bool $tenant) use ($can) {
 
     // Journals
     Route::post($prefix.'journals', [JournalController::class, 'store'])->name($name('journals.store'))->middleware($can('journals.create'));
+    Route::post($prefix.'journals/mapped', [JournalController::class, 'storeMapped'])->name($name('journals.store-mapped'))->middleware($can('journals.create'));
     Route::get($prefix.'journals', [JournalController::class, 'index'])->name($name('journals.index'))->middleware($can('journals.view'));
     Route::get($prefix.'journals/{id}', [JournalController::class, 'show'])->name($name('journals.show'))->middleware($can('journals.view'));
+    Route::match(['put', 'patch'], $prefix.'journals/{id}', [JournalController::class, 'update'])->name($name('journals.update'))->middleware($can('journals.edit'));
+    Route::delete($prefix.'journals/{id}', [JournalController::class, 'destroy'])->name($name('journals.destroy'))->middleware($can('journals.delete'));
+    Route::post($prefix.'journals/{id}/post', [JournalController::class, 'post'])->name($name('journals.post'))->middleware($can('journals.post'));
     Route::post($prefix.'journals/{id}/reverse', [JournalController::class, 'reverse'])->name($name('journals.reverse'))->middleware($can('journals.reverse'));
+
+    // Fiscal periods (months)
+    Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));
+    Route::post($prefix.'periods/{year}/{month}/close', [PeriodController::class, 'close'])->name($name('periods.close'))->middleware($can('periods.close'));
+    Route::post($prefix.'periods/{year}/{month}/reopen', [PeriodController::class, 'reopen'])->name($name('periods.reopen'))->middleware($can('periods.reopen'));
+
+    // Audit trail
+    Route::get($prefix.'audit-logs', [AuditLogController::class, 'index'])->name($name('audit-logs.index'))->middleware($can('audit_logs.view'));
 
     // Fiscal years
     Route::post($prefix.'periods/{year}/close-year', [FiscalYearController::class, 'close'])->name($name('periods.close-year'))->middleware($can('periods.close_year'));

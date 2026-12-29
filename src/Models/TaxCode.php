@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Models;
 
 use ESolution\LaravelAccounting\Exceptions\TaxCodeNotFoundException;
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
 use Illuminate\Support\Carbon;
 
 /**
@@ -34,6 +35,8 @@ use Illuminate\Support\Carbon;
  */
 class TaxCode extends MasterDataModel
 {
+    use Audited;
+
     public const TYPES = ['ppn', 'ppnbm', 'pph21', 'pph22', 'pph23', 'pph4_2', 'pph15', 'pph26', 'pph25', 'pph_badan'];
 
     public const PPN_SCHEMES = ['umum', 'mewah_penuh', 'nilai_lain_khusus', 'besaran_tertentu', 'dibebaskan', 'tidak_dipungut', 'dtp'];

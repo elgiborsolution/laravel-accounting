@@ -7,9 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 /**
  * Account roles ("Pemetaan Akun", gap I3): role key -> account, with optional overrides per entity, branch,
  * counterparty or product (scope_type/scope_id; '' = the default mapping). Service mapping lines may name a role.
- *
- * shortcut: no tenant_id column; when G1's column tenancy (tenancy.mode = column) lands, the G1 rebase must add
- * tenant_id to this table and to the unique key (role_key, scope_type, scope_id) like the other master tables.
+ * Column tenancy (tenant_id, unique key per tenant) is added by 2026_12_30_000019_add_tenant_id_to_acc_tables.
  */
 return new class extends Migration
 {

@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Facades\Accounting;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\TaxCode;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -173,5 +174,18 @@ class TaxReportsTest extends TestCase
         $this->putJson('/api/accounting/tax-codes/'.TaxCode::effective('PPN_UMUM', '2027-02-01')->id, ['effective_to' => '2027-12-31'])->assertOk();
         $this->postJson('/api/accounting/tax-codes', $version + ['effective_from' => '2028-03-01'])->assertStatus(422)->assertJsonValidationErrors('effective_from');
         $this->putJson('/api/accounting/tax-codes/'.TaxCode::effective('PPN_UMUM', '2024-06-01')->id, ['effective_to' => '2025-06-30'])->assertStatus(422)->assertJsonValidationErrors('effective_to');
+    }
+
+    public function test_tax_code_changes_are_audited(): void
+    {
+        $version = ['code' => 'PPH23_JASA_TEKNIK', 'tax_type' => 'pph23', 'scheme' => 'tarif', 'name' => 'Jasa Teknik 2027', 'rate' => 2, 'no_npwp_multiplier' => 2, 'coretax_object_code' => '24-104-01', 'document_type' => 'bupot_bppu', 'gl_role' => 'utang_pph23', 'effective_from' => '2027-01-01'];
+        $id = $this->postJson('/api/accounting/tax-codes', $version)->assertCreated()->json('data.id');
+        $this->putJson("/api/accounting/tax-codes/{$id}", ['name' => 'Jasa Teknik (2027)'])->assertOk();
+
+        $previous = TaxCode::effective('PPH23_JASA_TEKNIK', '2026-06-01');
+        $logs = AuditLog::query()->where('auditable_type', (new TaxCode)->getMorphClass());
+        $this->assertSame(['created', 'updated'], $logs->clone()->where('auditable_id', $id)->pluck('event')->sort()->values()->all());
+        $closed = $logs->clone()->where('auditable_id', $previous->id)->where('event', 'updated')->sole();   // previous version closed
+        $this->assertStringStartsWith('2026-12-31', (string) $closed->after['effective_to']);
     }
 }

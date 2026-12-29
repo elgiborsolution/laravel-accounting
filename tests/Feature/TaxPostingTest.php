@@ -383,7 +383,7 @@ class TaxPostingTest extends TestCase
         $sale = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'document_number' => '04002600000000001']);
         Carbon::setTestNow('2026-05-20 10:00:00');
         try {
-            $reversal = Accounting::journal()->reverse($sale->id, 'retur', ['tax_document' => ['type' => 'nota_retur', 'number' => 'NR-0001', 'date' => '2026-05-20']]);
+            $reversal = Accounting::journal()->reverse($sale->id, 'retur', null, ['tax_document' => ['type' => 'nota_retur', 'number' => 'NR-0001', 'date' => '2026-05-20']]);
         } finally {
             Carbon::setTestNow();
         }
@@ -394,7 +394,7 @@ class TaxPostingTest extends TestCase
         $this->assertSame(['110000.00', '-110000.00'], [$summary['retur_keluaran'], $summary['keluaran_net']]);
 
         $this->expectException(ValidationException::class);
-        Accounting::journal()->reverse($this->post->salesWithPpn(['trx_date' => '2026-03-11', 'price' => 1000])->id, 'x', ['tax_document' => ['type' => 'nota_retur']]);
+        Accounting::journal()->reverse($this->post->salesWithPpn(['trx_date' => '2026-03-11', 'price' => 1000])->id, 'x', null, ['tax_document' => ['type' => 'nota_retur']]);
     }
 
     public function test_filling_the_document_validates_its_format_and_the_credit_window(): void
@@ -461,10 +461,37 @@ class TaxPostingTest extends TestCase
         }
     }
 
-    public function test_entity_filter_is_refused_until_the_column_exists(): void
+    public function test_netting_and_reports_per_entity(): void
     {
-        $this->expectException(ValidationException::class);
-        $this->post->ppnNetting('2026-03', ['entity_id' => 'E1']);
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'entity_id' => 'E1']);   // 110.000
+        $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 2000000, 'entity_id' => 'E2']);   // 220.000
+        $reports = Accounting::taxReports();
+        $this->assertSame(['110000.00', '220000.00', '330000.00'], [
+            $reports->ppnSummary('2026-03', ['entity_id' => 'E1'])['keluaran'], $reports->ppnSummary('2026-03', ['entity_id' => 'E2'])['keluaran'], $reports->ppnSummary('2026-03')['keluaran'],
+        ]);
+
+        $e1 = $this->post->ppnNetting('2026-03', ['entity_id' => 'E1']);
+        $e2 = $this->post->ppnNetting('2026-03', ['entity_id' => 'E2']);
+        $this->assertNotSame($e1->id, $e2->id, 'the idempotency key includes the entity');
+        $this->assertSame(['E1', 'tax:ppn-netting:2026-03:E1'], [$e1->entity_id, $e1->idempotency_key]);
+        $this->assertSame(['210501' => ['110000.00', '0.00'], '210502' => ['0.00', '110000.00']], $this->lines($e1));
+        $this->assertSame($e1->id, $this->post->ppnNetting('2026-03', ['entity_id' => 'E1'])->id);
+    }
+
+    public function test_reversal_dated_in_the_original_masa_nets_out_there(): void
+    {
+        $sale = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000]);
+        $reversal = Accounting::journal()->reverse($sale->id, 'salah', 'original');
+        $this->assertSame('2026-03', JournalTaxLine::query()->where('journal_entry_id', $reversal->id)->sole()->masa);
+        $this->assertSame('0.00', Accounting::taxReports()->ppnSummary('2026-03')['keluaran']);
+    }
+
+    public function test_tax_templates_replay_with_the_same_idempotency_key(): void
+    {
+        $data = ['trx_date' => '2026-03-12', 'price' => 1000000, 'idempotency_key' => 'bill-7', 'withholding' => ['tax_code' => 'PPH23_JASA_TEKNIK']];
+        $first = $this->post->purchaseWithPpn($data);
+        $this->assertSame($first->id, $this->post->purchaseWithPpn($data)->id);
+        $this->assertSame(2, JournalTaxLine::query()->count());
     }
 
     public function test_import_pph22_paid_through_customs_needs_no_object_code(): void

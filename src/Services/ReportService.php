@@ -11,6 +11,7 @@ use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
+use ESolution\LaravelAccounting\Support\Dimensions;
 use ESolution\LaravelAccounting\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -24,6 +25,21 @@ class ReportService
         protected JournalRepository $journals,
         protected AccountingTableResolver $tables
     ) {
+    }
+
+    /** Dimension filters (column => value) applied to every balance read; see filtered(). */
+    protected array $filters = [];
+
+    /**
+     * A copy of this service whose reports cover one dimension slice, e.g.
+     * filtered(['entity_id' => 'PT-A', 'branch_id' => 'JKT']) (keys from Support\Dimensions::COLUMNS).
+     */
+    public function filtered(array $filters): static
+    {
+        $clone = clone $this;
+        $clone->filters = Dimensions::onlyKnown($filters);
+
+        return $clone;
     }
 
     /**
@@ -45,7 +61,7 @@ class ReportService
 
         // Opening of the start month (closed snapshot or computed from posted lines) ...
         $openingBalance = $this->balances()
-            ->getExactBalances([$accountId], $start->year, $start->month)
+            ->getExactBalances([$accountId], $start->year, $start->month, $this->filters)
             ->get($accountId)['opening_balance'] ?? Money::of(0);
 
         // ... plus posted movement from the 1st of that month up to the day before start_date.
@@ -53,7 +69,9 @@ class ReportService
             $movement = $this->balances()->loadJournalTotals(
                 [$accountId],
                 $start->copy()->startOfMonth(),
-                $start->copy()->subDay()->endOfDay()
+                $start->copy()->subDay()->endOfDay(),
+                [],
+                $this->filters
             )->get($accountId);
 
             $openingBalance = Money::applyMovement(
@@ -64,7 +82,7 @@ class ReportService
             );
         }
 
-        $details = $this->journals->getPostedDetailsByAccount($accountId, $startDate, $endDate);
+        $details = $this->journals->getPostedDetailsByAccount($accountId, $startDate, $endDate, $this->filters);
 
         return [
             'account' => array_merge(
@@ -180,7 +198,8 @@ class ReportService
             $accounts->pluck('id')->map(fn ($id) => (string) $id)->all(),
             $start,
             $end,
-            [ClosingService::CLOSING_SOURCE_TYPE]
+            [ClosingService::CLOSING_SOURCE_TYPE],
+            $this->filters
         );
 
         $netIncome = Money::of(0);
@@ -287,11 +306,13 @@ class ReportService
 
         $types = $this->categories->allOrdered()->pluck('type', 'id');
         $accounts = $this->accounts->findManyByIds($accountIds);
-        $opening = $this->balances()->getExactBalances($accountIds, $date->year, $date->month);
+        $opening = $this->balances()->getExactBalances($accountIds, $date->year, $date->month, $this->filters);
         $movement = $date->day === 1 ? collect() : $this->balances()->loadJournalTotals(
             $accountIds,
             $date->copy()->startOfMonth(),
-            $date->copy()->subDay()->endOfDay()
+            $date->copy()->subDay()->endOfDay(),
+            [],
+            $this->filters
         );
 
         $result = [];
@@ -308,12 +329,16 @@ class ReportService
         return $result;
     }
 
-    /** account_id => ending balance (string) at the end of the month. */
+    /**
+     * account_id => ending balance (string) at the end of the month.
+     *
+     * @return Collection<string, string>
+     */
     protected function endingBalances(int $year, int $month): Collection
     {
         $ids = $this->accounts->allOrdered()->pluck('id')->map(fn ($id) => (string) $id)->all();
 
-        return $this->balances()->getExactBalances($ids, $year, $month)
+        return $this->balances()->getExactBalances($ids, $year, $month, $this->filters)
             ->map(fn (array $balance) => $balance['ending_balance']);
     }
 
@@ -322,7 +347,7 @@ class ReportService
     {
         $accounts = $this->accounts->allOrdered();
         $types = $this->categories->allOrdered()->pluck('type', 'id');
-        $totals = $this->balances()->loadJournalTotals($accounts->pluck('id')->map(fn ($id) => (string) $id)->all(), $start, $end, $excludeSourceTypes);
+        $totals = $this->balances()->loadJournalTotals($accounts->pluck('id')->map(fn ($id) => (string) $id)->all(), $start, $end, $excludeSourceTypes, $this->filters);
 
         return $accounts->mapWithKeys(function ($account) use ($totals, $types) {
             $row = $totals->get($account->id);
@@ -343,13 +368,14 @@ class ReportService
             $this->accounts->allOrdered()
         );
 
-        return $this->applyBalances(collect($tree), $balancesByAccountId);
+        return static::applyBalances(collect($tree), $balancesByAccountId);
     }
 
-    protected function applyBalances(Collection $nodes, Collection $balancesByAccountId): Collection
+    /** Static: dedoc/scramble's "self out" inference loops forever on a recursive instance method. */
+    protected static function applyBalances(Collection $nodes, Collection $balancesByAccountId): Collection
     {
         return $nodes->map(function (array $node) use ($balancesByAccountId) {
-            $children = $this->applyBalances(collect($node['children'] ?? []), $balancesByAccountId);
+            $children = static::applyBalances(collect($node['children'] ?? []), $balancesByAccountId);
 
             $accounts = collect($node['accounts'] ?? [])->map(function (array $account) use ($balancesByAccountId, $node) {
                 return $account + [

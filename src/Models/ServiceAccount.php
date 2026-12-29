@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
+
 /**
  * @property string $id
  * @property string $service_id
@@ -15,6 +17,8 @@ namespace ESolution\LaravelAccounting\Models;
  */
 class ServiceAccount extends MasterDataModel
 {
+    use Audited;
+
     protected string $baseTable = 'service_accounts';
 
     protected $fillable = [

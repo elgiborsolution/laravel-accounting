@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
+
 /**
  * Role key -> account ("Pemetaan Akun"). scope_type '' is the default mapping; 'entity' | 'branch' |
  * 'counterparty' | 'product' rows override it for one scope_id.
@@ -14,6 +16,8 @@ namespace ESolution\LaravelAccounting\Models;
  */
 class AccountRole extends MasterDataModel
 {
+    use Audited;
+
     protected string $baseTable = 'account_roles';
 
     protected $fillable = ['role_key', 'scope_type', 'scope_id', 'account_id'];

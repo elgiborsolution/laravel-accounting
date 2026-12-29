@@ -59,4 +59,21 @@ return [
     'sak_tier' => ['sak_indonesia' => 'SAK Indonesia', 'sak_ep' => 'SAK Entitas Privat', 'sak_emkm' => 'SAK EMKM'],
     'industry' => ['dagang' => 'Dagang', 'jasa' => 'Jasa', 'manufaktur' => 'Manufaktur'],
     'entity' => ['pt' => 'Perseroan Terbatas (PT)', 'cv' => 'Persekutuan Komanditer (CV)', 'ud' => 'Usaha Dagang / Perorangan (UD)', 'koperasi' => 'Koperasi'],
+
+    // Ledger core (G1)
+    'journal_status' => [
+        'draft' => 'Draf',
+        'posted' => 'Diposting',
+        'reversed' => 'Dibalik',
+    ],
+    'period_status' => [
+        'open' => 'Terbuka',
+        'soft_closed' => 'Ditutup sementara',
+        'closed' => 'Tutup buku',
+    ],
+    'reversal_date' => [
+        'original' => 'Tanggal jurnal asal',
+        'today' => 'Hari ini',
+        'next_open_period' => 'Hari pertama periode terbuka berikutnya',
+    ],
 ];

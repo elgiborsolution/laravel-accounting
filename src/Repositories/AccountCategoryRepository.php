@@ -33,8 +33,15 @@ class AccountCategoryRepository
         $categories = $this->allOrdered()->keyBy('id');
         $descendants = collect();
 
-        $walk = function (string $parentId) use (&$walk, $categories, &$descendants): void {
+        $seen = [$category->id => true];
+
+        // $seen stops on a parent cycle in legacy data instead of looping forever.
+        $walk = function (string $parentId) use (&$walk, $categories, &$descendants, &$seen): void {
             foreach ($categories->where('parent_id', $parentId) as $child) {
+                if (isset($seen[$child->id])) {
+                    continue;
+                }
+                $seen[$child->id] = true;
                 $descendants->push($child);
                 $walk($child->id);
             }
@@ -50,8 +57,10 @@ class AccountCategoryRepository
         $categories = $this->allOrdered()->keyBy('id');
         $lineage = collect([$category]);
         $current = $categories->get($category->parent_id);
+        $seen = [$category->id => true];
 
-        while ($current) {
+        while ($current && ! isset($seen[$current->id])) {
+            $seen[$current->id] = true;
             $lineage->prepend($current);
             $current = $categories->get($current->parent_id);
         }

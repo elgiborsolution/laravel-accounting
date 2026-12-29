@@ -2,8 +2,12 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
+
 class Service extends MasterDataModel
 {
+    use Audited;
+
     protected string $baseTable = 'services';
 
     protected $fillable = [
