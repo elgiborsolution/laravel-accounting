@@ -188,4 +188,39 @@ class DimensionsAndDailyBalancesTest extends TestCase
 
         $this->assertSame('100.00', $this->money(DB::table('acc_daily_balances')->where('account_id', $this->acc['cash']->id)->value('debit')));
     }
+
+    public function test_rebuild_runs_one_transaction_per_month_and_keeps_other_months(): void
+    {
+        $this->journal(['trx_date' => '2026-06-10'], [], [], '10.00');
+        $this->journal([], [], [], '20.00');
+        DB::table('acc_daily_balances')->update(['debit' => 999]);
+
+        $transactions = 0;
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\TransactionBeginning::class, function () use (&$transactions) {
+            $transactions++;
+        });
+
+        app(\ESolution\LaravelAccounting\Services\DailyBalanceService::class)->rebuild(\Illuminate\Support\Carbon::parse('2026-07-01'), \Illuminate\Support\Carbon::parse('2026-07-31'));
+
+        $this->assertSame(1, $transactions);
+        $debit = fn (string $date) => $this->money(DB::table('acc_daily_balances')->where('account_id', $this->acc['cash']->id)->where('balance_date', $date)->value('debit'));
+        $this->assertSame('20.00', $debit('2026-07-10'));
+        $this->assertSame('999.00', $debit('2026-06-10'), 'Months outside the range are untouched.');
+    }
+
+    public function test_migration_marks_4x_reversed_journals(): void
+    {
+        if (self::databaseDriver() !== 'sqlite') {
+            $this->markTestSkipped('The triggers refuse setting a reversed journal back to posted (needed to fake 4.x data).');
+        }
+
+        $journal = $this->journal([], []);
+        app(JournalService::class)->reverse($journal->id, 'x', 'original');
+        DB::table('acc_journal_entries')->where('id', $journal->id)->update(['status' => 'posted']); // as 4.x left it
+
+        (require __DIR__.'/../../database/migrations/accounting/2026_12_30_000025_mark_reversed_acc_journal_entries.php')->up();
+
+        $this->assertSame('reversed', DB::table('acc_journal_entries')->where('id', $journal->id)->value('status'));
+        $this->assertSame(1, DB::table('acc_journal_entries')->where('status', 'reversed')->count());
+    }
 }

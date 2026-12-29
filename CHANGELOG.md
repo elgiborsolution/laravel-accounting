@@ -23,6 +23,9 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - 4.x flat seeders insert missing rows only (`accounting.seeding.sync` to reset).
 - Month close/reopen state errors are `PeriodStateException` (409) instead of a generic exception.
 - Cache flush and events after commit; additive JSON keys on journals and lines.
+- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED`.
+- Reserved `source_type` values refused on mapped journals; closing journals only undone by reopen-year.
+- Journal status lifecycle enforced (created as draft; draft -> posted -> reversed); `ReportService::applyBalances()` static.
 
 ### Added
 - Explicit account classification columns (`account_type`, `normal_balance`, `is_contra`, `current_class`,
@@ -57,6 +60,9 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - `lang/{id,en}` messages, enum and dimension labels (`ACCOUNTING_LOCALE`, publish tag `accounting-lang`).
 
 ### Fixed
+- A year-end closing journal could be reversed through the journal API (bypassing reopen-year).
+- A caller-chosen `source_type` `YEAR_END_CLOSING` hid revenue from profit and loss.
+- 4.x reversed journals are marked `reversed` by migration `2026_12_30_000025`.
 - Journal search no longer escapes the status / date filters (OR conditions grouped).
 - Balance queries use plain date ranges (no `strftime` / `YEAR()` on `trx_date`).
 - The last day of a range is included on SQLite, where dates are stored with a time part.

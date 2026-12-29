@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Services;
 
+use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
+
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Enums\PeriodStatus;
@@ -436,7 +438,11 @@ class ClosingService
 
             $reversal = null;
             if ($closing->journal_entry_id) {
-                $original = JournalEntry::findOrFail($closing->journal_entry_id);
+                $original = JournalEntry::query()->lockForUpdate()->findOrFail($closing->journal_entry_id);
+                // 4.x / pre-guard data: a closing journal already reversed elsewhere must not be reversed twice.
+                if ($original->status === JournalStatus::REVERSED || JournalEntry::where('reversal_of_id', $original->id)->exists()) {
+                    throw new JournalAlreadyReversedException;
+                }
                 $lines = JournalEntryDetail::where('journal_entry_id', $original->id)->get()
                     ->map(fn (JournalEntryDetail $d) => ['account_id' => $d->account_id, 'debit' => Money::of($d->credit), 'credit' => Money::of($d->debit), 'description' => $d->description])
                     ->all();

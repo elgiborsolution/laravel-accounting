@@ -21,7 +21,7 @@ class CloseMonthCommand extends Command
         $month = (int) $this->argument('month');
 
         if ($month < 1 || $month > 12 || $year < 1900 || $year > 9999) {
-            $this->error('Invalid fiscal period.');
+            $this->error(\ESolution\LaravelAccounting\Support\Trans::get('messages.period_invalid'));
 
             return self::FAILURE;
         }

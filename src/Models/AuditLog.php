@@ -9,6 +9,16 @@ use LogicException;
  * Append-only change history of master data, periods and settings (acc_audit_logs). Kept at least 10 years
  * (UU KUP art. 28(11)); the package never purges it.
  */
+/**
+ * @property int $id
+ * @property string $auditable_type
+ * @property string $auditable_id
+ * @property string $event
+ * @property string|null $user_id
+ * @property array<string, mixed>|null $before
+ * @property array<string, mixed>|null $after
+ * @property \Illuminate\Support\Carbon|null $created_at
+ */
 class AuditLog extends TransactionDataModel
 {
     protected string $baseTable = 'audit_logs';

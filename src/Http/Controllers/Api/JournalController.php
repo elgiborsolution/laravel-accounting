@@ -52,7 +52,11 @@ class JournalController extends BaseController
         $validated = $request->validate([
             'service_code' => 'required|string|max:100',
             'trx_date' => 'nullable|date',
-            'source_type' => 'nullable|string|max:100',
+            'source_type' => ['nullable', 'string', 'max:100', function ($attribute, $value, $fail) {
+                if (JournalService::isReservedSourceType($value)) {
+                    $fail(Trans::get('messages.source_type_reserved', ['type' => strtoupper(trim((string) $value))]));
+                }
+            }],
             'source_id' => 'nullable|string|max:64',
             'reference_no' => 'nullable|string|max:100',
             'description' => 'nullable|string',

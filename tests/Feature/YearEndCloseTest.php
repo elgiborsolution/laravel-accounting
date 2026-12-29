@@ -192,4 +192,27 @@ class YearEndCloseTest extends TestCase
         $this->artisan('accounting:close-year', ['year' => 2025, '--reopen' => true])->assertSuccessful();
         $this->artisan('accounting:close-year', ['year' => 2025])->assertSuccessful();
     }
+
+    public function test_closing_journal_cannot_be_reversed_outside_reopen_year(): void
+    {
+        $this->closeMonthsOf2025();
+        $closing = $this->closing->closeYear(2025);
+
+        // Would bypass Accounting.Periods.ReopenYear and leave the FiscalYearClosing record behind.
+        $this->postJson("/api/accounting/journals/{$closing->journal_entry_id}/reverse", ['reason' => 'x', 'date' => 'original'])
+            ->assertStatus(409)->assertJsonPath('code', 'JOURNAL_NOT_REVERSIBLE');
+
+        $this->assertNotNull($this->closing->reopenYear(2025));
+    }
+
+    public function test_reopen_year_refuses_an_already_reversed_closing_journal(): void
+    {
+        $this->closeMonthsOf2025();
+        $closing = $this->closing->closeYear(2025);
+        // 4.x data: the closing journal was reversed by hand before 5.0.
+        \ESolution\LaravelAccounting\Models\JournalEntry::find($closing->journal_entry_id)->update(['status' => \ESolution\LaravelAccounting\Enums\JournalStatus::REVERSED]);
+
+        $this->expectException(\ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException::class);
+        $this->closing->reopenYear(2025);
+    }
 }

@@ -202,6 +202,13 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   with `TaxCode::effective($code, $date)` (whereDate). Faktur/bupot numbers are stored, never generated. Tax reports
   include reversals (mirrored lines in the reversal masa; a filed masa is never restated). Kode 07/08 input is never credited. Tax amounts round to whole rupiah, PKP floors to thousands.
 - No approval-flow integration in this package.
+- Idempotency: the key is stored with `idempotency_hash` (sha256 of the normalised input minus the key); same key +
+  same payload = replay, different payload = `IdempotencyKeyReusedException` (409). Add new input fields freely:
+  they are part of the hash.
+- `JournalService::RESERVED_SOURCE_TYPES` are set by the package only (closing journals: `ClosingService` alone);
+  closing journals are not reversible except by `reopenYear()`.
+- Journal status: created `draft`, then `posted`, then `reversed` (model hooks + triggers). `acc_audit_logs` is
+  append-only (model + triggers).
 - Permissions are three PascalCase segments `Module.Resource.Action`.
 - Tenancy: never read `X-Tenant` / `{tenantId}` for authorization yourself; use laravel-support's `TenantResolver`
   (`named()` on package routes only, then lookup, then `allows()` on the model's `getTenantKey()`; no user = must

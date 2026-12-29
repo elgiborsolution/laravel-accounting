@@ -104,7 +104,7 @@ class ColumnTenancyTest extends TestCase
 
         $a = $post('tenant-a', '100.00', 'same-key');
         $b = $post('tenant-b', '7.00', 'same-key');
-        $again = $post('tenant-a', '999.00', 'same-key');
+        $again = $post('tenant-a', '100.00', 'same-key');
 
         $this->assertNotSame($a->id, $b->id);
         $this->assertSame($a->id, $again->id);
