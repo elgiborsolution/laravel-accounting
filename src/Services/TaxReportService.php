@@ -6,13 +6,13 @@ use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  * reversals included: a reversal mirrors the tax lines in its own masa (JournalService::reverse()), so a filed masa
  * is never restated; drafts never count. Every report returns ['report', 'title', 'rows', 'totals'?]; row keys are
  * column keys captioned by lang tax.columns.* for CSV. Labels use accounting.default_language, like the CSV headers.
- * $filters: entity_id / branch_id on the journal header (422 while the column does not exist, as in statements).
+ * $filters: entity_id / branch_id on the journal header.
  */
 class TaxReportService
 {
@@ -283,20 +283,16 @@ class TaxReportService
     protected function lines(array $filters = []): Builder
     {
         $prefix = config('accounting.table_prefix', 'acc_');
-        $connection = app(AccountingConnectionResolver::class)->resolveTransactionDataConnection();
-        $query = DB::connection($connection)
+        $query = DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())
             ->table($prefix.'journal_tax_lines as t')
             ->join($prefix.'journal_entries as j', 'j.id', '=', 't.journal_entry_id')
-            ->whereIn('j.status', [JournalStatus::POSTED->value, JournalStatus::REVERSED->value])
+            ->whereIn('j.status', JournalStatus::ledgerValues())
             ->select('t.*', 'j.journal_no');
+        AccountingTenancy::scope($query, 't');
         foreach (['entity_id', 'branch_id'] as $dimension) {
-            if (($filters[$dimension] ?? null) === null || $filters[$dimension] === '') {
-                continue;
+            if (($filters[$dimension] ?? null) !== null && $filters[$dimension] !== '') {
+                $query->where('j.'.$dimension, (string) $filters[$dimension]);
             }
-            if (! Schema::connection($connection)->hasColumn($prefix.'journal_entries', $dimension)) {
-                throw ValidationException::withMessages([$dimension => [__('accounting::messages.statements.dimension_unavailable', ['dimension' => $dimension])]]);
-            }
-            $query->where('j.'.$dimension, $filters[$dimension]);
         }
 
         return $query;

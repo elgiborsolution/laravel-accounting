@@ -345,12 +345,6 @@ return [
             'close_year' => 'Accounting.Periods.CloseYear',
             'reopen_year' => 'Accounting.Periods.ReopenYear',
         ],
-        'audit_logs' => [
-            'view' => 'Accounting.AuditLogs.View',
-        ],
-        'opening_balances' => [
-            'create' => 'Accounting.OpeningBalances.Create',
-        ],
         'tax_codes' => [
             'view' => 'Accounting.TaxCodes.View',
             'create' => 'Accounting.TaxCodes.Create',
@@ -359,6 +353,12 @@ return [
         'tax_reports' => [
             'view' => 'Accounting.TaxReports.View',
             'export' => 'Accounting.TaxReports.Export',
+        ],
+        'audit_logs' => [
+            'view' => 'Accounting.AuditLogs.View',
+        ],
+        'opening_balances' => [
+            'create' => 'Accounting.OpeningBalances.Create',
         ],
     ],
 

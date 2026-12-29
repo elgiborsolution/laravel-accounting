@@ -32,7 +32,9 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    - `acc_audit_logs`; `soft_closed_at` / `soft_closed_by` on `acc_fiscal_periods`;
    - the MySQL / PostgreSQL guards (step 3);
    - journals that have a reversal are marked `reversed`;
-   - `acc_tax_codes` (master connection) and `acc_journal_tax_lines` (transaction connection).
+   - `acc_tax_codes` (master connection) and `acc_journal_tax_lines` (transaction connection), both with `tenant_id`;
+     on MySQL / PostgreSQL the guards are reinstalled so posted tax lines are frozen too (except filling a null
+     document number / date). Tax code changes are audited.
 5. **Classify the chart and map roles.** For the 4.x seed chart:
 
    ```bash

@@ -421,18 +421,14 @@ class JournalService
 
     /**
      * Reverse a posted journal with a mirror journal; the original becomes status `reversed`. Its tax lines are
-     * mirrored in the reversal's masa (an earlier, filed masa is never restated): by default a negated copy marking
-     * the cancellation (pembatalan, cancels_tax_line_id); with $options['tax_document'] = ['type' => 'nota_retur',
-     * 'number', 'date'] the PPN/PPnBM faktur lines become a nota retur instead.
+     * mirrored in the reversal masa (= reversal date; an earlier, filed masa is never restated): by default a negated
+     * copy marking the cancellation (pembatalan, cancels_tax_line_id); with $options['tax_document'] =
+     * ['type' => 'nota_retur', 'number', 'date'] the PPN/PPnBM faktur lines become a nota retur instead.
      *
-     * @param  ReversalDate|string|array|null  $date  original | today (default) | next_open_period | a Y-m-d date;
-     *                                                an array is taken as $options (G3 call style, may hold 'date')
+     * @param  ReversalDate|string|null  $date  original | today (default) | next_open_period | a Y-m-d date
      */
-    public function reverse($journalId, string $reason, ReversalDate|string|array|null $date = null, array $options = [])
+    public function reverse($journalId, string $reason, ReversalDate|string|null $date = null, array $options = [])
     {
-        if (is_array($date)) {
-            [$options, $date] = [$date, $date['date'] ?? null];
-        }
         $taxDocument = $this->reversalTaxDocument($options['tax_document'] ?? null);
 
         return $this->transaction(function () use ($journalId, $reason, $date, $taxDocument) {

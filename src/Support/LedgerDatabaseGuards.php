@@ -14,7 +14,9 @@ use RuntimeException;
  * - CHECK on journal lines: debit >= 0, credit >= 0, exactly one side > 0;
  * - triggers refusing UPDATE/DELETE of posted or reversed journals (except marking a posted journal reversed),
  *   status changes other than draft -> posted -> reversed, INSERT/UPDATE/DELETE of posted lines, and any
- *   UPDATE/DELETE of acc_audit_logs, also for query-builder writes and other clients.
+ *   UPDATE/DELETE of acc_audit_logs, also for query-builder writes and other clients;
+ * - acc_journal_tax_lines (when the table exists) follow their journal: no INSERT/UPDATE/DELETE once it is posted,
+ *   except filling a NULL document_number / document_date (faktur / bupot numbers issued after posting).
  *
  * install() is idempotent. The MySQL journal trigger lists the journal columns: a migration that adds
  * columns to acc_journal_entries must call install() again.
@@ -25,6 +27,9 @@ class LedgerDatabaseGuards
 
     /** Allowed to change when a posted journal is marked reversed. */
     protected const REVERSAL_MARK_COLUMNS = ['status', 'reversed_at', 'updated_at'];
+
+    /** Tax line columns that may be filled once (from NULL) after posting. */
+    protected const TAX_LINE_FILL_ONCE = ['document_number', 'document_date'];
 
     public function __construct(
         protected AccountingConnectionResolver $connections,
@@ -46,6 +51,7 @@ class LedgerDatabaseGuards
 
         try {
             $this->connection()->getDriverName() === 'pgsql' ? $this->installPostgresTriggers() : $this->installMysqlTriggers();
+            $this->installTaxLineGuards();
             $this->installAuditLogGuards();
         } catch (QueryException $e) {
             // 1419: binary logging without SUPER / log_bin_trust_function_creators; 1142/1227: no TRIGGER privilege.
@@ -74,6 +80,18 @@ class LedgerDatabaseGuards
         } else {
             foreach ($this->mysqlTriggerNames($headers, $lines) as $name) {
                 $db->unprepared('DROP TRIGGER IF EXISTS '.$this->wrap($name));
+            }
+        }
+
+        $taxLines = $this->raw('journal_tax_lines');
+        if ($db->getDriverName() === 'pgsql') {
+            if ($this->hasTaxLines()) {
+                $db->unprepared('DROP TRIGGER IF EXISTS '.$this->wrap($taxLines.'_guard').' ON '.$this->wrap($taxLines));
+            }
+            $db->unprepared('DROP FUNCTION IF EXISTS '.$this->wrap($taxLines.'_guard').'()');
+        } else {
+            foreach (['bi', 'bu', 'bd'] as $suffix) {
+                $db->unprepared('DROP TRIGGER IF EXISTS '.$this->wrap($taxLines.'_guard_'.$suffix));
             }
         }
 
@@ -201,6 +219,61 @@ class LedgerDatabaseGuards
             $db->unprepared("DROP TRIGGER IF EXISTS {$name} ON {$this->wrap($table)}");
             $db->unprepared("CREATE TRIGGER {$name} BEFORE {$events[$table]} ON {$this->wrap($table)} FOR EACH ROW EXECUTE FUNCTION {$name}()");
         }
+    }
+
+    /** Tax lines of a posted journal are frozen, except filling a NULL document number/date once. */
+    protected function installTaxLineGuards(): void
+    {
+        if (! $this->hasTaxLines()) {
+            return;
+        }
+
+        $db = $this->connection();
+        $headers = $this->raw('journal_entries');
+        $table = $this->raw('journal_tax_lines');
+        $ledger = $this->ledgerList();
+        $headerIsPosted = fn (string $row) => 'EXISTS (SELECT 1 FROM '.$this->wrap($headers).' h WHERE h.id = '.$row.'.journal_entry_id AND h.status IN ('.$ledger.'))';
+        $filledOnce = collect(self::TAX_LINE_FILL_ONCE)
+            ->map(fn (string $column) => '(OLD.'.$this->wrap($column).' IS NULL OR NEW.'.$this->wrap($column).($db->getDriverName() === 'pgsql' ? ' IS NOT DISTINCT FROM ' : ' <=> ').'OLD.'.$this->wrap($column).')')
+            ->implode(' AND ');
+
+        if ($db->getDriverName() === 'pgsql') {
+            $fail = "RAISE EXCEPTION '".self::MESSAGE."'";
+            $mark = implode(' - ', array_map(fn ($c) => "'{$c}'", [...self::TAX_LINE_FILL_ONCE, 'updated_at']));
+            $name = $this->wrap($table.'_guard');
+            $db->unprepared("CREATE OR REPLACE FUNCTION {$name}() RETURNS trigger LANGUAGE plpgsql AS \$guard\$ BEGIN
+                IF TG_OP = 'DELETE' AND {$headerIsPosted('OLD')} THEN {$fail}; END IF;
+                IF TG_OP = 'INSERT' AND {$headerIsPosted('NEW')} THEN {$fail}; END IF;
+                IF TG_OP = 'UPDATE' AND ({$headerIsPosted('OLD')} OR {$headerIsPosted('NEW')})
+                    AND NOT ((to_jsonb(NEW) - {$mark}) = (to_jsonb(OLD) - {$mark}) AND {$filledOnce}) THEN {$fail}; END IF;
+                IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+                RETURN NEW;
+            END \$guard\$");
+            $db->unprepared("DROP TRIGGER IF EXISTS {$name} ON {$this->wrap($table)}");
+            $db->unprepared("CREATE TRIGGER {$name} BEFORE INSERT OR UPDATE OR DELETE ON {$this->wrap($table)} FOR EACH ROW EXECUTE FUNCTION {$name}()");
+
+            return;
+        }
+
+        $fail = "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '".self::MESSAGE."'";
+        $unchanged = collect(Schema::connection($this->connections->resolveTransactionDataConnection())->getColumnListing($this->tables->table('journal_tax_lines')))
+            ->reject(fn (string $column) => in_array($column, [...self::TAX_LINE_FILL_ONCE, 'updated_at'], true))
+            ->map(fn (string $column) => 'NEW.'.$this->wrap($column).' <=> OLD.'.$this->wrap($column))
+            ->implode(' AND ');
+        $triggers = [
+            $table.'_guard_bi' => "BEFORE INSERT ON {$this->wrap($table)} FOR EACH ROW BEGIN IF {$headerIsPosted('NEW')} THEN {$fail}; END IF; END",
+            $table.'_guard_bu' => "BEFORE UPDATE ON {$this->wrap($table)} FOR EACH ROW BEGIN IF ({$headerIsPosted('OLD')} OR {$headerIsPosted('NEW')}) AND NOT ({$unchanged} AND {$filledOnce}) THEN {$fail}; END IF; END",
+            $table.'_guard_bd' => "BEFORE DELETE ON {$this->wrap($table)} FOR EACH ROW BEGIN IF {$headerIsPosted('OLD')} THEN {$fail}; END IF; END",
+        ];
+        foreach ($triggers as $trigger => $body) {
+            $db->unprepared('DROP TRIGGER IF EXISTS '.$this->wrap($trigger));
+            $db->unprepared('CREATE TRIGGER '.$this->wrap($trigger).' '.$body);
+        }
+    }
+
+    protected function hasTaxLines(): bool
+    {
+        return Schema::connection($this->connections->resolveTransactionDataConnection())->hasTable($this->tables->table('journal_tax_lines'));
     }
 
     /** acc_audit_logs is append-only: refuse UPDATE/DELETE on every connection that has the table. */

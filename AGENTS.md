@@ -225,6 +225,9 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
   A `TaxCode` with tax lines is never edited; versions are new rows (`code` + `effective_from` unique). Resolve codes
   with `TaxCode::effective($code, $date)` (whereDate). Faktur/bupot numbers are stored, never generated. Tax reports
   include reversals (mirrored lines in the reversal masa; a filed masa is never restated). Kode 07/08 input is never credited. Tax amounts round to whole rupiah, PKP floors to thousands.
+  `acc_tax_codes` / `acc_journal_tax_lines` have `tenant_id` (unique `(tenant_id, code, effective_from)`); `TaxCode` is
+  `Audited`; the MySQL/PG triggers (`LedgerDatabaseGuards::installTaxLineGuards()`) freeze posted tax lines except the
+  fill-once columns. `ppnNetting` / `currentIncomeTax` replay by idempotency key alone (their amounts are state-derived).
 - Opening balances: at most one active (non-reversed) `OPENING_BALANCE` journal per date + entity + branch; replace =
   reverse + post. Legacy imports: idempotency key `legacy:{source}:{legacy id}`, balanced journals only.
 - Idempotency: the key is stored with `idempotency_hash` (sha256 of the normalised input minus the key); same key +

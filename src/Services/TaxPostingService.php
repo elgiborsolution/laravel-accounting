@@ -131,6 +131,10 @@ class TaxPostingService
         if ($error = TaxIdentity::masaError($masa)) {
             throw ValidationException::withMessages(['masa' => [$error]]);
         }
+        $key = (string) ($data['idempotency_key'] ?? 'tax:ppn-netting:'.$masa.(empty($data['entity_id']) ? '' : ':'.$data['entity_id']));
+        if ($existing = $this->postedWithKey($key)) {
+            return $existing;
+        }
         $date = Carbon::parse($masa.'-01')->endOfMonth()->startOfDay();
         $sum = app(TaxReportService::class)->ppnSummary($masa, $this->dimensions($data));
         $output = $sum['keluaran_net'];
@@ -149,9 +153,7 @@ class TaxPostingService
             throw ValidationException::withMessages(['masa' => [__('accounting::tax.errors.netting_empty', ['masa' => $masa])]]);
         }
 
-        $key = 'tax:ppn-netting:'.$masa.(empty($data['entity_id']) ? '' : ':'.$data['entity_id']);
-
-        return $this->post(AccountingServiceCode::TAX_PPN_NETTING, ['trx_date' => $date->toDateString(), 'idempotency_key' => $data['idempotency_key'] ?? $key] + $data, [
+        return $this->post(AccountingServiceCode::TAX_PPN_NETTING, ['trx_date' => $date->toDateString(), 'idempotency_key' => $key] + $data, [
             $this->item('tax_ppn_netting_output_d', $positive($output)),
             $this->item('tax_ppn_netting_output_k', $negative($output)),
             $this->item('tax_ppn_netting_overpaid_d', $negative($balance)),
@@ -296,6 +298,10 @@ class TaxPostingService
     public function currentIncomeTax(array $data): JournalEntry
     {
         $this->validate($data, ['year' => 'required|integer|min:2000|max:2999', 'current_tax' => 'nullable|numeric|min:0', 'pkp' => 'nullable|numeric', 'turnover' => 'nullable|numeric|min:0', 'credits' => 'nullable|array']);
+        $idempotencyKey = (string) ($data['idempotency_key'] ?? 'tax:current-income-tax:'.$data['year'].(empty($data['entity_id']) ? '' : ':'.$data['entity_id']));
+        if ($existing = $this->postedWithKey($idempotencyKey)) {
+            return $existing;
+        }
         [, $end] = app(ClosingService::class)->fiscalYearRange((int) $data['year']);
         $end = Carbon::parse($end)->startOfDay();
         $pkp = null;
@@ -325,7 +331,7 @@ class TaxPostingService
         $taxLine = array_filter(['tax_code' => 'PPH_BADAN', 'direction' => 'output', 'dpp' => $pkp ?? '0', 'amount' => $currentTax, 'masa' => $end->format('Y-m'), 'document_number' => $data['document_number'] ?? null, 'document_date' => $data['document_date'] ?? null], fn ($v) => $v !== null);
         $positive = Money::cmp($balance, '0') > 0;
 
-        return $this->post(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, ['trx_date' => $end->toDateString(), 'idempotency_key' => $data['idempotency_key'] ?? 'tax:current-income-tax:'.$data['year']] + $data, [
+        return $this->post(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, ['trx_date' => $end->toDateString(), 'idempotency_key' => $idempotencyKey] + $data, [
             $this->item('tax_current_expense_d', $currentTax, null, Money::isZero($currentTax) ? [] : [$taxLine]),
             $this->item('tax_current_overpaid_d', $positive ? '0' : Money::sub('0', $balance)),
             $this->item('tax_current_pph22_k', $credits['pph22']),
@@ -389,6 +395,15 @@ class TaxPostingService
         $header = array_intersect_key($data, array_flip(['trx_date', 'idempotency_key', 'reference_no', 'description', 'source_type', 'source_id', 'entity_id', 'branch_id', 'counterparty_id']));
 
         return $this->journals->journalByMapping(['service_code' => $service->value, 'items' => $items] + $header);
+    }
+
+    /**
+     * State-derived templates (netting, current tax) recompute their amounts from balances that their own journal
+     * changes, so a replay would hash differently: the key alone identifies the period's journal.
+     */
+    protected function postedWithKey(string $key): ?JournalEntry
+    {
+        return JournalEntry::query()->where('idempotency_key', $key)->first();
     }
 
     protected function item(string $key, string $amount, ?string $accountId = null, array $taxLines = []): array

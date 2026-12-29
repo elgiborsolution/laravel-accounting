@@ -30,7 +30,7 @@ class TaxCodeController extends BaseController
         $this->initializeTenantIfNeeded($request->route('tenantId'));
         $data = $request->validate([
             'tax_type' => ['nullable', Rule::in(TaxCode::TYPES)],
-            'code' => 'nullable|string|max:40',
+            'code' => 'nullable|string|max:60',
             'date' => 'nullable|date',
         ]);
 
@@ -144,7 +144,7 @@ class TaxCodeController extends BaseController
         $roles = array_keys(app(AccountRoleService::class)->catalog());
 
         return [
-            'code' => $creating ? ['required', 'string', 'regex:/^[A-Z0-9_]{2,40}$/'] : ['prohibited'],
+            'code' => $creating ? ['required', 'string', 'regex:/^[A-Z0-9_]{2,60}$/'] : ['prohibited'],
             'tax_type' => [$required, Rule::in(TaxCode::TYPES)],
             'scheme' => ['nullable', Rule::in(array_merge(TaxCode::PPN_SCHEMES, TaxCode::PPH_SCHEMES))],
             'name' => [$required, 'string', 'max:255'],
