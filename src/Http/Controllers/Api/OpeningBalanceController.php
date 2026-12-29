@@ -53,7 +53,7 @@ class OpeningBalanceController extends BaseController
         $journal = $result['journal'];
 
         return $this->successResponse(Trans::get('integration.opening_balance.result.'.$result['status'], [
-            'journal' => $journal?->journal_no ?? '-', 'debit' => $result['total_debit'], 'credit' => $result['total_credit'],
+            'journal' => $journal->journal_no ?? '-', 'debit' => $result['total_debit'], 'credit' => $result['total_credit'],
             'difference' => $result['difference'], 'lines' => $result['lines'],
         ]), [
             'status' => $result['status'],

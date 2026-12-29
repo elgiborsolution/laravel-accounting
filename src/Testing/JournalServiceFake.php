@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Contracts\AccountRoleResolver;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Enums\ReversalDate;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
@@ -23,8 +24,8 @@ use InvalidArgumentException;
 
 /**
  * In-memory JournalService for Accounting::fake(): no database. Keeps the posting rules of the real service:
- * known service and mapping keys, required keys present, amounts >= 0, every line's account role mapped in the
- * template, journal total > 0 and balanced, idempotency_key replays. Manual journals: >= 2 lines, D/K, amounts
+ * known service and mapping keys, no reserved source_type, required keys present, amounts >= 0, every line's account role mapped in the
+ * template, journal total > 0 and balanced, idempotency_key replays (a different payload under the same key is refused). Manual journals: >= 2 lines, D/K, amounts
  * > 0, template account codes must exist and be postable, balanced. Not covered (use LedgerFactory with a real
  * database): period locks, approval gates, tax line validation, account active/postable checks on account_id.
  */
@@ -35,6 +36,9 @@ class JournalServiceFake extends JournalService
 
     /** @var array<string, string> idempotency key => journal id */
     protected array $keys = [];
+
+    /** @var array<string, string> idempotency key => payload hash */
+    protected array $hashes = [];
 
     /** @var array<string, array{lines: list<array>}> service code => definition */
     protected array $catalog = [];
@@ -57,7 +61,8 @@ class JournalServiceFake extends JournalService
 
     public function journalByMapping(array $data)
     {
-        if ($replay = $this->replay($data)) {
+        $this->assertCallerSourceType($data['source_type'] ?? null);
+        if ($replay = $this->recordedReplay($data)) {
             return $replay;
         }
 
@@ -133,7 +138,7 @@ class JournalServiceFake extends JournalService
 
     public function journalManual(array $data)
     {
-        if ($replay = $this->replay($data)) {
+        if ($replay = $this->recordedReplay($data)) {
             return $replay;
         }
 
@@ -220,11 +225,19 @@ class JournalServiceFake extends JournalService
 
     // ------------------------------------------------------------------ helpers
 
-    protected function replay(array $data): ?JournalEntry
+    protected function recordedReplay(array $data): ?JournalEntry
     {
         $key = $data['idempotency_key'] ?? null;
 
-        return $key !== null && $key !== '' && isset($this->keys[(string) $key]) ? $this->model($this->recorded[$this->keys[(string) $key]]) : null;
+        if ($key === null || $key === '' || ! isset($this->keys[(string) $key])) {
+            return null;
+        }
+        // Same key + different payload: refused like the real service.
+        if ($this->hashes[(string) $key] !== self::payloadHash($data)) {
+            throw new IdempotencyKeyReusedException(null, ['key' => (string) $key]);
+        }
+
+        return $this->model($this->recorded[$this->keys[(string) $key]]);
     }
 
     protected function assertBalanced(array $lines, bool $validation): void
@@ -256,6 +269,7 @@ class JournalServiceFake extends JournalService
         $this->recorded[$id] = $journal;
         if (($key = $data['idempotency_key'] ?? null) !== null && $key !== '') {
             $this->keys[(string) $key] = $id;
+            $this->hashes[(string) $key] = self::payloadHash($data);
         }
 
         return $this->model($journal);

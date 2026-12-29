@@ -26,7 +26,6 @@ use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -89,7 +88,6 @@ class DoctorService
     {
         $missing = [];
         foreach ([AccountCategory::class, Account::class, Service::class, ServiceAccount::class, AccountRole::class, TaxCode::class, JournalEntry::class, JournalEntryDetail::class, FiscalPeriod::class, JournalTaxLine::class, AuditLog::class] as $class) {
-            /** @var Model $model */
             $model = new $class;
             if (! $model->getConnection()->getSchemaBuilder()->hasTable($model->getTable())) {
                 $missing[] = $model->getTable();
@@ -196,7 +194,7 @@ class DoctorService
         $account = $accountId ? Account::query()->find($accountId) : null;
         $valid = $account && $account->status && $account->is_postable && AccountType::tryFrom((string) $account->account_type) === AccountType::EQUITY;
 
-        $this->add('saldo_laba', $valid ? 'ok' : 'error', ['account' => $account?->code ?? '-'], ['account' => $account?->code]);
+        $this->add('saldo_laba', $valid ? 'ok' : 'error', ['account' => $account->code ?? '-'], ['account' => $account?->code]);
     }
 
     protected function retainedEarningsFallback(): void

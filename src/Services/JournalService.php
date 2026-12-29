@@ -833,6 +833,11 @@ class JournalService
             return $value ? '1' : '0';
         }
 
+        // service_code may be an AccountingServiceCode.
+        if ($value instanceof \BackedEnum) {
+            $value = $value->value;
+        }
+
         $string = trim((string) $value);
         // 150, "150.00", 150.0 and "+150" are the same amount.
         if (preg_match('/^([+-]?)0*(\d+?)(?:\.(\d*?)0*)?$/', $string, $m)) {
@@ -925,7 +930,7 @@ class JournalService
     }
 
     /** source_type values the package sets itself; a caller using them could e.g. hide revenue from P&L. */
-    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE'];
+    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE', 'LEGACY_IMPORT'];
 
     public static function isReservedSourceType(mixed $sourceType): bool
     {

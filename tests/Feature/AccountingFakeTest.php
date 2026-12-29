@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
@@ -92,6 +93,7 @@ class AccountingFakeTest extends TestCase
             ]]), InvalidJournalLineException::class],
             'negative' => [fn () => $this->sale('-5'), InvalidJournalLineException::class],
             'zero total' => [fn () => $this->sale('0'), InvalidJournalLineException::class],
+            'reserved source type' => [fn () => $this->sale('10', ['source_type' => 'opening_balance']), InvalidJournalLineException::class],
             'unknown service' => [fn () => Accounting::journal()->journalByMapping(['service_code' => 'NOPE', 'items' => [['mapping_key' => 'x', 'amount' => 1]]]), InvalidJournalLineException::class],
             'manual unbalanced' => [fn () => Accounting::journal()->journalManual(['details' => [
                 ['account_code' => '110101', 'type' => 'D', 'amount' => '10'], ['account_code' => '4101', 'type' => 'K', 'amount' => '9'],
@@ -130,9 +132,14 @@ class AccountingFakeTest extends TestCase
     public function test_idempotency_key_replays_and_reversal_is_once(): void
     {
         $first = $this->sale('500', ['idempotency_key' => 'inv-1']);
-        $again = $this->sale('999', ['idempotency_key' => 'inv-1']);
+        $again = $this->sale('500', ['idempotency_key' => 'inv-1']);
         $this->assertSame($first->id, $again->id);
         $this->assertCount(1, Accounting::getFacadeRoot()->recorded());
+        try {
+            $this->sale('999', ['idempotency_key' => 'inv-1']);
+            $this->fail('Reused key with another payload accepted.');
+        } catch (IdempotencyKeyReusedException) {
+        }
 
         Accounting::journal()->reverse($first->id, 'Salah pelanggan');
         $this->assertCount(2, Accounting::getFacadeRoot()->recorded('SALES_CREDIT'));

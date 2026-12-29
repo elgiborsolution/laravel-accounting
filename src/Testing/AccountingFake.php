@@ -123,7 +123,7 @@ class AccountingFake extends AccountingService
                 $match = $match && (is_numeric($value) && is_numeric($actual) ? Money::cmp(Money::of($actual), Money::of($value)) === 0 : $actual === $value);
             }
             if ($match) {
-                PHPUnit::assertTrue(true);
+                PHPUnit::assertNotEmpty($line);
 
                 return;
             }

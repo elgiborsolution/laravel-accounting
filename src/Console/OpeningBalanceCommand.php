@@ -50,7 +50,7 @@ class OpeningBalanceCommand extends Command
             }
 
             $this->info(Trans::get('integration.opening_balance.result.'.$result['status'], [
-                'journal' => $result['journal']?->journal_no ?? '-',
+                'journal' => $result['journal']->journal_no ?? '-',
                 'debit' => $result['total_debit'], 'credit' => $result['total_credit'],
                 'difference' => $result['difference'], 'lines' => $result['lines'],
             ]));
