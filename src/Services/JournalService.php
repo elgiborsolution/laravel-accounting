@@ -12,12 +12,12 @@ use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
 use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
-use ESolution\LaravelAccounting\Exceptions\TaxLinesRequiredException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\TaxLinesRequiredException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AuditLog;
@@ -25,9 +25,6 @@ use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\JournalTaxLine;
-use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
-use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
-use Illuminate\Support\Arr;
 use ESolution\LaravelAccounting\Repositories\AccountRepository;
 use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
@@ -40,9 +37,12 @@ use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Dimensions;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\ServiceCatalog;
+use ESolution\LaravelAccounting\Support\Tax\TaxIdentity;
+use ESolution\LaravelAccounting\Support\Tax\TaxLineData;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -313,6 +313,34 @@ class JournalService
      */
     public function journalManual(array $data)
     {
+        self::assertManualSourceType($data['source_type'] ?? null);
+
+        return $this->createManual($data);
+    }
+
+    /**
+     * @internal Package services only (OpeningBalanceService, LegacyImportService): a manual journal tagged with a
+     *           reserved source type that callers of journalManual() may not set.
+     */
+    public function journalManualForPackage(string $sourceType, array $data)
+    {
+        if (! in_array($sourceType, self::PACKAGE_MANUAL_SOURCE_TYPES, true)) {
+            throw new InvalidArgumentException("{$sourceType} is not a package manual source type.");
+        }
+
+        return $this->createManual(['source_type' => $sourceType] + $data);
+    }
+
+    /** Reserved types (except the default MANUAL_JOURNAL) are refused from callers, like journalByMapping(). */
+    protected static function assertManualSourceType(mixed $sourceType): void
+    {
+        if ($sourceType !== null && self::isReservedSourceType($sourceType) && strtoupper(trim((string) $sourceType)) !== 'MANUAL_JOURNAL') {
+            throw ValidationException::withMessages(['source_type' => [Trans::get('messages.source_type_reserved', ['type' => strtoupper(trim((string) $sourceType))])]]);
+        }
+    }
+
+    protected function createManual(array $data)
+    {
         return $this->idempotent(self::withoutManualDefaults($data), true, fn (array $keyAttributes) => $this->transaction(function () use ($data, $keyAttributes) {
             $post = (bool) ($data['post'] ?? true);
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
@@ -333,7 +361,7 @@ class JournalService
                 'journal_no' => $journalNo,
                 'trx_date' => $trxDate,
                 'service_id' => null,
-                // Internal callers (opening balance, legacy import) tag their journals; HTTP input never carries these.
+                // Reserved types only arrive through journalManualForPackage(); HTTP input never carries these.
                 'source_type' => $data['source_type'] ?? 'MANUAL_JOURNAL',
                 'source_id' => $data['source_id'] ?? null,
                 'reference_no' => $referenceNo !== '' ? $referenceNo : $journalNo,
@@ -819,7 +847,6 @@ class JournalService
         return $existing;
     }
 
-    /** sha256 of the whole input (minus the key), with key order, nulls and number formats normalised. */
     /**
      * Manual input minus keys equal to their default, so a retry that spells a default out (`post: true`, line
      * `currency_code` = base, `exchange_rate` 1) replays instead of hashing differently. Used for the idempotency hash only.
@@ -844,6 +871,7 @@ class JournalService
         return $data;
     }
 
+    /** sha256 of the whole input (minus the key), with key order, nulls and number formats normalised. */
     public static function payloadHash(array $data): string
     {
         unset($data['idempotency_key']);
@@ -964,6 +992,9 @@ class JournalService
 
     /** source_type values the package sets itself; a caller using them could e.g. hide revenue from P&L. */
     public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE', 'LEGACY_IMPORT'];
+
+    /** Reserved types the package's own services post through journalManualForPackage(). */
+    public const PACKAGE_MANUAL_SOURCE_TYPES = ['OPENING_BALANCE', 'LEGACY_IMPORT'];
 
     public static function isReservedSourceType(mixed $sourceType): bool
     {

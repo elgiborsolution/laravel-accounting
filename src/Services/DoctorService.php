@@ -71,7 +71,7 @@ class DoctorService
         $this->retainedEarningsFallback();
         $this->accountAttributes();
         $this->fiscalPeriods();
-        $this->unbalancedJournals();
+        $this->unbalancedJournals($deep);
         $this->balanceDrift($deep);
         $this->taxCodes();
         $this->taxServices();
@@ -255,7 +255,8 @@ class DoctorService
         $this->add('fiscal_periods', $gaps === [] ? 'ok' : 'warning', ['months' => implode(', ', array_slice($gaps, 0, 12))], ['missing_months' => $gaps]);
     }
 
-    protected function unbalancedJournals(): void
+    /** Journals whose lines do not balance; hard-closed months are skipped unless $deep (they were checked when closed). */
+    protected function unbalancedJournals(bool $deep = false): void
     {
         [$headers, $lines] = $this->journalTables();
         $grammar = $this->transactionDb()->getQueryGrammar();
@@ -268,6 +269,13 @@ class DoctorService
             ->selectRaw("{$debit} as debit")->selectRaw("{$credit} as credit")
             ->havingRaw("{$debit} <> {$credit}");
         AccountingTenancy::scope($query, $headers);
+        if (! $deep) {
+            foreach (FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month']) as $closed) {
+                $start = Carbon::create((int) $closed->year, (int) $closed->month, 1)->toDateString();
+                $next = Carbon::create((int) $closed->year, (int) $closed->month, 1)->addMonth()->toDateString();
+                $query->where(fn ($q) => $q->where($headers.'.trx_date', '<', $start)->orWhere($headers.'.trx_date', '>=', $next));
+            }
+        }
         $rows = $query->limit(100)->get();
 
         $periods = $rows->map(fn ($r) => Carbon::parse($r->trx_date)->format('Y-m'))->unique()->sort()->values()->all();

@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountRole;
+use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\TaxCode;
@@ -126,6 +127,15 @@ class DoctorTest extends TestCase
         $findings = app(TenantResolver::class)->runAs('t1', fn () => collect(app(DoctorService::class)->run())->keyBy('code'));
         $this->assertSame('ok', $findings['tenancy']['severity']);
         $this->assertSame('ok', $findings['roles_required']['severity']);
+
+        // The command without --tenant checks every tenant with data, and fails when one of them has errors.
+        app(TenantResolver::class)->runAs('t2', fn () => $this->install());
+        app(TenantResolver::class)->runAs('t2', fn () => AccountRole::query()->where('role_key', 'kas')->update(['account_id' => null]));
+        $this->assertSame(1, Artisan::call('accounting:doctor', ['--json' => true]));
+        $json = json_decode(Artisan::output(), true);
+        $this->assertSame(['t1', 't2'], array_keys($json['tenants']));
+        $this->assertTrue($json['tenants']['t1']['ok']);
+        $this->assertFalse($json['tenants']['t2']['ok']);
     }
 
     public function test_required_role_unmapped(): void
@@ -240,6 +250,11 @@ class DoctorTest extends TestCase
         $this->assertSame('error', $finding['severity']);
         $this->assertSame(['2026-03'], $finding['details']['periods']);
         $this->assertSame($journal->journal_no, $finding['details']['journals'][0]['journal_no']);
+
+        // A hard-closed month was checked when it closed: only --deep scans it again.
+        FiscalPeriod::query()->where('year', 2026)->where('month', 3)->update(['is_closed' => true, 'closed_at' => now()]);
+        $this->assertSame('ok', $this->finding('unbalanced_periods')['severity']);
+        $this->assertSame('error', $this->finding('unbalanced_periods', true)['severity']);
     }
 
     public function test_daily_balance_drift(): void

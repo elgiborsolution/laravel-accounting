@@ -138,6 +138,22 @@ class JournalServiceFake extends JournalService
 
     public function journalManual(array $data)
     {
+        self::assertManualSourceType($data['source_type'] ?? null);
+
+        return $this->recordManual($data);
+    }
+
+    public function journalManualForPackage(string $sourceType, array $data)
+    {
+        if (! in_array($sourceType, self::PACKAGE_MANUAL_SOURCE_TYPES, true)) {
+            throw new InvalidArgumentException("{$sourceType} is not a package manual source type.");
+        }
+
+        return $this->recordManual(['source_type' => $sourceType] + $data);
+    }
+
+    protected function recordManual(array $data)
+    {
         if ($replay = $this->recordedReplay(self::withoutManualDefaults($data))) {
             return $replay;
         }

@@ -123,16 +123,16 @@ class InstallCommand extends Command
             $this->warn(Trans::get('integration.install.legacy_coa'));
             $taxCodes = (new TaxCodeSeeder)->withOptions(['locale' => $this->option('locale')]);
             $taxCodes->run();
-            $this->info("Tax codes: created {$taxCodes->created}.");
+            $this->info(Trans::get('integration.install.tax_codes_created', ['count' => $taxCodes->created]));
             // TAX_* services are new codes, so they cannot clash with 4.x services; their roles are mapped by coa:migrate.
             $services = app(CoaInstaller::class)->installServices(CoaTemplate::make(array_filter(['industry' => $choices['industry'], 'entity' => $choices['entity'], 'tier' => $choices['tier'], 'locale' => $this->option('locale')])), 'TAX_');
-            $this->info('Tax services: created '.json_encode($services['created'] ?: (object) []).'.');
+            $this->info(Trans::get('integration.install.tax_services_created', ['created' => json_encode($services['created'] ?: (object) [])]));
 
             return self::SUCCESS;
         }
 
         $report = $seeder->report;
-        $this->info("Template {$report['template']}: created ".json_encode($report['created'] ?: (object) []).'.');
+        $this->info(Trans::get('integration.install.template_created', ['template' => $report['template'], 'created' => json_encode($report['created'] ?: (object) [])]));
 
         return self::SUCCESS;
     }

@@ -35,8 +35,11 @@ Accounting::journal()->journalByMapping([
     'items' => [
         ['mapping_key' => 'sales_credit_ar_d', 'amount' => '1500000'],     // Piutang usaha (D)
         ['mapping_key' => 'sales_credit_sales_k', 'amount' => '1500000'],  // Pendapatan penjualan (K)
+        ['mapping_key' => 'sales_credit_cogs_d', 'amount' => '900000'],    // Beban pokok penjualan (D)
+        ['mapping_key' => 'sales_credit_inventory_k', 'amount' => '900000'], // Persediaan (K)
     ],
 ]);
+// Every required mapping key of the service must be sent (0 is allowed and skipped): see GET services.
 ```
 
 ## Konsep (concepts)
@@ -261,7 +264,8 @@ codes.
 - Approval hook: bind `Contracts\JournalApprovalGate` (`allows(JournalEntry): bool`); `false` keeps new journals as
   drafts and `post` answers 409 `ACCOUNTING_JOURNAL_APPROVAL_PENDING`.
 - `source_type` `YEAR_END_CLOSING`, `MANUAL_JOURNAL`, `OPENING_BALANCE` and `LEGACY_IMPORT` are reserved for the
-  package (422 from callers).
+  package: `journalByMapping()`, `journalManual()` and the HTTP endpoints refuse them (422; `MANUAL_JOURNAL` is the
+  manual default). The fake refuses them too.
 
 ### Saldo awal (opening balances)
 
@@ -279,6 +283,8 @@ account_code,debit,credit,description
 3101,,50000000,Modal disetor
 ```
 
+- Amounts are plain digits with a dot for decimals (`1500000` or `1500000.50`); `150.000` (thousands separator) is
+  refused, not read as 150. Comma-separated CSV only (a `;` file gets a hint). The date must be a real day.
 - Every account must exist, be active and postable; errors are in Indonesian with the CSV line (`Baris 3: akun 9999
   tidak ditemukan.`).
 - Debit must equal credit, unless `opening_balance.difference_role` names a role (e.g. `ekuitas_saldo_awal`) that takes
@@ -299,14 +305,15 @@ account_code,debit,credit,description
 php artisan accounting:import-legacy financia --map=legacy-map.csv --from=2025-01-01 --to=2025-12-31 --dry-run
 ```
 
-It posts balanced journals only (unbalanced and unmapped ones are reported), keys each journal by its legacy id (a
-re-run resumes and skips what is there) and prints a per-period, per-account verification against the source. The
+It posts balanced journals only (unbalanced and unmapped ones are reported), keys each journal by source name and
+legacy id (a re-run resumes and skips what is there; a CSV needs a stable `--source-name=`, and ids already imported
+under another source name are refused unless `--force`) and prints a per-period, per-account verification against the source. The
 dual-write pattern, cut-over checklist and a worked Financia example: [docs/adoption.md](docs/adoption.md).
 
 ### Doctor
 
 `php artisan accounting:doctor [--json] [--tenant=] [--deep]` checks the setup and exits 1 on errors (0 with warnings
-only). Each finding has a code, a severity, an Indonesian message and a fix hint.
+only). In column mode without `--tenant` it checks every tenant that has data. Each finding has a code, a severity, an Indonesian message and a fix hint.
 
 | Code | Checks |
 |---|---|
@@ -322,7 +329,7 @@ only). Each finding has a code, a severity, an Indonesian message and a fix hint
 | `retained_earnings_fallback` | 4.x charts: fallback retained earnings account is valid |
 | `account_attributes` | Detail accounts carry cash-flow and fiscal attributes |
 | `fiscal_periods` | No month missing between fiscal periods |
-| `unbalanced_periods` | Every period balances (debit = kredit) |
+| `unbalanced_periods` | Every journal balances (debit = kredit); hard-closed months only with `--deep` |
 | `balance_drift` | Daily balances match journal lines (last 3 months, `--deep` = whole ledger); fix with `accounting:rebuild-balances` |
 | `tax_codes` | Tax codes that should be effective today exist |
 | `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |

@@ -53,7 +53,10 @@ roles and this fix, until it is done. See UPGRADE.md step 6.
 
 - **A CSV file**, one row per line: `legacy_id, date, account_code, debit, credit`, optional `description`,
   `line_description`, `entity_id`, `branch_id`, `project_id`, `cost_center_id`, `counterparty_type`,
-  `counterparty_id`. Rows with the same `legacy_id` form one journal.
+  `counterparty_id`. Rows with the same `legacy_id` form one journal. Dates are real `YYYY-MM-DD` days; amounts are
+  plain digits with a dot for decimals (`1500000.50`, never `1.500.000`); comma-separated (save from Excel as "CSV
+  UTF-8", not with `;`). A CSV source needs `--source-name=<stable id>` (e.g. `kasir-lama`), kept for every run:
+  the name is part of each journal's idempotency key, so it must not follow the file name.
 - **A named database source** in `config('accounting.legacy_sources')` (`QueryLegacyJournalSource`, reads in chunks):
 
   ```php
@@ -90,6 +93,16 @@ php artisan accounting:import-legacy financia --map=legacy-map.csv --from=2025-0
   holds for this source. Any mismatch, unbalanced, unmapped or failed journal makes the command exit 1. `--json` gives
   the full report.
 - The months must be open; import history before closing them in the package.
+- **Source name.** The idempotency key is `legacy:{source name}:{legacy id}`. A journal whose legacy id was already
+  imported under another source name (a renamed CSV export, a second `--source-name`) is not posted: it is listed under
+  `duplicates`, its month fails verification and the command exits 1. `--force` posts it anyway (still reported), for
+  two old ledgers that really reuse the same ids.
+- A journal with an unreadable amount is listed under `failed` and its month fails verification, even though nothing
+  of it reached the totals.
+
+```bash
+php artisan accounting:import-legacy export-2025.csv --source-name=kasir-lama --map=legacy-map.csv --dry-run
+```
 
 ## 5. Saldo awal (opening balance) instead of history
 

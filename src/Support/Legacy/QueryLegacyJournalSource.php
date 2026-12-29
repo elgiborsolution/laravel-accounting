@@ -52,10 +52,10 @@ class QueryLegacyJournalSource implements LegacyJournalSource
         $headers = $db->table($h['table'])->select($this->columns($h, self::HEADER))
             ->when($h['soft_delete'] ?? null, fn ($q, $column) => $q->whereNull($column))
             ->when($from, fn ($q) => $q->whereDate($h['date'], '>=', Carbon::parse($from)->toDateString()))
-            ->when($to, fn ($q) => $q->whereDate($h['date'], '<=', Carbon::parse($to)->toDateString()))
-            ->orderBy($h['date'])->orderBy($h['id']);
+            ->when($to, fn ($q) => $q->whereDate($h['date'], '<=', Carbon::parse($to)->toDateString()));
 
-        foreach ($headers->lazy($this->chunk)->chunk($this->chunk) as $chunk) {
+        // Keyset paging on the legacy id (no OFFSET scans on a big ledger); journals come in legacy id order.
+        foreach ($headers->lazyById($this->chunk, $h['id'], 'id')->chunk($this->chunk) as $chunk) {
             $lines = $db->table($l['table'])->select($this->columns($l, self::LINE))
                 ->whereIn($l['journal_id'], $chunk->pluck('id')->all())
                 ->when($l['soft_delete'] ?? null, fn ($q, $column) => $q->whereNull($column))

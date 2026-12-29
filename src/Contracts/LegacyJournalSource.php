@@ -15,7 +15,8 @@ interface LegacyJournalSource
     public function name(): string;
 
     /**
-     * Journals dated from..to (inclusive, Y-m-d, null = open), ordered by date then legacy id.
+     * Journals dated from..to (inclusive, Y-m-d, null = open) in a stable order (the CSV source: date then legacy id;
+     * the query source: legacy id, keyset paging). Order does not change what is imported.
      *
      * @return iterable<LegacyJournal>
      */

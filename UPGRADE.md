@@ -107,7 +107,9 @@ Ledger:
 - Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED` (4.x returned the first journal
   silently); keys stored before 5.0 have no hash and still replay. `POST journals` answers 200 (not 201) on a repeat.
 - Reserved `source_type` values (`YEAR_END_CLOSING`, `MANUAL_JOURNAL`, `OPENING_BALANCE`, `LEGACY_IMPORT`) are refused
-  from callers (422 / `InvalidJournalLineException`).
+  from callers (422 / `InvalidJournalLineException`). `journalManual()` now stores a caller's `source_type` /
+  `source_id` (4.x ignored them and always wrote `MANUAL_JOURNAL`); a reserved type other than `MANUAL_JOURNAL` is a
+  `ValidationException`.
 - Year-end closing journals cannot be reversed with `reverse()` (409 `JOURNAL_NOT_REVERSIBLE`); use `reopenYear()`.
 - Month close of a closed month / reopen of an open month: `PeriodStateException` (409 `ACCOUNTING_PERIOD_STATE`)
   instead of a generic exception.

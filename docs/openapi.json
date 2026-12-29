@@ -4131,14 +4131,16 @@
                                                     ]
                                                 },
                                                 "credit": {
+                                                    "minimum": 0,
                                                     "type": [
-                                                        "string",
+                                                        "number",
                                                         "null"
                                                     ]
                                                 },
                                                 "debit": {
+                                                    "minimum": 0,
                                                     "type": [
-                                                        "string",
+                                                        "number",
                                                         "null"
                                                     ]
                                                 },
@@ -11621,14 +11623,16 @@
                                                     ]
                                                 },
                                                 "credit": {
+                                                    "minimum": 0,
                                                     "type": [
-                                                        "string",
+                                                        "number",
                                                         "null"
                                                     ]
                                                 },
                                                 "debit": {
+                                                    "minimum": 0,
                                                     "type": [
-                                                        "string",
+                                                        "number",
                                                         "null"
                                                     ]
                                                 },

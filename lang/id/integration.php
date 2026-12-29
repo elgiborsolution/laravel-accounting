@@ -5,6 +5,8 @@ return [
     'csv' => [
         'unreadable' => 'File :file tidak dapat dibaca.',
         'missing_columns' => 'File :file tidak memiliki kolom wajib: :columns.',
+        'semicolon' => 'File :file memakai pemisah titik koma (;). Simpan ulang sebagai CSV dengan pemisah koma (,), atau ubah pemisah daftar di pengaturan regional.',
+        'thousands' => 'Baris :line: jumlah :value memakai pemisah ribuan. Tulis angka polos dengan titik untuk desimal (contoh 1500000 atau 1500000.50).',
     ],
 
     'opening_balance' => [
@@ -13,7 +15,7 @@ return [
         'account_unknown' => 'Baris :line: akun :code tidak ditemukan.',
         'account_inactive' => 'Baris :line: akun :code tidak aktif.',
         'account_not_postable' => 'Baris :line: akun :code adalah akun header (tidak dapat diposting).',
-        'amount_invalid' => 'Baris :line: debit dan kredit harus berupa angka >= 0 (contoh 1500000.00).',
+        'amount_invalid' => 'Baris :line: debit dan kredit harus angka polos >= 0 tanpa pemisah ribuan, titik untuk desimal (contoh 1500000 atau 1500000.50).',
         'both_sides' => 'Baris :line: isi debit atau kredit saja, tidak keduanya.',
         'empty' => 'Tidak ada baris saldo awal yang bernilai.',
         'unbalanced' => 'Saldo awal tidak seimbang (selisih :difference). Perbaiki file, atau setel accounting.opening_balance.difference_role (mis. ekuitas_saldo_awal) agar selisih dibukukan ke akun tersebut.',
@@ -31,6 +33,9 @@ return [
     ],
 
     'legacy' => [
+        'source_name_required' => 'Sumber CSV wajib diberi --source-name=<id tetap, maks 40 karakter> (bukan nama file: file yang diganti namanya tidak boleh terimpor ulang).',
+        'duplicate' => 'ID legacy :id sudah diimpor dari sumber :source.',
+        'duplicates' => ':count jurnal legacy sudah diimpor dengan nama sumber lain (tidak diposting kecuali --force).',
         'csv_row_invalid' => 'Baris :line: legacy_id dan date (YYYY-MM-DD) wajib diisi.',
         'source_config' => 'Sumber legacy :source: konfigurasi :key wajib diisi.',
         'source_unknown' => 'Sumber legacy :source tidak dikenal: berikan file .csv, nama di accounting.legacy_sources, atau kelas yang mengimplementasikan LegacyJournalSource.',
@@ -47,6 +52,9 @@ return [
     ],
 
     'install' => [
+        'template_created' => 'Template :template: dibuat :created.',
+        'tax_codes_created' => 'Kode pajak: :count dibuat.',
+        'tax_services_created' => 'Layanan pajak: dibuat :created.',
         'choose_industry' => 'Jenis usaha (industry)',
         'choose_entity' => 'Bentuk badan usaha (entity)',
         'choose_tier' => 'Standar akuntansi (tier)',
@@ -66,6 +74,7 @@ return [
     ],
 
     'doctor' => [
+        'tenant_header' => 'Tenant :tenant:',
         'ok' => 'OK',
         'summary' => ':errors galat, :warnings peringatan.',
         'schema' => [

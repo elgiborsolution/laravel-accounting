@@ -15,11 +15,12 @@ use InvalidArgumentException;
  */
 class CsvLegacyJournalSource implements LegacyJournalSource
 {
-    public function __construct(protected string $path, protected ?string $name = null) {}
+    /** $name: stable source id (not the file name: a renamed export must not import everything again). */
+    public function __construct(protected string $path, protected string $name) {}
 
     public function name(): string
     {
-        return $this->name ?? substr(pathinfo($this->path, PATHINFO_FILENAME), 0, 40);
+        return $this->name;
     }
 
     public function journals(?string $from = null, ?string $to = null): iterable
@@ -27,9 +28,14 @@ class CsvLegacyJournalSource implements LegacyJournalSource
         // shortcut: the whole file is grouped in memory; stream it for files beyond a few hundred thousand lines.
         $groups = [];
         foreach (Csv::read($this->path, ['legacy_id', 'date', 'account_code', 'debit', 'credit']) as $line => $row) {
-            $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $row['date']) && strtotime($row['date']) ? $row['date'] : null;
+            $date = Csv::date($row['date']);
             if ($row['legacy_id'] === '' || $date === null) {
                 throw new InvalidArgumentException(Trans::get('integration.legacy.csv_row_invalid', ['line' => $line]));
+            }
+            foreach (['debit', 'credit'] as $column) {
+                if (preg_match('/^\d{1,3}(\.\d{3})+$/', $row[$column])) {
+                    throw new InvalidArgumentException(Trans::get('integration.csv.thousands', ['line' => $line, 'value' => $row[$column]]));
+                }
             }
             $groups[$row['legacy_id']] ??= ['date' => $date, 'description' => $row['description'] ?? null, 'entity' => $row['entity_id'] ?? null, 'branch' => $row['branch_id'] ?? null, 'lines' => []];
             $groups[$row['legacy_id']]['lines'][] = [

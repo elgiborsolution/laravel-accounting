@@ -53,7 +53,7 @@ class OpeningBalanceService
      */
     public function import(array $lines, string $date, array $options = []): array
     {
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || ! strtotime($date)) {
+        if (Csv::date($date) === null) {
             throw ValidationException::withMessages(['date' => [Trans::get('integration.opening_balance.date_invalid')]]);
         }
         $date = Carbon::parse($date)->toDateString();
@@ -68,7 +68,9 @@ class OpeningBalanceService
             $details[] = $this->differenceLine($difference, $entity, $branch);
         }
 
-        $hash = hash('sha256', json_encode([$entity, $branch, $date, $details]));
+        // The difference line's description is translated text: leave it out so a locale switch is not "different content".
+        $hash = hash('sha256', json_encode([$entity, $branch, $date, array_map(fn ($d) => ($d['difference'] ?? false) ? array_diff_key($d, ['description' => 1]) : $d, $details)]));
+        $details = array_map(fn ($d) => array_diff_key($d, ['difference' => 1]), $details);
         $summary = ['total_debit' => $debit, 'total_credit' => $credit, 'difference' => $difference, 'lines' => count($details)];
 
         if ($dryRun) {
@@ -102,10 +104,9 @@ class OpeningBalanceService
 
             // Revision suffix: a re-import of an earlier, replaced file is a new journal, not the reversed one.
             $revision = $this->scope($date, $entity, $branch)->count();
-            $journal = $journals->journalManual([
+            $journal = $journals->journalManualForPackage(self::SOURCE_TYPE, [
                 'trx_date' => $date,
                 'idempotency_key' => "opening-balance:{$hash}:{$revision}",
-                'source_type' => self::SOURCE_TYPE,
                 'source_id' => $date,
                 'reference_no' => 'SALDO-AWAL/'.$date,
                 'description' => Trans::get('integration.opening_balance.description', ['date' => $date]),
@@ -207,6 +208,7 @@ class OpeningBalanceService
             'type' => Money::cmp($difference, '0') > 0 ? 'K' : 'D',
             'amount' => $abs,
             'description' => Trans::get('integration.opening_balance.difference_line'),
+            'difference' => true,
         ];
     }
 
@@ -252,11 +254,10 @@ class OpeningBalanceService
         return new OpeningBalanceConflictException(Trans::get('integration.opening_balance.conflict', ['date' => $date, 'journal' => $journal->journal_no]));
     }
 
+    /** Plain digits with optional '.' decimals; "150.000" (thousands separator) is refused, not read as 150. */
     protected function amount(mixed $value): string
     {
-        $value = trim((string) ($value ?? ''));
-
-        return $value === '' ? '0' : $value;
+        return Csv::amount(is_scalar($value) ? (string) $value : '') ?? throw new InvalidArgumentException;
     }
 
     protected function dimension(mixed $value): ?string

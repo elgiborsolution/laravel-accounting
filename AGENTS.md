@@ -46,7 +46,9 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 - **Tenancy:** never read `X-Tenant` / `{tenantId}` yourself; jobs use `TenantResolver::runAs()`, commands `--tenant=`.
 - **Run `php artisan accounting:doctor`** after changing roles, mappings, config or migrations, and before claiming an
   integration works. In tests use `Accounting::fake()` (no database) or `Testing\InteractsWithLedger`.
-- Do not add `source_type` values from `JournalService::RESERVED_SOURCE_TYPES` in app code.
+- Do not add `source_type` values from `JournalService::RESERVED_SOURCE_TYPES` in app code (`journalManual()` and
+  `journalByMapping()` refuse them; `journalManualForPackage()` is internal to the package's opening-balance and
+  legacy-import services).
 
 ## Public API
 
@@ -85,7 +87,7 @@ Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `Ser
 
 Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--json --deep]`,
 `accounting:opening-balance {file} --date= [--entity= --branch= --dry-run --replace]`,
-`accounting:import-legacy {source} --map= [--from= --to= --dry-run --json]`,
+`accounting:import-legacy {source} --map= [--source-name= (CSV, required) --force --from= --to= --dry-run --json]`,
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,

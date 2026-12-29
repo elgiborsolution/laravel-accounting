@@ -162,6 +162,42 @@ class OpeningBalanceTest extends TestCase
         $this->assertLedgerBalanced();
     }
 
+    public function test_difference_line_text_is_not_part_of_the_content(): void
+    {
+        config(['accounting.opening_balance.difference_role' => 'ekuitas_saldo_awal']);
+        $file = $this->csv([[$this->code['kas'], '1000000', ''], [$this->code['modal_disetor'], '', '900000']]);
+        $this->artisan('accounting:opening-balance', ['file' => $file, '--date' => '2026-01-01'])->assertSuccessful();
+
+        // Same file under another locale: the translated difference description differs, the content does not.
+        app()->setLocale('en');
+        config(['accounting.locale' => 'en']);
+        $result = app(OpeningBalanceService::class)->import(OpeningBalanceService::linesFromCsv($file), '2026-01-01');
+        $this->assertSame('unchanged', $result['status']);
+        $this->assertCount(1, $this->openingJournals());
+    }
+
+    public function test_thousands_separators_impossible_dates_and_semicolons_are_refused(): void
+    {
+        // "150.000" is Indonesian for 150,000: never read it as 150.00.
+        $file = $this->csv([[$this->code['kas'], '150.000', ''], [$this->code['modal_disetor'], '', '150.000']]);
+        try {
+            app(OpeningBalanceService::class)->import(OpeningBalanceService::linesFromCsv($file), '2026-01-01');
+            $this->fail('Thousands separator accepted.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['lines.2', 'lines.3'], array_keys($e->errors()));
+            $this->assertStringContainsString('pemisah ribuan', $e->errors()['lines.2'][0]);
+        }
+
+        $this->artisan('accounting:opening-balance', ['file' => $this->balanced(), '--date' => '2026-02-30'])->assertFailed();
+
+        $semicolon = $this->csv([]);
+        file_put_contents($semicolon, "account_code;debit;credit\n{$this->code['kas']};100;\n");
+        $this->artisan('accounting:opening-balance', ['file' => $semicolon, '--date' => '2026-01-01'])
+            ->expectsOutputToContain('titik koma')
+            ->assertFailed();
+        $this->assertCount(0, $this->openingJournals());
+    }
+
     public function test_closed_period_is_refused(): void
     {
         app(ClosingService::class)->closeMonth(2026, 1);

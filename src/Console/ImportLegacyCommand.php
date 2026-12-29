@@ -21,6 +21,8 @@ class ImportLegacyCommand extends Command
         {--map= : CSV mapping legacy account codes to package accounts (legacy_code, account_code)}
         {--from= : First journal date (YYYY-MM-DD)}
         {--to= : Last journal date (YYYY-MM-DD)}
+        {--source-name= : Stable id of a CSV source (required for CSV; part of every idempotency key, so keep it when the file is renamed)}
+        {--force : Also post legacy ids already imported under another source name (they stay reported as duplicates)}
         {--dry-run : Validate and report, write nothing}
         {--json : Print the full report as JSON}
         {--tenant= : Tenant id to run in (stancl/tenancy or column tenancy)}';
@@ -36,7 +38,7 @@ class ImportLegacyCommand extends Command
                 }
                 $source = $this->source((string) $this->argument('source'));
                 $map = $importer->loadMap((string) $this->option('map'));
-                $report = $importer->import($source, $map, $this->option('from'), $this->option('to'), (bool) $this->option('dry-run'));
+                $report = $importer->import($source, $map, $this->option('from'), $this->option('to'), (bool) $this->option('dry-run'), (bool) $this->option('force'));
             } catch (ValidationException $e) {
                 collect($e->errors())->flatten()->each(fn ($message) => $this->error($message));
 
@@ -57,7 +59,12 @@ class ImportLegacyCommand extends Command
     protected function source(string $source): LegacyJournalSource
     {
         if (str_ends_with(strtolower($source), '.csv')) {
-            return new CsvLegacyJournalSource($source);
+            $name = trim((string) $this->option('source-name'));
+            if ($name === '' || strlen($name) > 40) {
+                throw new InvalidArgumentException(Trans::get('integration.legacy.source_name_required'));
+            }
+
+            return new CsvLegacyJournalSource($source, $name);
         }
         if (is_array($config = config("accounting.legacy_sources.{$source}"))) {
             return new QueryLegacyJournalSource($source, $config);
@@ -91,13 +98,20 @@ class ImportLegacyCommand extends Command
         if ($report['failed'] !== []) {
             $this->table(['legacy_id', 'date', 'message'], array_slice($report['failed'], 0, 50));
         }
+        if ($report['duplicates'] !== []) {
+            $this->warn(Trans::get('integration.legacy.duplicates', ['count' => count($report['duplicates'])]));
+            $this->table(['legacy_id', 'date', 'source', 'posted'], array_map(fn ($r) => [$r['legacy_id'], $r['date'], $r['source'], $r['posted'] ? 'yes' : 'no'], array_slice($report['duplicates'], 0, 50)));
+        }
         if ($report['last'] !== null && ! $report['dry_run']) {
             $this->line(Trans::get('integration.legacy.resume', ['id' => $report['last']['legacy_id'], 'date' => $report['last']['date']]));
         }
 
         $this->table(['period', 'legacy D', 'legacy K', 'package D', 'package K', 'status'], array_map(fn ($p) => [
             $p['period'], $p['legacy_debit'], $p['legacy_credit'], $p['package_debit'], $p['package_credit'],
-            $p['ok'] ? 'OK' : implode("\n", array_map(fn ($d) => "{$d['account_code']}: {$d['legacy']} vs {$d['package']}", $p['differences'])),
+            $p['ok'] ? 'OK' : implode("\n", array_merge(
+                array_map(fn ($d) => "{$d['account_code']}: {$d['legacy']} vs {$d['package']}", $p['differences']),
+                array_map(fn ($x) => "{$x['legacy_id']}: {$x['problem']}", $p['problems']),
+            )),
         ], $report['verification']));
 
         $mismatched === []

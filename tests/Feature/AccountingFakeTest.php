@@ -159,6 +159,16 @@ class AccountingFakeTest extends TestCase
 
         Accounting::assertJournalPosted('MANUAL_JOURNAL', fn (RecordedJournal $j) => $j->amount('110101') === '250000.00');
 
+        // Reserved source types are refused from callers, like the real service.
+        try {
+            Accounting::journal()->journalManual(['source_type' => 'YEAR_END_CLOSING', 'trx_date' => '2026-01-02', 'details' => [
+                ['account_code' => '110101', 'type' => 'D', 'amount' => '1'], ['account_code' => '3101', 'type' => 'K', 'amount' => '1'],
+            ]]);
+            $this->fail('Reserved source type accepted by the fake.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('source_type', $e->errors());
+        }
+
         // Like the real service: spelled-out defaults replay, other values under the same key are refused.
         $manual = ['trx_date' => '2026-01-02', 'idempotency_key' => 'ju-1', 'details' => [
             ['account_code' => '110101', 'type' => 'D', 'amount' => '1000'],

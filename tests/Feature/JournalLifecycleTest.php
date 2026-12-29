@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /** Draft / post / edit / delete / reverse lifecycle, idempotency, approval hook and events (D9, X1, X4, X5, X9, X10, X11). */
 class JournalLifecycleTest extends TestCase
@@ -155,6 +156,26 @@ class JournalLifecycleTest extends TestCase
         $this->postJson('/api/accounting/journals', $this->payload(['idempotency_key' => 'abc-2']))->assertOk()->assertJsonPath('data.id', $body->json('data.id'));
 
         $this->assertSame(2, JournalEntry::count());
+    }
+
+    public function test_manual_journal_refuses_reserved_source_types(): void
+    {
+        $journals = app(JournalService::class);
+        foreach (['YEAR_END_CLOSING', 'opening_balance', 'LEGACY_IMPORT'] as $type) {
+            try {
+                $journals->journalManual($this->payload(['source_type' => $type, 'source_id' => '2026-07-10']));
+                $this->fail("{$type} accepted from a caller.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('source_type', $e->errors());
+            }
+        }
+        $this->assertSame(0, JournalEntry::count());
+
+        // The default and app-defined types still work; the package entry point is limited to its own types.
+        $this->assertSame('MANUAL_JOURNAL', $journals->journalManual($this->payload(['source_type' => 'MANUAL_JOURNAL']))->source_type);
+        $this->assertSame('POS_SHIFT', $journals->journalManual($this->payload(['source_type' => 'POS_SHIFT']))->source_type);
+        $this->expectException(\InvalidArgumentException::class);
+        $journals->journalManualForPackage('YEAR_END_CLOSING', $this->payload());
     }
 
     public function test_manual_idempotency_ignores_spelled_out_defaults(): void

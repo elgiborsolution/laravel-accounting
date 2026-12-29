@@ -40,7 +40,7 @@ class LegacyImportTest extends TestCase
 
     private function import(array $options = []): array
     {
-        $code = Artisan::call('accounting:import-legacy', ['source' => self::JOURNALS, '--map' => self::MAP, '--json' => true] + $options);
+        $code = Artisan::call('accounting:import-legacy', $options + ['source' => self::JOURNALS, '--map' => self::MAP, '--source-name' => 'kasir-lama', '--json' => true]);
         $report = json_decode(Artisan::output(), true);
         $report['exit'] = $code;
 
@@ -110,6 +110,54 @@ class LegacyImportTest extends TestCase
         $this->assertCount(4, $this->imported());
     }
 
+    public function test_csv_source_name_is_required_and_a_renamed_source_is_not_imported_twice(): void
+    {
+        $this->assertSame(1, Artisan::call('accounting:import-legacy', ['source' => self::JOURNALS, '--map' => self::MAP]));
+        $this->assertStringContainsString('--source-name', Artisan::output());
+        $this->assertSame(0, JournalEntry::query()->count());
+
+        $this->import();
+        $this->assertCount(4, $this->imported());
+
+        // Same ledger under another name (e.g. a renamed export): refused, reported, verification fails.
+        $renamed = $this->import(['--source-name' => 'kasir-lama-v2']);
+        $this->assertSame(1, $renamed['exit']);
+        $this->assertSame(0, $renamed['imported']);
+        $this->assertSame(['JU-0001', 'JU-0002', 'JU-0005', 'JU-0006'], array_column($renamed['duplicates'], 'legacy_id'));
+        $this->assertSame('kasir-lama', $renamed['duplicates'][0]['source']);
+        $this->assertCount(4, $this->imported());
+        $periods = collect($renamed['verification'])->keyBy('period');
+        $this->assertFalse($periods['2026-02']['ok']);
+        $this->assertContains('JU-0005', array_column($periods['2026-02']['problems'], 'legacy_id'));
+
+        // --force posts them, still reported as duplicates.
+        $forced = $this->import(['--source-name' => 'kasir-lama-v2', '--force' => true, '--from' => '2026-02-10']);
+        $this->assertSame(2, $forced['imported']);
+        $this->assertSame(1, $forced['exit']);
+        $this->assertTrue(collect($forced['duplicates'])->every('posted'));
+        $this->assertCount(6, $this->imported());
+    }
+
+    public function test_invalid_amount_and_impossible_date_fail(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'legacy').'.csv';
+        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-1,2026-03-01,1-1100,abc,0\nX-1,2026-03-01,3-1000,0,100\n");
+        $report = $this->import(['source' => $file]);
+        $this->assertSame(1, $report['exit']);
+        $this->assertSame(['X-1'], array_column($report['failed'], 'legacy_id'));
+        $period = collect($report['verification'])->firstWhere('period', '2026-03');
+        $this->assertFalse($period['ok'], 'A journal with an invalid amount must fail its period.');
+        $this->assertSame('X-1', $period['problems'][0]['legacy_id']);
+
+        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-2,2026-02-30,1-1100,100,0\nX-2,2026-02-30,3-1000,0,100\n");
+        $this->assertSame(1, $this->import(['source' => $file])['exit']);
+
+        file_put_contents($file, "legacy_id,date,account_code,debit,credit\nX-3,2026-03-02,1-1100,150.000,0\nX-3,2026-03-02,3-1000,0,150.000\n");
+        $this->assertSame(1, $this->import(['source' => $file])['exit']);
+        $this->assertSame(0, JournalEntry::query()->count());
+        unlink($file);
+    }
+
     public function test_map_errors_name_the_line(): void
     {
         $map = tempnam(sys_get_temp_dir(), 'map').'.csv';
@@ -149,7 +197,7 @@ class LegacyImportTest extends TestCase
             $t->string('project_id')->nullable();
             $t->softDeletes();
         });
-        foreach ((new CsvLegacyJournalSource(self::JOURNALS))->journals() as $journal) {
+        foreach ((new CsvLegacyJournalSource(self::JOURNALS, 'fixture'))->journals() as $journal) {
             DB::table('es_journals')->insert(['id' => $journal->id, 'trx_date' => $journal->date, 'description' => $journal->description, 'perusahaan_id' => 1, 'cabang_id' => 10]);
             foreach ($journal->lines as $line) {
                 DB::table('es_journal_details')->insert(['journals_id' => $journal->id, 'gl_account_code' => $line['account_code'], 'total_debit' => $line['debit'], 'total_kredit' => $line['credit'], 'project_id' => $line['project_id']]);

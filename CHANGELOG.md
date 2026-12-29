@@ -24,7 +24,7 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   and triggers refuse raw changes to posted journals.
 - Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED` (manual journals ignore
   keys equal to their default, e.g. `post: true`); reserved `source_type` values
-  refused from callers; closing journals only undone by reopen-year.
+  refused from callers (also by `journalManual()`, which now stores a caller `source_type`); closing journals only undone by reopen-year.
 - Month close / reopen state errors are `PeriodStateException` (409); cache flush and events after commit.
 - `JournalService::reverse()` takes `$date` and `$options` (`tax_document`); `ReportService::applyBalances()` static.
 - `items[].tax_lines` on mapped journals is validated and stored (was ignored).

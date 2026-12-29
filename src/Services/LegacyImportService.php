@@ -68,14 +68,17 @@ class LegacyImportService
 
     /**
      * @param  array<string, array{id: string, code: string}>  $map  from loadMap()
-     * @return array{source: string, dry_run: bool, imported: int, existing: int, unbalanced: list<array>, unmapped: list<array>, failed: list<array>, last: ?array, verification: list<array>}
+     * @param  bool  $force  also post legacy ids already imported under another source name (reported as duplicates)
+     * @return array{source: string, dry_run: bool, imported: int, existing: int, unbalanced: list<array>, unmapped: list<array>, failed: list<array>, duplicates: list<array>, last: ?array, verification: list<array>}
      */
-    public function import(LegacyJournalSource $source, array $map, ?string $from = null, ?string $to = null, bool $dryRun = false): array
+    public function import(LegacyJournalSource $source, array $map, ?string $from = null, ?string $to = null, bool $dryRun = false, bool $force = false): array
     {
         $name = $source->name();
-        $report = ['source' => $name, 'dry_run' => $dryRun, 'imported' => 0, 'existing' => 0, 'unbalanced' => [], 'unmapped' => [], 'failed' => [], 'last' => null, 'verification' => []];
+        $report = ['source' => $name, 'dry_run' => $dryRun, 'imported' => 0, 'existing' => 0, 'unbalanced' => [], 'unmapped' => [], 'failed' => [], 'duplicates' => [], 'last' => null, 'verification' => []];
         $legacyTotals = [];
         $expectedTotals = [];
+        // Per period, journals the totals cannot show (invalid amounts, duplicates): the period fails verification.
+        $problems = [];
         $journals = app(JournalService::class);
 
         foreach ($source->journals($from, $to) as $legacy) {
@@ -84,6 +87,7 @@ class LegacyImportService
 
             if ($invalid !== null) {
                 $report['failed'][] = ['legacy_id' => $legacy->id, 'date' => $legacy->date, 'message' => $invalid];
+                $problems[substr($legacy->date, 0, 7)][] = ['legacy_id' => $legacy->id, 'problem' => $invalid];
 
                 continue;
             }
@@ -106,12 +110,24 @@ class LegacyImportService
                 continue;
             }
 
+            // The same legacy id under another source name (e.g. a renamed CSV export) would post it twice.
+            $otherSource = JournalEntry::query()->where('source_type', self::SOURCE_TYPE)->where('source_id', '!=', $name)
+                ->where('reference_no', substr($legacy->id, 0, 100))->value('source_id');
+            if ($otherSource !== null) {
+                $report['duplicates'][] = ['legacy_id' => $legacy->id, 'date' => $legacy->date, 'source' => $otherSource, 'posted' => $force && ! $dryRun];
+                $problems[substr($legacy->date, 0, 7)][] = ['legacy_id' => $legacy->id, 'problem' => Trans::get('integration.legacy.duplicate', ['id' => $legacy->id, 'source' => $otherSource])];
+                if (! $force) {
+                    $this->accumulate($expectedTotals, $legacy->date, $details);
+
+                    continue;
+                }
+            }
+
             if (! $dryRun) {
                 try {
-                    $journals->journalManual([
+                    $journals->journalManualForPackage(self::SOURCE_TYPE, [
                         'trx_date' => $legacy->date,
                         'idempotency_key' => $key,
-                        'source_type' => self::SOURCE_TYPE,
                         'source_id' => $name,
                         'reference_no' => substr($legacy->id, 0, 100),
                         'description' => $legacy->description ?? Trans::get('integration.legacy.description', ['id' => $legacy->id]),
@@ -136,7 +152,7 @@ class LegacyImportService
         }
 
         $packageTotals = $dryRun ? $expectedTotals : $this->packageTotals($name, array_keys($legacyTotals), $from, $to);
-        $report['verification'] = $this->verify($legacyTotals, $packageTotals, $map);
+        $report['verification'] = $this->verify($legacyTotals, $packageTotals, $map, $problems);
 
         return $report;
     }
@@ -239,16 +255,16 @@ class LegacyImportService
         return $totals;
     }
 
-    /** @return list<array{period: string, ok: bool, legacy_debit: string, legacy_credit: string, package_debit: string, package_credit: string, differences: list<array>}> */
-    protected function verify(array $legacy, array $package, array $map): array
+    /** @return list<array{period: string, ok: bool, legacy_debit: string, legacy_credit: string, package_debit: string, package_credit: string, differences: list<array>, problems: list<array>}> */
+    protected function verify(array $legacy, array $package, array $map, array $problems = []): array
     {
         $codes = array_column($map, 'code', 'id');
-        $periods = array_unique(array_merge(array_keys($legacy), array_keys($package)));
+        $periods = array_unique(array_merge(array_keys($legacy), array_keys($package), array_keys($problems)));
         sort($periods);
         $result = [];
 
         foreach ($periods as $period) {
-            $row = ['period' => $period, 'ok' => true, 'legacy_debit' => '0.00', 'legacy_credit' => '0.00', 'package_debit' => '0.00', 'package_credit' => '0.00', 'differences' => []];
+            $row = ['period' => $period, 'ok' => ! isset($problems[$period]), 'legacy_debit' => '0.00', 'legacy_credit' => '0.00', 'package_debit' => '0.00', 'package_credit' => '0.00', 'differences' => [], 'problems' => $problems[$period] ?? []];
             $accounts = array_unique(array_merge(array_keys($legacy[$period] ?? []), array_keys($package[$period] ?? [])));
             sort($accounts);
             foreach ($accounts as $accountId) {

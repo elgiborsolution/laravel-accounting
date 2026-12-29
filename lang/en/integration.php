@@ -5,6 +5,8 @@ return [
     'csv' => [
         'unreadable' => 'File :file cannot be read.',
         'missing_columns' => 'File :file is missing required columns: :columns.',
+        'semicolon' => 'File :file is separated by semicolons (;). Save it again as CSV with commas (,), or change the list separator in the regional settings.',
+        'thousands' => 'Line :line: amount :value uses a thousands separator. Write plain digits with a dot for decimals (e.g. 1500000 or 1500000.50).',
     ],
 
     'opening_balance' => [
@@ -13,7 +15,7 @@ return [
         'account_unknown' => 'Line :line: account :code not found.',
         'account_inactive' => 'Line :line: account :code is inactive.',
         'account_not_postable' => 'Line :line: account :code is a header account (not postable).',
-        'amount_invalid' => 'Line :line: debit and credit must be numbers >= 0 (e.g. 1500000.00).',
+        'amount_invalid' => 'Line :line: debit and credit must be plain numbers >= 0 without thousands separators, dot for decimals (e.g. 1500000 or 1500000.50).',
         'both_sides' => 'Line :line: fill either debit or credit, not both.',
         'empty' => 'There are no opening-balance lines with an amount.',
         'unbalanced' => 'The opening balance does not balance (difference :difference). Fix the file, or set accounting.opening_balance.difference_role (e.g. ekuitas_saldo_awal) to book the difference there.',
@@ -31,6 +33,9 @@ return [
     ],
 
     'legacy' => [
+        'source_name_required' => 'A CSV source needs --source-name=<stable id, max 40 chars> (not the file name: a renamed file must not import again).',
+        'duplicate' => 'Legacy id :id was already imported from source :source.',
+        'duplicates' => ':count legacy journals were already imported under another source name (not posted unless --force).',
         'csv_row_invalid' => 'Line :line: legacy_id and date (YYYY-MM-DD) are required.',
         'source_config' => 'Legacy source :source: configuration :key is required.',
         'source_unknown' => 'Unknown legacy source :source: pass a .csv file, a name from accounting.legacy_sources, or a class implementing LegacyJournalSource.',
@@ -47,6 +52,9 @@ return [
     ],
 
     'install' => [
+        'template_created' => 'Template :template: created :created.',
+        'tax_codes_created' => 'Tax codes: :count created.',
+        'tax_services_created' => 'Tax services: created :created.',
         'choose_industry' => 'Industry',
         'choose_entity' => 'Legal entity type',
         'choose_tier' => 'Accounting standard (tier)',
@@ -66,6 +74,7 @@ return [
     ],
 
     'doctor' => [
+        'tenant_header' => 'Tenant :tenant:',
         'ok' => 'OK',
         'summary' => ':errors errors, :warnings warnings.',
         'schema' => [
