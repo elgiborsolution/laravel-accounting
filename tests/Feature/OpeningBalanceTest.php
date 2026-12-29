@@ -4,15 +4,20 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\OpeningBalanceConflictException;
+use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Services\ClosingService;
 use ESolution\LaravelAccounting\Services\OpeningBalanceService;
+use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Testing\InteractsWithLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\AssertionFailedError;
 
 /** Opening balances (saldo awal, 5.0 G4 / gap S5): CLI + HTTP, idempotent, replace, closed period, line errors. */
 class OpeningBalanceTest extends TestCase
@@ -176,7 +181,7 @@ class OpeningBalanceTest extends TestCase
             [$this->code['kas'], '10', '10'],           // line 5: both sides
             ['', '10', ''],                             // line 6: no code
         ]);
-        $header = \ESolution\LaravelAccounting\Models\Account::query()->where('is_postable', false)->value('code');
+        $header = Account::query()->where('is_postable', false)->value('code');
 
         try {
             app(OpeningBalanceService::class)->import(OpeningBalanceService::linesFromCsv($file), '2026-01-01');
@@ -189,14 +194,14 @@ class OpeningBalanceTest extends TestCase
         }
 
         $this->assertNotNull($header);
-        {
-            try {
-                app(OpeningBalanceService::class)->import([['line' => 7, 'account_code' => $header, 'debit' => '1', 'credit' => '']], '2026-01-01');
-                $this->fail('Header account accepted.');
-            } catch (ValidationException $e) {
-                $this->assertStringContainsString('Baris 7', $e->errors()['lines.7'][0]);
-            }
+
+        try {
+            app(OpeningBalanceService::class)->import([['line' => 7, 'account_code' => $header, 'debit' => '1', 'credit' => '']], '2026-01-01');
+            $this->fail('Header account accepted.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Baris 7', $e->errors()['lines.7'][0]);
         }
+
         $this->assertCount(0, $this->openingJournals());
     }
 
@@ -251,15 +256,15 @@ class OpeningBalanceTest extends TestCase
         try {
             $this->assertAccountBalance('kas', '5000001');
             $this->fail('Wrong balance accepted.');
-        } catch (\PHPUnit\Framework\AssertionFailedError $e) {
+        } catch (AssertionFailedError $e) {
             $this->assertStringContainsString('expected 5000001', $e->getMessage());
         }
 
-        app(\ESolution\LaravelAccounting\Support\LedgerDatabaseGuards::class)->uninstall();
+        app(LedgerDatabaseGuards::class)->uninstall();
         $journal = $this->openingJournals()->sole();
-        \Illuminate\Support\Facades\DB::table('acc_journal_entry_details')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => '', 'journal_entry_id' => $journal->id, 'account_id' => $this->ledgerAccount('kas')->id, 'debit' => 1, 'credit' => 0]);
+        DB::table('acc_journal_entry_details')->insert(['id' => (string) Str::uuid(), 'tenant_id' => '', 'journal_entry_id' => $journal->id, 'account_id' => $this->ledgerAccount('kas')->id, 'debit' => 1, 'credit' => 0]);
 
-        $this->expectException(\PHPUnit\Framework\AssertionFailedError::class);
+        $this->expectException(AssertionFailedError::class);
         $this->assertLedgerBalanced();
     }
 

@@ -2,154 +2,125 @@
 
 ## From 4.x to 5.0
 
-### Chart of accounts (G2)
+One procedure for every 5.0 change (chart of accounts, ledger core, tax, integration). Requirements are unchanged:
+PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support` ^1.1.
 
-Run `php artisan migrate`. Migration `2026_12_30_000017` adds the account attribute columns (`account_type`,
-`normal_balance`, `is_contra`, `current_class`, `cash_flow_activity`, `cash_flow_tag`, `expense_function`,
-`expense_nature`, `oci_recycle`, `fiscal_treatment`, `fiscal_line`, `psak118_category`, `sak_tiers`, `template_key`)
-and `acc_account_categories.account_defaults`, and fills them for existing accounts from their category lineage
-(the 4.x seed categories are known; `config('accounting.cash_flow')` lists are used once if still present).
-Nothing is renumbered or renamed. `2026_12_30_000018` adds `acc_account_roles` and `acc_service_accounts.role_key`.
+### Procedure
 
-Then review the classification and map the account roles:
+1. **Back up** the database. The migrations are non-destructive and re-runnable, but one of them backfills a table from
+   every posted journal and another refuses to run on invalid lines (step 3).
+2. `composer require elgibor-solution/laravel-accounting:^5.0`. If you published `config/accounting.php`, diff it with
+   the package config: new blocks `tenancy`, `dimensions`, `currency`, `daily_balances`, `integrity`, `seeding`,
+   `coa`, `roles`, `tax`, `opening_balance`, `legacy_sources`, `statements` and new `permissions` keys; `cash_flow` is
+   removed.
+3. **MySQL / PostgreSQL:** the guard migration adds a CHECK constraint and triggers. With binary logging, MySQL needs
+   the TRIGGER privilege plus SUPER or `log_bin_trust_function_creators=1`; if you cannot grant it, set
+   `ACCOUNTING_DATABASE_GUARDS=false` before migrating. Lines with a negative amount or both debit and credit stop the
+   migration with their count: fix them first.
+4. `php artisan migrate` (stancl/tenancy: also `php artisan tenants:migrate`). What runs, in order:
+   - account attribute columns (`account_type`, `normal_balance`, `is_contra`, `current_class`, `cash_flow_activity`,
+     `cash_flow_tag`, `expense_function`, `expense_nature`, `oci_recycle`, `fiscal_treatment`, `fiscal_line`,
+     `psak118_category`, `sak_tiers`, `template_key`) and `acc_account_categories.account_defaults`, filled for
+     existing accounts from their category lineage (nothing renumbered or renamed);
+   - `acc_account_roles` and `acc_service_accounts.role_key`;
+   - `tenant_id` (`''`) on every table, every unique key becomes `(tenant_id, ...)` (indexes renamed
+     `{table}_tenant_{column}_unique`);
+   - journal dimensions (`entity_id`, `branch_id`; line `project_id`, `cost_center_id`, `counterparty_type`,
+     `counterparty_id`, `currency_code`, `exchange_rate`, `debit_foreign`, `credit_foreign`) and
+     `acc_journal_entries.idempotency_hash`;
+   - `acc_daily_balances`, **backfilled from every posted journal** (one pass per month; allow time on a big ledger);
+   - `acc_audit_logs`; `soft_closed_at` / `soft_closed_by` on `acc_fiscal_periods`;
+   - the MySQL / PostgreSQL guards (step 3);
+   - journals that have a reversal are marked `reversed`;
+   - `acc_tax_codes` (master connection) and `acc_journal_tax_lines` (transaction connection).
+5. **Classify the chart and map roles.** For the 4.x seed chart:
 
-```bash
-php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv --dry-run   # 4.x seed chart
-php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv
-# SAK EMKM: --tier=sak_emkm --map=database/seeders/data/coa/legacy-4x-map-emkm.csv
-```
+   ```bash
+   php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv --dry-run
+   php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv
+   # SAK EMKM: --tier=sak_emkm --map=database/seeders/data/coa/legacy-4x-map-emkm.csv
+   ```
 
-The backfill uses the category defaults plus the untouched 4.x seed accounts (matched by code and seed name);
-renamed or custom accounts (e.g. a custom "Pendapatan Potongan ..." revenue) are not reclassified by name, so
-check contra revenue and accumulated depreciation accounts in the `--dry-run` table.
+   For a customised chart copy the CSV and edit it (columns in
+   [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)). Renamed or custom accounts are not
+   reclassified by name: check contra revenue and accumulated depreciation in the `--dry-run` table. Then make sure
+   `GET account-roles` shows `missing_required` empty and map `saldo_laba` (year-end close needs it once any template
+   account exists). Map `pph24_dibayar_di_muka` and `pph_lebih_bayar` before using the tax posting templates.
+6. `php artisan accounting:install --no-interaction` (column mode: `--tenant=<id>` per tenant). It is insert-missing:
+   it seeds the tax codes, leaves a 4.x chart alone (no template accounts mixed in), syncs the permissions when
+   laravel-authentication is installed and runs the doctor.
+7. **Permissions.** New: `Accounting.Journals.{Edit,Delete,Post}`, `Accounting.Periods.{View,Close,Reopen,PostSoftClosed}`,
+   `Accounting.AuditLogs.View`, `Accounting.Reports.Export`, `Accounting.Roles.{View,Edit}`,
+   `Accounting.TaxCodes.{View,Create,Edit}`, `Accounting.TaxReports.{View,Export}`,
+   `Accounting.OpeningBalances.Create`. Step 6 creates them with laravel-authentication; otherwise define Gates.
+8. `MONTH_END_CLOSING` stays in `acc_services`; month closing posts no journal, so deactivate it
+   (`PATCH services/{id}/toggle-status`) unless you post through it yourself.
+9. `php artisan accounting:doctor` until it exits 0. If you write ledger rows with raw SQL anywhere, stop (use
+   `JournalService`) or run `php artisan accounting:rebuild-balances` after each such write.
+10. Optional: column tenancy (`ACCOUNTING_TENANCY_MODE=column`; `connection` behaves as 4.x). To move a shared
+    database, fill `tenant_id` on every package table for each tenant's rows, switch the mode, then run
+    `php artisan accounting:rebuild-balances` (no `--tenant` = all tenants).
 
-`MONTH_END_CLOSING` from the 4.x seed stays in `acc_services` (the migration does not touch services). Month
-closing posts no journal, so deactivate it (`PATCH services/{id}/toggle-status`) unless you post through it
-yourself; journals already posted with it are unaffected.
+### Breaking changes
 
-For a customised chart copy the CSV and edit it (columns in [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)).
-Check `GET account-roles` -> `missing_required` is empty.
+Chart of accounts and roles:
 
-Breaking:
-
-- `AccountingSeeder` installs the 5.0 template (codes `1`, `11`, `110101`, ...; template keys) instead of the 4.x
-  flat seed and **refuses to run on a 4.x chart** (`AccountingConfigurationException`) unless
-  `withOptions(['allow_legacy' => true])` / `--allow-legacy`. The 4.x seeders (`AccountCategorySeeder`,
-  `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`, `ReportMappingSeeder`) still exist, deprecated.
-- `Account` validates on every save: `account_type` must match the category element, `normal_balance` must match
-  the type (opposite for `is_contra`), attributes that do not apply to the type are rejected, `parent_id` must be a
-  non-postable header of the same element. Invalid writes throw `ValidationException` (422 over HTTP).
-- Config `cash_flow` is removed; the cash flow reads `cash_flow_tag` (`cash` = cash and cash equivalents) and
-  `cash_flow_activity` per account. Set them on accounts you added after the upgrade migration.
-- `Support\ServiceAccountTemplateRegistry` is removed (template data: `database/seeders/data/coa/services.php`).
-- `MONTH_END_CLOSING` is no longer seeded or listed in `ServiceCatalog::closing()`; the enum case stays, deprecated.
-  VAT service names no longer contain "11%".
-- 4.x seed data uses SAK terms: categories `Kewajiban` -> `Liabilitas`, `Harga Pokok Penjualan` ->
-  `Beban Pokok Penjualan`, `Laba Ditahan` -> `Saldo Laba`, `Hutang` -> `Utang`, `Dibayar Dimuka` -> `Dibayar di Muka`.
-  Only fresh seeds are affected; existing rows are not renamed.
-- New JSON keys on accounts (the attribute columns) and categories (`account_defaults`).
-- Year-end close posts into the account mapped to the `saldo_laba` role. `accounting.closing.retained_earnings_account`
-  now defaults to null and is only used while the chart has no template accounts (null = the 4.x seed code `3101`);
-  once any template account exists, an unmapped `saldo_laba` role makes the close fail (500 `ACCOUNTING_MISCONFIGURED`).
-  Required roles cannot be unmapped through `assign()` / `PUT account-roles`.
+- `AccountingSeeder` installs the 5.0 template (codes `1`, `11`, `110101`, ...) instead of the 4.x flat seed and refuses
+  a 4.x chart (`AccountingConfigurationException`) unless `withOptions(['allow_legacy' => true])` / `--allow-legacy`.
+  The 4.x seeders (`AccountCategorySeeder`, `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`,
+  `ReportMappingSeeder`) remain, deprecated, and insert missing rows only (`accounting.seeding.sync = true` resets).
+- `Account` validates on every save (type vs category element, normal balance vs type, attributes per type, `parent_id`
+  a non-postable header of the same element): `ValidationException` (422).
+- Config `cash_flow` removed; the cash flow reads `cash_flow_tag` / `cash_flow_activity` per account.
+- `Support\ServiceAccountTemplateRegistry` removed (template data in `database/seeders/data/coa/services.php`).
+- `MONTH_END_CLOSING` no longer seeded or in `ServiceCatalog::closing()` (enum case deprecated). VAT service names no
+  longer contain "11%".
+- 4.x seed data uses SAK terms (`Liabilitas`, `Beban Pokok Penjualan`, `Saldo Laba`, `Utang`, `Dibayar di Muka`); only
+  fresh seeds, existing rows are not renamed.
+- Year-end close posts into the `saldo_laba` role. `closing.retained_earnings_account` defaults to null and is only used
+  on a chart without template accounts (null = `3101`); otherwise an unmapped `saldo_laba` fails the close (500
+  `ACCOUNTING_MISCONFIGURED`). Required roles cannot be unmapped.
 - `journalByMapping()`: a non-dynamic line still on its role default takes a scoped role override for the payload's
-  `entity_id`, `branch_id`, `counterparty_id`, `product_id`; a line pointed at another account keeps it. Without
-  overrides nothing changes. `mappings.*.role_key` (nullable) is accepted by the services API.
-- `PUT services/{id}` only updates mappings of that service (a mapping id of another service is 404).
+  `entity_id`, `branch_id`, `counterparty_id`, `product_id`. Without overrides nothing changes.
+- `PUT services/{id}` only updates that service's mappings (another service's mapping id is 404).
+- Structural fields of an account with posted journals (`category_id`, `parent_id`, `account_type`, `normal_balance`,
+  `is_contra`, `current_class`, `cash_flow_activity`, `cash_flow_tag`) and `type` / `parent_id` of a used category are
+  locked (409 `ACCOUNTING_STRUCTURE_LOCKED`); an empty value may only be filled with its category default.
+  Reclassify with `accounting:coa:migrate`. Category parents cannot form a cycle and must share the type (422).
 
-Not breaking: the 4.x `reports/*` endpoints keep their responses and are deprecated in favour of `statements/*`
-(new permission `Accounting.Reports.Export` for CSV, `Accounting.Roles.View` / `Accounting.Roles.Edit` for
-`account-roles`; add them to your permission sync).
+Ledger:
 
-### Ledger core (G1)
+- A reversed journal gets status `reversed` (4.x left it `posted`); both stay in balances. `GET journals?status=posted`
+  no longer lists reversed originals; unknown `status` values are 422.
+- `JournalEntry` is created as `draft` and moves draft -> posted -> reversed only (`JournalImmutableException`,
+  refused by the triggers otherwise).
+- Balances and reports read `acc_daily_balances`; raw SQL ledger writes need `accounting:rebuild-balances`.
+- MySQL / PostgreSQL refuse raw `UPDATE` / `DELETE` of posted journals and lines, and negative or two-sided lines.
+- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED` (4.x returned the first journal
+  silently); keys stored before 5.0 have no hash and still replay. `POST journals` answers 200 (not 201) on a repeat.
+- Reserved `source_type` values (`YEAR_END_CLOSING`, `MANUAL_JOURNAL`, `OPENING_BALANCE`, `LEGACY_IMPORT`) are refused
+  from callers (422 / `InvalidJournalLineException`).
+- Year-end closing journals cannot be reversed with `reverse()` (409 `JOURNAL_NOT_REVERSIBLE`); use `reopenYear()`.
+- Month close of a closed month / reopen of an open month: `PeriodStateException` (409 `ACCOUNTING_PERIOD_STATE`)
+  instead of a generic exception.
+- Cache flushes and the new events run after commit.
+- `JournalService::reverse($journalId, string $reason, $date = null, array $options = [])`: subclasses overriding
+  `reverse()` must accept the new arguments. Reversals copy dimensions and the original's tax lines.
+- `ReportService::applyBalances()` (protected) is static.
+- New JSON keys on accounts, categories, journals and lines (additive). New messages are Indonesian by default
+  (`ACCOUNTING_LOCALE=en`); existing 4.x English messages are unchanged.
 
-Run `php artisan migrate` (after the G2 migrations). All are non-destructive and can be re-run:
+Tax:
 
-- `2026_12_30_000019` adds `tenant_id` (`''` by default) to every package table and turns every unique key into
-  `(tenant_id, ...)` (account code, category code, service code, mapping key, account role, journal number,
-  idempotency key, fiscal period, monthly balance, year closing). Unique indexes are dropped and recreated with new
-  names (`{table}_tenant_{column}_unique`).
-- `2026_12_30_000020` adds journal dimensions: `entity_id`, `branch_id` on `acc_journal_entries`; `project_id`,
-  `cost_center_id`, `counterparty_type`, `counterparty_id`, `currency_code`, `exchange_rate`, `debit_foreign`,
-  `credit_foreign` on `acc_journal_entry_details` (all nullable).
-- `2026_12_30_000021` creates `acc_daily_balances` and **backfills it from every posted journal** (one pass per
-  month; allow time on a large ledger).
-- `2026_12_30_000022` creates `acc_audit_logs`; `2026_12_30_000023` adds `soft_closed_at` / `soft_closed_by` to
-  `acc_fiscal_periods`.
-- `2026_12_30_000020` also adds `acc_journal_entries.idempotency_hash` (payload hash stored with an idempotency key).
-- `2026_12_30_000025` marks journals that have a reversal as `reversed` (4.x left them `posted`).
-- `2026_12_30_000024` (MySQL / PostgreSQL only) adds the CHECK constraint `{prefix}journal_entry_details_amounts_check`
-  and the triggers (posted journals immutable, status only draft -> posted -> reversed, `acc_audit_logs`
-  append-only on the transaction and shared master connections). Existing lines that break the amount rule stop the migration with their count:
-  fix them first. MySQL with binary logging needs the TRIGGER privilege plus SUPER or
-  `log_bin_trust_function_creators=1`; if you cannot grant it set `ACCOUNTING_DATABASE_GUARDS=false` before migrating.
+- An item key `tax_lines` sent to `journalByMapping()` / `POST journals/mapped` was ignored; it is now validated and
+  stored (an invalid entry rejects the journal with 422).
 
-Add the new permissions to your permission sync: `Accounting.Journals.Edit`, `Accounting.Journals.Delete`,
-`Accounting.Journals.Post`, `Accounting.Periods.View`, `Accounting.Periods.Close`, `Accounting.Periods.Reopen`,
-`Accounting.Periods.PostSoftClosed`, `Accounting.AuditLogs.View`.
+Integration:
 
-Column tenancy is opt-in (`ACCOUNTING_TENANCY_MODE=column`); `connection` (default) behaves as 4.x. To move a
-shared database to column mode, fill `tenant_id` on every package table for each tenant's rows, then switch the
-mode and run `php artisan accounting:rebuild-balances` (without `--tenant`, it rebuilds all tenants).
+- `accounting:install` now migrates, seeds and runs the doctor (4.x only published the config); it returns the
+  doctor's exit code. Scripts that called it before their own `migrate` keep working (both are idempotent).
 
-Breaking:
-
-- A reversed journal now gets status `reversed` (4.x left it `posted`). Both the original and its reversal stay in
-  every balance and report; `GET journals?status=posted` no longer lists reversed originals (use `status=reversed`).
-  Unknown `status` values are 422.
-- Balances and reports read `acc_daily_balances`. Journals written with raw SQL (bypassing `JournalService` and the
-  models) are not in it: run `php artisan accounting:rebuild-balances` after such imports.
-- On MySQL / PostgreSQL raw `UPDATE` / `DELETE` of posted journals and their lines, and lines with a negative or
-  two-sided amount, are refused by the database. `JournalEntryDetail` also refuses such lines on save.
-- `category_id`, `parent_id`, `account_type`, `normal_balance`, `is_contra`, `current_class`, `cash_flow_activity`
-  and `cash_flow_tag` of an account with posted journals, and `type` / `parent_id` of a category used by posted
-  journals, cannot change (`StructureLockedException`, 409 `ACCOUNTING_STRUCTURE_LOCKED`). Filling an empty value is
-  allowed. Reclassify with `accounting:coa:migrate` (validated and audited; uses `Account::withoutStructureLock()`).
-- Category parents cannot form a cycle and must have the same `type` as the category (`InvalidHierarchyException`, 422).
-- The 4.x flat seeders insert missing rows only (they used to overwrite names and mappings on every run); set
-  `accounting.seeding.sync = true` for a run to reset them.
-- `ClosingService::closeMonth()` on a closed month and `reopenMonth()` on an open month throw
-  `PeriodStateException` (409 `ACCOUNTING_PERIOD_STATE`) instead of a generic `Exception` (500).
-- Package cache flushes and the new domain events run after the database transaction commits.
-- New JSON keys on journals (`entity_id`, `branch_id`) and journal lines (dimensions and currency fields). The
-  legacy golden-response fixture was re-recorded for these additive keys only.
-- New package messages (and enum labels) are Indonesian by default (`ACCOUNTING_LOCALE=en` for English); existing
-  4.x English messages are unchanged.
-- `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal.
-### Tax (G3)
-
-Run `php artisan migrate`. Migration `2026_12_30_000019` adds `acc_tax_codes` (master connection) and
-`acc_journal_tax_lines` (transaction connection). Then rerun the seeder (insert-missing, existing rows untouched):
-
-```bash
-php artisan accounting:coa:seed     # or db:seed --class=...AccountingSeeder
-```
-
-It adds the tax codes, the `TAX_*` services, the account `110709` (PPh Lebih Bayar / Klaim PPh Badan Lebih Bayar)
-and the roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`. On a chart without the template accounts, map those roles
-(`PUT account-roles/{role}`) before using the tax posting templates. Add the permissions
-`Accounting.TaxCodes.{View,Create,Edit}` and `Accounting.TaxReports.{View,Export}` to your permission sync. Optional
-config: `accounting.tax.rounding` (`ACCOUNTING_TAX_ROUNDING`), `accounting.tax.ppn_umum_kode_transaksi`
-(`ACCOUNTING_TAX_PPN_KODE`). Reference: [docs/tax.md](docs/tax.md).
-
-Breaking only if you already sent an item key named `tax_lines` to `journalByMapping()`: it was ignored, it is now
-validated and stored (an invalid entry rejects the journal with a 422).
-
-`JournalService::reverse()` takes an optional third argument (`['tax_document' => [...]]`); a subclass overriding
-`reverse($journalId, string $reason)` must add it. Reversals now copy the original's tax lines (negated) into the
-reversal masa.
-- `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal
-  with the same payload. Reusing a key with a different payload (also through `journalManual()` /
-  `journalByMapping()`) is now 409 `IDEMPOTENCY_KEY_REUSED` (4.x returned the first journal silently). Keys stored
-  before 5.0 have no payload hash and still replay.
-- `journalByMapping()` / `POST journals/mapped` refuse the reserved `source_type` values `YEAR_END_CLOSING`,
-  `MANUAL_JOURNAL`, `OPENING_BALANCE` (case-insensitive; 422 / `InvalidJournalLineException`).
-- Year-end closing journals cannot be reversed with `reverse()` / `POST journals/{id}/reverse` (409
-  `JOURNAL_NOT_REVERSIBLE`); use `reopenYear()`. `reopenYear()` refuses a closing journal that was already reversed.
-- `JournalEntry` is created as `draft` only and moves draft -> posted -> reversed; other status writes throw
-  `JournalImmutableException` (and are refused by the triggers).
-- An empty classification field of an account with postings may only be filled with its category default.
-- `ReportService::applyBalances()` (protected) is now `static`; subclasses overriding it must declare it static.
+Not breaking: the 4.x `reports/*` endpoints keep their responses (deprecated in favour of `statements/*`).
 
 ## From 3.x to 4.0
 

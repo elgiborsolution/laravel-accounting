@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Console;
 use ElgiborSolution\Support\Console\InstallsPackage;
 use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
+use ESolution\LaravelAccounting\Database\Seeders\TaxCodeSeeder;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\Trans;
@@ -116,8 +117,12 @@ class InstallCommand extends Command
         try {
             $seeder->run();
         } catch (AccountingConfigurationException $e) {
-            // A 4.x chart: never mix the template in silently (accounting:coa:migrate maps it).
+            // A 4.x chart: never mix the template in silently (accounting:coa:migrate maps it); tax codes do not
+            // depend on the chart, so they are still seeded.
             $this->warn(Trans::get('integration.install.legacy_coa'));
+            $taxCodes = (new TaxCodeSeeder)->withOptions(['locale' => $this->option('locale')]);
+            $taxCodes->run();
+            $this->info("Tax codes: created {$taxCodes->created}.");
 
             return self::SUCCESS;
         }

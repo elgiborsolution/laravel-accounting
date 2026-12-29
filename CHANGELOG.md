@@ -4,81 +4,73 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - 5.0
+## [Unreleased] - 5.0.0
 
 ### Breaking
-See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
-- `AccountingSeeder` installs the Indonesian standard CoA template and refuses a 4.x chart unless `allow_legacy`.
-- `Account` attributes are validated on save (type, normal balance, class, hierarchy).
-- Config `cash_flow` removed: cash flow classification comes from account `cash_flow_tag` / `cash_flow_activity`.
-- `ServiceAccountTemplateRegistry` removed; `MONTH_END_CLOSING` no longer seeded; VAT service names without rate.
-- 4.x seed names use SAK terms (Liabilitas, Utang, Beban Pokok Penjualan, Saldo Laba).
-- Year-end close posts into the `saldo_laba` role; `closing.retained_earnings_account` defaults to null and is only used on a pure 4.x chart (null = `3101`); required roles cannot be unmapped.
-- `PUT services/{id}` only updates that service's mappings; `mappings.*.role_key` accepted (null opts a line out of roles).
-- Every unique key is per tenant (`tenant_id`, ...); unique indexes are renamed.
-- Reversed journals get status `reversed`; `GET journals?status=` is validated.
-- Balances and reports read `acc_daily_balances` (rebuild after raw SQL imports).
-- MySQL / PostgreSQL CHECK constraint and triggers refuse raw changes to posted journals (needs TRIGGER privilege).
-- Structural fields of accounts / categories with postings are locked (409); category hierarchy validated (422).
-- 4.x flat seeders insert missing rows only (`accounting.seeding.sync` to reset).
-- Month close/reopen state errors are `PeriodStateException` (409) instead of a generic exception.
-- Cache flush and events after commit; additive JSON keys on journals and lines.
-- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED`.
-- Reserved `source_type` values refused on mapped journals; closing journals only undone by reopen-year.
-- Journal status lifecycle enforced (created as draft; draft -> posted -> reversed); `ReportService::applyBalances()` static.
+Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
+- `AccountingSeeder` installs the Indonesian standard CoA template and refuses a 4.x chart unless `allow_legacy`;
+  4.x flat seeders insert missing rows only (`accounting.seeding.sync` to reset).
+- `Account` attributes are validated on save; structural fields of accounts / categories with postings are locked
+  (409); category hierarchy validated (422).
+- Config `cash_flow` removed (cash flow reads account `cash_flow_tag` / `cash_flow_activity`);
+  `ServiceAccountTemplateRegistry` removed; `MONTH_END_CLOSING` no longer seeded; VAT service names without rate;
+  4.x seed names use SAK terms.
+- Year-end close posts into the `saldo_laba` role (`closing.retained_earnings_account` only on a pure 4.x chart);
+  required roles cannot be unmapped; `PUT services/{id}` only updates that service's mappings.
+- Every unique key is per tenant (`tenant_id`, ...); unique indexes renamed.
+- Journal status lifecycle enforced (draft -> posted -> reversed); reversed journals get status `reversed`;
+  `GET journals?status=` validated.
+- Balances and reports read `acc_daily_balances` (rebuild after raw SQL writes); MySQL / PostgreSQL CHECK constraint
+  and triggers refuse raw changes to posted journals.
+- Reusing an idempotency key with a different payload is 409 `IDEMPOTENCY_KEY_REUSED`; reserved `source_type` values
+  refused from callers; closing journals only undone by reopen-year.
+- Month close / reopen state errors are `PeriodStateException` (409); cache flush and events after commit.
+- `JournalService::reverse()` takes `$date` and `$options` (`tax_document`); `ReportService::applyBalances()` static.
+- `items[].tax_lines` on mapped journals is validated and stored (was ignored).
+- `accounting:install` migrates, seeds and runs the doctor (was publish only).
 
 ### Added
-- Explicit account classification columns (`account_type`, `normal_balance`, `is_contra`, `current_class`,
-  `cash_flow_activity`, `cash_flow_tag`, `expense_function`, `expense_nature`, `oci_recycle`, `fiscal_treatment`,
-  `fiscal_line`, `psak118_category`, `sak_tiers`, `template_key`) and account hierarchy via `parent_id`;
-  non-destructive backfill for 4.x data.
-- CoA templates for industry (dagang, jasa, manufaktur) x entity (PT, CV, UD, koperasi) x tier (SAK Indonesia,
-  SAK EP, SAK EMKM), Indonesian and English (`lang/`), `accounting:coa:seed`, `AccountingSeeder::withOptions()`.
-- Account roles with entity / branch / counterparty / product overrides (`AccountRoleService`,
-  `Contracts\AccountRoleResolver`, `GET/PUT account-roles`); service lines reference roles.
-- Services `PURCHASE_CASH_VAT`, `PURCHASE_CREDIT_VAT`; `STOCK_TRANSFER` mapping lines; separate cash and bank roles.
-- SAK statements (`StatementService`, `statements/*`): Laporan Posisi Keuangan, Laporan Laba Rugi dan Penghasilan
-  Komprehensif Lain, Laporan Perubahan Ekuitas, Laporan Arus Kas (indirect and direct), Neraca Saldo, Buku Besar
-  (paginated, running balance), Jurnal Umum; comparative column; per-tier statement set; JSON and CSV.
-- `accounting:coa:migrate --map=file.csv` and the 4.x seed map `database/seeders/data/coa/legacy-4x-map.csv`.
-- Optional income summary (Ikhtisar Laba Rugi) in the year-end close (`accounting.closing.use_income_summary`).
-- `docs/coa.md`.
-- Column tenancy mode (`tenancy.mode = column`): `tenant_id` on every table, global scope from `TenantResolver`,
-  fail closed (`TenantRequiredException`); `--tenant=` on every command.
-- Journal dimensions (entity, branch, project, cost centre, counterparty) and multi-currency lines (currency code,
-  exchange rate, foreign amounts); reports and statements filter by entity / branch / project / cost centre.
-- `acc_daily_balances` maintained on post / reverse, read by balances, reports and statements;
-  `accounting:rebuild-balances`.
-- Journal lifecycle: drafts (`post: false`), `PUT` / `DELETE journals/{id}` for drafts, `POST journals/{id}/post`,
-  `POST journals/mapped`, `Contracts\JournalApprovalGate`, reversal `date` (original, today, next_open_period, Y-m-d),
-  idempotency over HTTP (`idempotency_key` or `Idempotency-Key`).
-- Month close API: `GET periods`, `POST periods/{year}/{month}/close` (hard or `mode=soft`), `.../reopen`,
-  `accounting:close-month`; soft close with `Accounting.Periods.PostSoftClosed`.
-- Events after commit: `JournalPosted`, `JournalReversed`, `PeriodClosed`, `PeriodReopened`, `YearClosed`, `YearReopened`.
-- `acc_audit_logs` for master data, roles, periods and year closings; `GET audit-logs`.
-- MySQL / PostgreSQL ledger guards (`Support\LedgerDatabaseGuards`); CI on SQLite, MySQL 8.4 and PostgreSQL 16.
-- `lang/{id,en}` messages, enum and dimension labels (`ACCOUNTING_LOCALE`, publish tag `accounting-lang`).
+- Chart of accounts: explicit account classification columns and account hierarchy, backfilled for 4.x data;
+  templates for industry (dagang, jasa, manufaktur) x entity (PT, CV, UD, koperasi) x tier (SAK Indonesia, SAK EP,
+  SAK EMKM) in Indonesian and English; `accounting:coa:seed`, `accounting:coa:migrate --map=` with the 4.x seed maps;
+  account roles with entity / branch / counterparty / product overrides (`AccountRoleService`,
+  `Contracts\AccountRoleResolver`, `GET/PUT account-roles`); services `PURCHASE_CASH_VAT`, `PURCHASE_CREDIT_VAT`,
+  `STOCK_TRANSFER` lines; optional income summary in the year-end close; `docs/coa.md`.
+- Statements (`StatementService`, `statements/*`): Laporan Posisi Keuangan, Laba Rugi dan PKL, Perubahan Ekuitas, Arus
+  Kas (indirect, direct), Neraca Saldo, Buku Besar, Jurnal Umum; comparative column; per-tier set; JSON and CSV.
+- Ledger core: column tenancy (`tenancy.mode = column`, fail closed, `--tenant=` on every command); journal dimensions
+  and multi-currency lines; `acc_daily_balances` and `accounting:rebuild-balances`; drafts, `PUT` / `DELETE` /
+  `POST journals/{id}/post`, `POST journals/mapped`, `Contracts\JournalApprovalGate`, reversal dates, HTTP idempotency
+  with payload hash; month close API and `accounting:close-month` with soft close; events `JournalPosted`,
+  `JournalReversed`, `PeriodClosed`, `PeriodReopened`, `YearClosed`, `YearReopened`; `acc_audit_logs` and
+  `GET audit-logs`; MySQL / PostgreSQL guards; `lang/{id,en}` (`ACCOUNTING_LOCALE`, tag `accounting-lang`).
+- Tax: date-effective `acc_tax_codes` (PPN incl. DPP Nilai Lain 11/12, PPnBM, PPh 21 TER, 22, 23, 4(2), 15, 26, 25,
+  PPh Badan with Pasal 31E) seeded insert-missing; `acc_journal_tax_lines` from `items[].tax_lines` (NPWP / NIK /
+  NITKU / faktur / masa validation, PPN credit window), also over `POST journals/mapped`; reversals mirror tax lines
+  (pembatalan or nota retur); `Accounting::tax()` calculator, `Accounting::taxPosting()` templates (`TAX_*`
+  services), `Accounting::taxReports()` and `tax/reports/*` (PPN masa, PPh masa, bupot, fiscal reconciliation,
+  calendar); `tax-codes` API with versioning; `docs/tax.md`.
+- Integration: `accounting:install` (interactive or `--industry --entity --tier --tenancy --locale --tenant
+  --tenants`; idempotent; migrates, seeds, syncs permissions, runs the doctor); `accounting:doctor` (`--json --tenant
+  --deep`; 15 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances
+  (`accounting:opening-balance`, `POST opening-balances`, permission `Accounting.OpeningBalances.Create`, config
+  `opening_balance.difference_role`); legacy import (`Contracts\LegacyJournalSource`, CSV and database sources,
+  config `legacy_sources`, `accounting:import-legacy` with verification report, resumable); `Accounting::fake()` with
+  `assertJournalPosted`, `assertJournalNotPosted`, `assertNothingPosted`, `assertBalanced`, `assertTaxLine`;
+  `Testing\InteractsWithLedger` and `Testing\LedgerFactory`; `docs/adoption.md`; README and AGENTS.md rewritten.
 
 ### Fixed
 - A year-end closing journal could be reversed through the journal API (bypassing reopen-year).
 - A caller-chosen `source_type` `YEAR_END_CLOSING` hid revenue from profit and loss.
-- 4.x reversed journals are marked `reversed` by migration `2026_12_30_000025`.
+- 4.x reversed journals are marked `reversed` by migration.
 - Journal search no longer escapes the status / date filters (OR conditions grouped).
-- Balance queries use plain date ranges (no `strftime` / `YEAR()` on `trx_date`).
-- The last day of a range is included on SQLite, where dates are stored with a time part.
+- Balance queries use plain date ranges (no `strftime` / `YEAR()` on `trx_date`); the last day of a range is included
+  on SQLite.
 - Re-posting an already posted journal in a closed month returns it instead of failing.
 - Journal posting no longer writes debug log lines; `STOCK_TRANSFER` has mapping lines in the 4.x seed data.
-- Tax (G3): date-effective `acc_tax_codes` (PPN schemes incl. DPP Nilai Lain 11/12, PPnBM, PPh 21 TER A/B/C, daily,
-  Pasal 17 last masa, non-employee, PPh 22, PPh 23, PPh 4(2), PPh 15, PPh 26, PPh 25, PPh Badan with Pasal 31E;
-  Coretax object codes, faktur kode transaksi, GL roles) seeded insert-missing; `acc_journal_tax_lines` written by
-  `journalByMapping()` from `items[].tax_lines` (NPWP/NIK/NITKU/faktur/masa validation, PPN credit window);
-  `Accounting::tax()` calculator, `Accounting::taxPosting()` templates (`TAX_*` services), `Accounting::taxReports()`
-  (PPN masa, PPh masa, bupot register, fiscal reconciliation, tax calendar); `tax-codes` CRUD with versioning and
-  `tax/reports/*` endpoints (JSON, CSV with Indonesian headers); permissions `Accounting.TaxCodes.*`,
-  `Accounting.TaxReports.*`; config `tax`; account `110709` and roles `pph24_dibayar_di_muka`, `pph_lebih_bayar`;
-  `docs/tax.md`.
-- `JournalService::reverse($id, $reason, $options = [])` (and `POST journals/{id}/reverse` `tax_document`) mirrors the
-  journal's tax lines in the reversal masa (negated pembatalan copy, or a nota retur for PPN faktur lines).
+
+### Removed
+- `penjualan_ppn.md` (the tax posting templates and `docs/tax.md` replace it).
 
 ### Deprecated
 - `reports/*` endpoints and `ReportService` (use `statements/*`); 4.x flat seeders; `AccountingServiceCode::MONTH_END_CLOSING`.

@@ -3,9 +3,9 @@
 namespace ESolution\LaravelAccounting\Support\Legacy;
 
 use ESolution\LaravelAccounting\Contracts\LegacyJournalSource;
+use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use ESolution\LaravelAccounting\Support\Trans;
 use InvalidArgumentException;
 
 /**

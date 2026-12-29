@@ -3,6 +3,8 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ElgiborSolution\Support\Tenancy\TenantResolver;
+use ESolution\LaravelAccounting\Database\Seeders\AccountCategorySeeder;
+use ESolution\LaravelAccounting\Database\Seeders\AccountSeeder;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\Service;
@@ -82,6 +84,22 @@ class InstallCommandTest extends TestCase
         $this->assertGreaterThan(0, $a['accounts']);
         $this->assertGreaterThan(0, $a['tax_codes']);
         $this->assertSame($a, $b, 'Each tenant gets the same template exactly once.');
+    }
+
+    public function test_a_4x_chart_is_left_alone_but_gets_tax_codes(): void
+    {
+        $this->artisan('migrate')->assertSuccessful();
+        $this->seed(AccountCategorySeeder::class);
+        $this->seed(AccountSeeder::class);
+        $legacy = Account::query()->count();
+
+        $this->artisan('accounting:install', ['--no-interaction' => true])
+            ->expectsOutputToContain('accounting:coa:migrate')
+            ->run();
+
+        $this->assertSame($legacy, Account::query()->count(), 'No template account mixed into a 4.x chart.');
+        $this->assertNull(Account::query()->whereNotNull('template_key')->first());
+        $this->assertGreaterThan(0, TaxCode::query()->count());
     }
 
     public function test_invalid_choice_is_refused(): void

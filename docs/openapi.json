@@ -3322,6 +3322,19 @@
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "items": {
+                                                            "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "maxItems": 20,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -10729,6 +10742,19 @@
                                                     "maxLength": 64,
                                                     "type": [
                                                         "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "items": {
+                                                            "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "maxItems": 20,
+                                                    "type": [
+                                                        "array",
                                                         "null"
                                                     ]
                                                 }

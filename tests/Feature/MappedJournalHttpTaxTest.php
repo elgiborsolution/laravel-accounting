@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Models\JournalTaxLine;
 use ESolution\LaravelAccounting\Testing\InteractsWithLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 
 /** POST journals/mapped carries tax lines (5.0 G4): external services can post a sale with PPN over HTTP. */
 class MappedJournalHttpTaxTest extends TestCase
@@ -13,7 +14,7 @@ class MappedJournalHttpTaxTest extends TestCase
     use InteractsWithLedger;
     use RefreshDatabase;
 
-    private function sale(array $taxLine): \Illuminate\Testing\TestResponse
+    private function sale(array $taxLine): TestResponse
     {
         return $this->postJson('/api/accounting/journals/mapped', [
             'service_code' => 'TAX_SALES_PPN',

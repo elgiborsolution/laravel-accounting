@@ -4,8 +4,8 @@ namespace ESolution\LaravelAccounting\Support\Legacy;
 
 use ESolution\LaravelAccounting\Contracts\LegacyJournalSource;
 use ESolution\LaravelAccounting\Support\Csv;
-use Illuminate\Support\Carbon;
 use ESolution\LaravelAccounting\Support\Trans;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
 /**

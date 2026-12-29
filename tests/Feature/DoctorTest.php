@@ -3,7 +3,6 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ElgiborSolution\Support\Tenancy\TenantResolver;
-use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Service;
@@ -20,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /** accounting:doctor (5.0 G4): clean on a fresh install, and each check catches its seeded problem. */
 class DoctorTest extends TestCase
@@ -209,7 +209,7 @@ class DoctorTest extends TestCase
         // Only a direct database write can do this: lift the DB guards (MySQL/PG) first.
         app(LedgerDatabaseGuards::class)->uninstall();
         $line = JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->first();
-        DB::table('acc_journal_entry_details')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => '', 'journal_entry_id' => $journal->id, 'account_id' => $line->account_id, 'debit' => 5, 'credit' => 0]);
+        DB::table('acc_journal_entry_details')->insert(['id' => (string) Str::uuid(), 'tenant_id' => '', 'journal_entry_id' => $journal->id, 'account_id' => $line->account_id, 'debit' => 5, 'credit' => 0]);
 
         $finding = $this->finding('unbalanced_periods');
         $this->assertSame('error', $finding['severity']);

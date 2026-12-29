@@ -47,7 +47,7 @@ class OpeningBalanceService
      * @param  list<array{line?: int, account_code?: string, debit?: mixed, credit?: mixed}>  $lines  `line` = number shown in errors
      * @param  array{entity_id?: ?string, branch_id?: ?string, replace?: bool, dry_run?: bool}  $options
      * @return array{status: string, journal: ?JournalEntry, total_debit: string, total_credit: string, difference: string, lines: int}
-     *                                                     status: created | replaced | unchanged | dry_run
+     *                                                                                                                                  status: created | replaced | unchanged | dry_run
      *
      * @throws ValidationException|OpeningBalanceConflictException
      */

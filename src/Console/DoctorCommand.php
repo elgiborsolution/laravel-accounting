@@ -29,7 +29,9 @@ class DoctorCommand extends Command
                 $this->line((string) json_encode(['ok' => $errors === 0, 'errors' => $errors, 'warnings' => $warnings, 'checks' => $findings], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             } else {
                 $this->table(['', 'Check', 'Status'], array_map(fn ($f) => [
-                    match ($f['severity']) { 'ok' => '✔', 'warning' => '!', default => '✘' },
+                    match ($f['severity']) {
+                        'ok' => '✔', 'warning' => '!', default => '✘'
+                    },
                     $f['code'].' · '.$f['title'],
                     $f['severity'] === 'ok' ? $f['message'] : $f['message']."\n→ ".$f['hint'],
                 ], $findings));
