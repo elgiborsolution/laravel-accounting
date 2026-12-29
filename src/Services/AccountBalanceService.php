@@ -45,8 +45,6 @@ class AccountBalanceService
      * $filters (dimension column => value, see Support\Dimensions::filters()): balances of that slice only,
      * from acc_daily_balances (or journal lines for untracked dimensions); monthly snapshots are per account
      * and are not used then.
-     *
-     * @return Collection<string, array{opening_balance: string, total_debit: string, total_credit: string, ending_balance: string}>
      */
     public function getExactBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection
     {
@@ -151,11 +149,7 @@ class AccountBalanceService
         });
     }
 
-    /**
-     * Balances of a dimension slice: everything from movement totals, no snapshots.
-     *
-     * @return Collection<string, array{opening_balance: string, total_debit: string, total_credit: string, ending_balance: string}>
-     */
+    /** Balances of a dimension slice: everything from movement totals, no snapshots. */
     protected function filteredBalances(Collection $accountIds, Collection $accountRecords, Collection $categoryTypes, Carbon $periodStart, Carbon $periodEnd, array $filters): Collection
     {
         $earliest = $this->periods->resolveEarliestJournalDate();

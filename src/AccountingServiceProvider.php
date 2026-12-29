@@ -215,6 +215,8 @@ class AccountingServiceProvider extends ServiceProvider
 
     protected function registerAccountingExceptionRendering(): void
     {
+        // Typed as the contract: the concrete handler differs per app (and per analysis environment).
+        /** @var \Illuminate\Contracts\Debug\ExceptionHandler $handler */
         $handler = $this->app->make(\Illuminate\Contracts\Debug\ExceptionHandler::class);
         $responder = $this->app->make(AccountingExceptionResponder::class);
 

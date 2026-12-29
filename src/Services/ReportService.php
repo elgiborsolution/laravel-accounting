@@ -99,8 +99,6 @@ class ReportService
     /**
      * Trial Balance Report
      * Saldo semua akun per akhir periode (termasuk bulan berjalan yang belum ditutup).
-     *
-     * @return array<string, mixed>
      */
     public function trialBalance($year, $month)
     {
@@ -373,11 +371,7 @@ class ReportService
         return static::applyBalances(collect($tree), $balancesByAccountId);
     }
 
-    /**
-     * Static: dedoc/scramble's "self out" inference loops forever on a recursive instance method.
-     *
-     * @return Collection<int, array<string, mixed>>
-     */
+    /** Static: dedoc/scramble's "self out" inference loops forever on a recursive instance method. */
     protected static function applyBalances(Collection $nodes, Collection $balancesByAccountId): Collection
     {
         return $nodes->map(function (array $node) use ($balancesByAccountId) {

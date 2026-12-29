@@ -1,12 +1,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Call to function method_exists\(\) with NunoMaduro\\Collision\\Adapters\\Laravel\\ExceptionHandler and ''renderable'' will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/AccountingServiceProvider.php
-
-		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\FiscalYearClosing\:\:\$journal_entry_id\.$#'
 			identifier: property.notFound
 			count: 1

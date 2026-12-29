@@ -45,10 +45,8 @@ class LedgerGuardsAndAuditTest extends TestCase
             $this->markTestSkipped('SQLite relies on the model guards; triggers run on MySQL/PostgreSQL.');
         }
 
-        $guards = app(LedgerDatabaseGuards::class);
-        $this->assertTrue($guards->installed());
-        $guards->install(); // idempotent
-        $this->assertTrue($guards->installed());
+        // (Re-installing is DDL, an implicit commit on MySQL: covered by LedgerGuardsInstallTest.)
+        $this->assertTrue(app(LedgerDatabaseGuards::class)->installed());
 
         $journal = $this->postJournal('2026-07-10', 'cash', 'capital', 100);
         $lineId = DB::table('acc_journal_entry_details')->where('journal_entry_id', $journal->id)->value('id');
