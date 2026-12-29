@@ -61,6 +61,59 @@ Not breaking: the 4.x `reports/*` endpoints keep their responses and are depreca
 (new permission `Accounting.Reports.Export` for CSV, `Accounting.Roles.View` / `Accounting.Roles.Edit` for
 `account-roles`; add them to your permission sync).
 
+### Ledger core (G1)
+
+Run `php artisan migrate` (after the G2 migrations). All are non-destructive and can be re-run:
+
+- `2026_12_30_000019` adds `tenant_id` (`''` by default) to every package table and turns every unique key into
+  `(tenant_id, ...)` (account code, category code, service code, mapping key, account role, journal number,
+  idempotency key, fiscal period, monthly balance, year closing). Unique indexes are dropped and recreated with new
+  names (`{table}_tenant_{column}_unique`).
+- `2026_12_30_000020` adds journal dimensions: `entity_id`, `branch_id` on `acc_journal_entries`; `project_id`,
+  `cost_center_id`, `counterparty_type`, `counterparty_id`, `currency_code`, `exchange_rate`, `debit_foreign`,
+  `credit_foreign` on `acc_journal_entry_details` (all nullable).
+- `2026_12_30_000021` creates `acc_daily_balances` and **backfills it from every posted journal** (one pass per
+  month; allow time on a large ledger).
+- `2026_12_30_000022` creates `acc_audit_logs`; `2026_12_30_000023` adds `soft_closed_at` / `soft_closed_by` to
+  `acc_fiscal_periods`.
+- `2026_12_30_000024` (MySQL / PostgreSQL only) adds the CHECK constraint `{prefix}journal_entry_details_amounts_check`
+  and the immutability triggers. Existing lines that break the amount rule stop the migration with their count:
+  fix them first. MySQL with binary logging needs the TRIGGER privilege plus SUPER or
+  `log_bin_trust_function_creators=1`; if you cannot grant it set `ACCOUNTING_DATABASE_GUARDS=false` before migrating.
+
+Add the new permissions to your permission sync: `Accounting.Journals.Edit`, `Accounting.Journals.Delete`,
+`Accounting.Journals.Post`, `Accounting.Periods.View`, `Accounting.Periods.Close`, `Accounting.Periods.Reopen`,
+`Accounting.Periods.PostSoftClosed`, `Accounting.AuditLogs.View`.
+
+Column tenancy is opt-in (`ACCOUNTING_TENANCY_MODE=column`); `connection` (default) behaves as 4.x. To move a
+shared database to column mode, fill `tenant_id` on every package table for each tenant's rows, then switch the
+mode and run `php artisan accounting:rebuild-balances` (without `--tenant`, it rebuilds all tenants).
+
+Breaking:
+
+- A reversed journal now gets status `reversed` (4.x left it `posted`). Both the original and its reversal stay in
+  every balance and report; `GET journals?status=posted` no longer lists reversed originals (use `status=reversed`).
+  Unknown `status` values are 422.
+- Balances and reports read `acc_daily_balances`. Journals written with raw SQL (bypassing `JournalService` and the
+  models) are not in it: run `php artisan accounting:rebuild-balances` after such imports.
+- On MySQL / PostgreSQL raw `UPDATE` / `DELETE` of posted journals and their lines, and lines with a negative or
+  two-sided amount, are refused by the database. `JournalEntryDetail` also refuses such lines on save.
+- `category_id`, `parent_id`, `account_type`, `normal_balance`, `is_contra`, `current_class`, `cash_flow_activity`
+  and `cash_flow_tag` of an account with posted journals, and `type` / `parent_id` of a category used by posted
+  journals, cannot change (`StructureLockedException`, 409 `ACCOUNTING_STRUCTURE_LOCKED`). Filling an empty value is
+  allowed. Reclassify with `accounting:coa:migrate` (validated and audited; uses `Account::withoutStructureLock()`).
+- Category parents cannot form a cycle and must have the same `type` as the category (`InvalidHierarchyException`, 422).
+- The 4.x flat seeders insert missing rows only (they used to overwrite names and mappings on every run); set
+  `accounting.seeding.sync = true` for a run to reset them.
+- `ClosingService::closeMonth()` on a closed month and `reopenMonth()` on an open month throw
+  `PeriodStateException` (409 `ACCOUNTING_PERIOD_STATE`) instead of a generic `Exception` (500).
+- Package cache flushes and the new domain events run after the database transaction commits.
+- New JSON keys on journals (`entity_id`, `branch_id`) and journal lines (dimensions and currency fields). The
+  legacy golden-response fixture was re-recorded for these additive keys only.
+- New package messages (and enum labels) are Indonesian by default (`ACCOUNTING_LOCALE=en` for English); existing
+  4.x English messages are unchanged.
+- `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal.
+
 ## From 3.x to 4.0
 
 Requires elgibor-solution/laravel-support ^1.1, PHP ^8.3, Laravel 12 or 13.

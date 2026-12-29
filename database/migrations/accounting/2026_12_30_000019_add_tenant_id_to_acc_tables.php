@@ -28,6 +28,7 @@ return new class extends Migration
             'services' => [$master, [['service_code']]],
             'service_accounts' => [$master, [['mapping_key']]],
             'report_mappings' => [$master, [], true],
+            'account_roles' => [$master, [['role_key', 'scope_type', 'scope_id']]],
             'journal_entries' => [$transaction, [['journal_no'], ['idempotency_key']]],
             'journal_entry_details' => [$transaction, [], true],
             'fiscal_periods' => [$transaction, [['year', 'month']]],

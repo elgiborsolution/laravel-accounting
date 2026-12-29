@@ -78,6 +78,19 @@ class ColumnTenancyTest extends TestCase
         $this->assertNotNull($category);
     }
 
+    public function test_account_roles_are_per_tenant(): void
+    {
+        foreach (['tenant-a', 'tenant-b'] as $tenant) {
+            $this->as($tenant, fn () => \ESolution\LaravelAccounting\Models\AccountRole::create(['role_key' => 'kas', 'account_id' => $this->tenantAccounts[$tenant]['cash']->id]));
+        }
+
+        $this->assertSame(2, DB::table('acc_account_roles')->where('role_key', 'kas')->count());
+        $this->as('tenant-b', fn () => $this->assertSame(
+            [$this->tenantAccounts['tenant-b']['cash']->id],
+            \ESolution\LaravelAccounting\Models\AccountRole::pluck('account_id')->all()
+        ));
+    }
+
     public function test_journals_numbers_idempotency_and_balances_are_per_tenant(): void
     {
         $post = fn (string $tenant, string $amount, ?string $key = null) => $this->as($tenant, fn () => app(JournalService::class)->journalManual(array_filter([
@@ -103,6 +116,14 @@ class ColumnTenancyTest extends TestCase
             ->getExactBalances([$this->tenantAccounts[$tenant]['cash']->id], 2026, 7)->first()['ending_balance']);
         $this->assertSame('100.00', $balance('tenant-a'));
         $this->assertSame('7.00', $balance('tenant-b'));
+
+        // 5.0 statements: daily-table path and journal-line path (project filter) are both tenant scoped.
+        foreach ([[], ['project_id' => 'none']] as $filters) {
+            $statement = fn (string $tenant) => $this->as($tenant, fn () => app(\ESolution\LaravelAccounting\Services\StatementService::class)
+                ->totals(null, \Illuminate\Support\Carbon::parse('2026-07-31'), $filters));
+            $this->assertSame($filters === [] ? ['100.00'] : [], array_values(array_filter($statement('tenant-a'), fn ($v) => $v > 0)));
+            $this->assertSame($filters === [] ? ['7.00'] : [], array_values(array_filter($statement('tenant-b'), fn ($v) => $v > 0)));
+        }
     }
 
     public function test_api_scopes_to_the_users_tenant_and_rejects_other_tenants(): void

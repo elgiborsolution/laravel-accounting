@@ -2,7 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Console;
 
-use ESolution\LaravelAccounting\Console\Concerns\RunsInTenant;
+use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
 use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
@@ -22,7 +22,7 @@ use InvalidArgumentException;
  */
 class MigrateCoaCommand extends Command
 {
-    use RunsInTenant;
+    use RunsForTenant;
 
     protected $signature = 'accounting:coa:migrate
         {--map= : CSV mapping file (see docs/coa.md; 4.x seed: database/seeders/data/coa/legacy-4x-map.csv)}
@@ -34,10 +34,11 @@ class MigrateCoaCommand extends Command
 
     public function handle(AccountRoleService $roles): int
     {
-        if (! $this->initializeTenant()) {
-            return self::FAILURE;
-        }
+        return $this->forTenant($this->option('tenant'), fn () => $this->migrateInTenant($roles));
+    }
 
+    protected function migrateInTenant(AccountRoleService $roles): int
+    {
         $file = (string) $this->option('map');
         if ($file === '' || ! is_file($file)) {
             $this->error(__('accounting::messages.migrate.file_missing', ['file' => $file]));

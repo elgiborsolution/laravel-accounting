@@ -9,7 +9,7 @@ use ESolution\LaravelAccounting\Services\JournalService;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
-/** X7: re-seeding keeps app changes unless --sync. X8: STOCK_TRANSFER has mappings and posts. */
+/** X7: the 4.x flat seeders keep app changes unless accounting.seeding.sync. X8: STOCK_TRANSFER has mappings and posts. */
 class SeederSyncTest extends TestCase
 {
     use RefreshDatabase;
@@ -18,7 +18,15 @@ class SeederSyncTest extends TestCase
     {
         parent::setUp();
 
-        $this->artisan('accounting:seed')->assertSuccessful();
+        $this->seed4x();
+    }
+
+    private function seed4x(bool $sync = false): void
+    {
+        config(['accounting.seeding.sync' => $sync]);
+        foreach (['AccountCategorySeeder', 'AccountSeeder', 'ServiceSeeder', 'ServiceAccountSeeder'] as $seeder) {
+            $this->artisan('db:seed', ['--class' => 'ESolution\\LaravelAccounting\\Database\\Seeders\\'.$seeder])->assertSuccessful();
+        }
     }
 
     public function test_reseeding_keeps_customised_rows_and_sync_resets_them(): void
@@ -28,12 +36,12 @@ class SeederSyncTest extends TestCase
         $mapping->update(['mapping_name' => 'Custom']);
         $accounts = Account::count();
 
-        $this->artisan('accounting:seed')->assertSuccessful();
+        $this->seed4x();
         $this->assertSame('Kas Toko', Account::where('code', '1000')->value('name'));
         $this->assertSame('Custom', $mapping->fresh()->mapping_name);
         $this->assertSame($accounts, Account::count());
 
-        $this->artisan('accounting:seed', ['--sync' => true])->assertSuccessful();
+        $this->seed4x(sync: true);
         $this->assertSame('Kas', Account::where('code', '1000')->value('name'));
         $this->assertSame('Penjualan Tunai - Kas/Bank', $mapping->fresh()->mapping_name);
     }

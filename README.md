@@ -564,10 +564,12 @@ Dispatched after the database transaction commits (never on rollback), each with
 - Changes to accounts, categories, services, mappings, report mappings, fiscal periods and year closings are written
   to `acc_audit_logs` (before/after, user). `GET audit-logs?auditable_type=&auditable_id=&event=`.
 
-### Seeding
+### Seeding (4.x flat seeders)
 
-`php artisan accounting:seed [--tenant=]` inserts missing defaults only; it never overwrites renamed accounts or edited
-mappings. `--sync` resets seeded rows to the package defaults.
+The deprecated 4.x seeders (`AccountCategorySeeder`, `AccountSeeder`, `ServiceSeeder`, `ServiceAccountSeeder`, ...) now
+insert missing rows only and never overwrite renamed accounts or edited mappings; set `accounting.seeding.sync = true`
+for a run to reset them to the package defaults. `STOCK_TRANSFER` has default mappings. The 5.0 template seeder is
+`accounting:coa:seed` (below), which also takes `--tenant=` in column mode.
 
 ## Chart of accounts, roles and statements (5.0)
 

@@ -13,7 +13,6 @@ use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class ServiceController extends BaseController
 {
@@ -150,10 +149,7 @@ class ServiceController extends BaseController
                 foreach ($validated['mappings'] as $mappingData) {
                     if (isset($mappingData['id'])) {
                         // Only this service's mappings: an id of another service's mapping must not be editable here.
-                        $mapping = ServiceAccount::query()->where('service_id', $service->id)->find($mappingData['id']);
-                        if (! $mapping) {
-                            throw ValidationException::withMessages(['mappings' => ['The selected mapping does not belong to this service.']]);
-                        }
+                        $mapping = ServiceAccount::query()->where('service_id', $service->id)->findOrFail($mappingData['id']);
                         $mapping->update(collect($mappingData)->except('service_id')->all());
                         $existingMappingIds[] = $mapping->id;
                     } else {

@@ -15,6 +15,14 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - 4.x seed names use SAK terms (Liabilitas, Utang, Beban Pokok Penjualan, Saldo Laba).
 - Year-end close posts into the `saldo_laba` role; `closing.retained_earnings_account` defaults to null and is only used on a pure 4.x chart (null = `3101`); required roles cannot be unmapped.
 - `PUT services/{id}` only updates that service's mappings; `mappings.*.role_key` accepted (null opts a line out of roles).
+- Every unique key is per tenant (`tenant_id`, ...); unique indexes are renamed.
+- Reversed journals get status `reversed`; `GET journals?status=` is validated.
+- Balances and reports read `acc_daily_balances` (rebuild after raw SQL imports).
+- MySQL / PostgreSQL CHECK constraint and triggers refuse raw changes to posted journals (needs TRIGGER privilege).
+- Structural fields of accounts / categories with postings are locked (409); category hierarchy validated (422).
+- 4.x flat seeders insert missing rows only (`accounting.seeding.sync` to reset).
+- Month close/reopen state errors are `PeriodStateException` (409) instead of a generic exception.
+- Cache flush and events after commit; additive JSON keys on journals and lines.
 
 ### Added
 - Explicit account classification columns (`account_type`, `normal_balance`, `is_contra`, `current_class`,
@@ -32,6 +40,28 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - `accounting:coa:migrate --map=file.csv` and the 4.x seed map `database/seeders/data/coa/legacy-4x-map.csv`.
 - Optional income summary (Ikhtisar Laba Rugi) in the year-end close (`accounting.closing.use_income_summary`).
 - `docs/coa.md`.
+- Column tenancy mode (`tenancy.mode = column`): `tenant_id` on every table, global scope from `TenantResolver`,
+  fail closed (`TenantRequiredException`); `--tenant=` on every command.
+- Journal dimensions (entity, branch, project, cost centre, counterparty) and multi-currency lines (currency code,
+  exchange rate, foreign amounts); reports and statements filter by entity / branch / project / cost centre.
+- `acc_daily_balances` maintained on post / reverse, read by balances, reports and statements;
+  `accounting:rebuild-balances`.
+- Journal lifecycle: drafts (`post: false`), `PUT` / `DELETE journals/{id}` for drafts, `POST journals/{id}/post`,
+  `POST journals/mapped`, `Contracts\JournalApprovalGate`, reversal `date` (original, today, next_open_period, Y-m-d),
+  idempotency over HTTP (`idempotency_key` or `Idempotency-Key`).
+- Month close API: `GET periods`, `POST periods/{year}/{month}/close` (hard or `mode=soft`), `.../reopen`,
+  `accounting:close-month`; soft close with `Accounting.Periods.PostSoftClosed`.
+- Events after commit: `JournalPosted`, `JournalReversed`, `PeriodClosed`, `PeriodReopened`, `YearClosed`, `YearReopened`.
+- `acc_audit_logs` for master data, roles, periods and year closings; `GET audit-logs`.
+- MySQL / PostgreSQL ledger guards (`Support\LedgerDatabaseGuards`); CI on SQLite, MySQL 8.4 and PostgreSQL 16.
+- `lang/{id,en}` messages, enum and dimension labels (`ACCOUNTING_LOCALE`, publish tag `accounting-lang`).
+
+### Fixed
+- Journal search no longer escapes the status / date filters (OR conditions grouped).
+- Balance queries use plain date ranges (no `strftime` / `YEAR()` on `trx_date`).
+- The last day of a range is included on SQLite, where dates are stored with a time part.
+- Re-posting an already posted journal in a closed month returns it instead of failing.
+- Journal posting no longer writes debug log lines; `STOCK_TRANSFER` has mapping lines in the 4.x seed data.
 
 ### Deprecated
 - `reports/*` endpoints and `ReportService` (use `statements/*`); 4.x flat seeders; `AccountingServiceCode::MONTH_END_CLOSING`.

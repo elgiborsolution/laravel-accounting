@@ -34,25 +34,29 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 
 | Class | Purpose / key methods |
 |---|---|
-| `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`, `idempotency_key?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines); `reverse($journalId, string $reason)`; `post($id)`; `nextJournalNo($date)` |
-| `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `reopenMonth($year, $month, $userId = null)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry`, `fiscalYearRange(int $fiscalYear): array` |
-| `Services\StatementService` | SAK statements (rows + totals + checks, `current`/`comparative` columns): `financialPosition($asOf, $compareAsOf = null, $filters = [], $tier = null)`, `profitOrLoss($start, $end, $compareStart = null, $compareEnd = null, $filters = [], $tier = null)`, `changesInEquity(` same `)`, `cashFlow($start, $end, 'indirect'|'direct', ...)`, `trialBalance($start, $end, $filters = [])`, `generalLedger($accountId, $start, $end, $page, $perPage, $filters = [])`, `generalJournal($start, $end, $page, $perPage, $filters = [])`, `statementSet($tier)`. Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id` throw 422 when the column is missing |
+| `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`, `idempotency_key?`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines; `post` default true, `idempotency_key?`); both take header `entity_id?`, `branch_id?` and line `project_id?`, `cost_center_id?`, `counterparty_type?`+`counterparty_id?`, `currency_code?`, `exchange_rate?`, `amount_foreign?`; `updateDraft($id, array)`, `deleteDraft($id)`, `post($id)` (drafts; a posted journal is returned unchanged); `reverse($journalId, string $reason, ReversalDate|string|null $date = null)` (`original`, `today`, `next_open_period`, `Y-m-d`; original becomes `reversed`); `nextJournalNo($date)` |
+| `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `softCloseMonth($year, $month, $userId = null)`, `reopenMonth($year, $month, $userId = null)` (soft or hard), `periodStatuses(int $fiscalYear)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry`, `fiscalYearRange(int $fiscalYear): array` |
+| `Services\StatementService` | SAK statements (rows + totals + checks, `current`/`comparative` columns): `financialPosition($asOf, $compareAsOf = null, $filters = [], $tier = null)`, `profitOrLoss($start, $end, $compareStart = null, $compareEnd = null, $filters = [], $tier = null)`, `changesInEquity(` same `)`, `cashFlow($start, $end, 'indirect'|'direct', ...)`, `trialBalance($start, $end, $filters = [])`, `generalLedger($accountId, $start, $end, $page, $perPage, $filters = [])`, `generalJournal($start, $end, $page, $perPage, $filters = [])`, `statementSet($tier)`. Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; totals come from `acc_daily_balances` when the filters are tracked dimensions, else journal lines |
 | `Services\AccountRoleService` | `resolve(string $role, array $context = [])` (context `product_id`, `counterparty_id`, `branch_id`, `entity_id`), `resolveOrFail()`, `assign($role, ?$accountId, $scopeType = '', $scopeId = '')`, `mappings()`, `requiredRoles()`, `missingRequired()`, `catalog()`; resolver contract `Contracts\AccountRoleResolver` (bind to replace) |
 | `Support\Coa\CoaTemplate`, `CoaInstaller`, `AccountAttributes` | `CoaTemplate::make(['industry','entity','tier','locale'])` -> `accounts()`, `roles()`, `services()`; `CoaInstaller::install($template, $sync, $allowLegacy)` -> report; `AccountAttributes::rules()` / `apply(Account)` (validation run on every `Account` save) |
 | `Services\ReportService` | 4.x reports, deprecated (kept, same shape): | `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow($year, $month, $startDate = null, $endDate = null)` |
-| `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null): Collection` / `getExactBalances(` same `)` (decimal strings) |
+| `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection` / `getExactBalances(` same `)` (decimal strings) |
+| `Services\DailyBalanceService` | `applyJournal(JournalEntry)` (called by the posting hook), `rebuild(?Carbon $from, ?Carbon $to, bool $allTenants = false)`, `totals(?array $accountIds, $from, $to, $filters, $excludeClosing)` (null = untracked filter) |
+| `Support\AccountingTenancy`, `Support\Dimensions`, `Support\LedgerDatabaseGuards`, `Contracts\JournalApprovalGate` | Tenancy mode/key/scope; dimension config; MySQL/PG CHECK + triggers (`install()`, `installed()`); approval hook (`allows(JournalEntry): bool`, default allow-all) |
 | `Services\CoaService`, `MappingService`, `FiscalPeriodService` | `CoaService`: `createAccount(array $data)`, `getTree()`, `activateAccount($id)`, `deactivateAccount($id)`; `MappingService`: `findByKey(string $key)`, `getByService($serviceId)`; `FiscalPeriodService`: `ensureForDate($date)`, `ensureThroughCurrentMonth(?Carbon $fromDate = null)`, `ensureForJournalDate($date)` |
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, ...; `MONTH_END_CLOSING` deprecated, not seeded) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException` (409), `InvalidHierarchyException` (422), `PeriodStateException` (409), `JournalNotDraftException` (409), `JournalApprovalPendingException` (409), `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `JournalImmutableException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `AccountingConfigurationException` |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
-`JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`.
+`JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only).
 
 Commands: `php artisan accounting:close-year {year} [--reopen] [--user=] [--tenant=]`, `php artisan accounting:install [--force]`,
 `php artisan accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy --tenant=]`,
-`php artisan accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run --tenant=]`.
+`php artisan accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run --tenant=]`,
+`php artisan accounting:close-month {year} {month} [--soft] [--reopen] [--user=] [--tenant=]`,
+`php artisan accounting:rebuild-balances [--from= --to= --tenant=]`.
 
 Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
 `api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
@@ -67,8 +71,14 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | same 6 routes | `accounts...` | `Accounting.Accounts.View/Create/Edit/Delete` | Accounts (delete deactivates accounts with ledger history) |
 | same 6 routes | `services...` | `Accounting.Services.View/Create/Edit/Delete` | Accounting services + mappings |
 | GET | `journals`, `journals/{id}` | `Accounting.Journals.View` | List (`per_page` capped) / show |
-| POST | `journals` | `Accounting.Journals.Create` | Manual journal, posted immediately |
-| POST | `journals/{id}/reverse` | `Accounting.Journals.Reverse` | Reverse a posted journal |
+| POST | `journals` | `Accounting.Journals.Create` | Manual journal (posted unless `post: false`; idempotent with `idempotency_key` / `Idempotency-Key`, 200 on repeat) |
+| POST | `journals/mapped` | `Accounting.Journals.Create` | `journalByMapping()` over HTTP |
+| PUT/PATCH, DELETE | `journals/{id}` | `Accounting.Journals.Edit` / `Accounting.Journals.Delete` | Edit / delete a draft (409 when posted) |
+| POST | `journals/{id}/post` | `Accounting.Journals.Post` | Post a draft |
+| POST | `journals/{id}/reverse` | `Accounting.Journals.Reverse` | Reverse a posted journal (`reason`, `date?`) |
+| GET | `periods?fiscal_year=` | `Accounting.Periods.View` | Month statuses (open / soft_closed / closed) |
+| POST | `periods/{year}/{month}/close`, `.../reopen` | `Accounting.Periods.Close` / `Accounting.Periods.Reopen` | Hard close (`mode=soft` for soft close) / reopen |
+| GET | `audit-logs` | `Accounting.AuditLogs.View` | Audit trail (`auditable_type`, `auditable_id`, `event`) |
 | GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | 4.x reports (deprecated) |
 | GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv`) | SAK statements |
 | GET | `account-roles` | `Accounting.Roles.View` | Roles with mappings + `missing_required` |
@@ -98,13 +108,16 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 ## Permissions
 
 `Accounting.Categories.{View,Create,Edit,Delete}`, `Accounting.Accounts.{View,Create,Edit,Delete}`,
-`Accounting.Services.{View,Create,Edit,Delete}`, `Accounting.Journals.{View,Create,Reverse}`,
-`Accounting.Reports.{View,Export}`, `Accounting.Roles.{View,Edit}`, `Accounting.Periods.{CloseYear,ReopenYear}`. Renamable in
+`Accounting.Services.{View,Create,Edit,Delete}`, `Accounting.Journals.{View,Create,Edit,Delete,Post,Reverse}`,
+`Accounting.Reports.{View,Export}`, `Accounting.Roles.{View,Edit}`,
+`Accounting.Periods.{View,Close,Reopen,PostSoftClosed,CloseYear,ReopenYear}` (`PostSoftClosed` is not a route: posting
+into a soft-closed month), `Accounting.AuditLogs.View`. Renamable in
 `accounting.permissions`; a missing/empty name denies the route (fail closed).
 
 ## Events
 
-None. The package dispatches no events and has no webhooks or callbacks.
+`ESolution\LaravelAccounting\Events\{JournalPosted, JournalReversed, PeriodClosed, PeriodReopened, YearClosed,
+YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each with `tenantId`. No webhooks.
 
 ## Testing in apps
 
@@ -145,7 +158,20 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   derived from the code's first digit or the category name; `AccountAttributes::apply()` validates every save.
   User-visible names are Indonesian SAK terms by default (lang/id, lang/en); no "Hutang", "Kewajiban", "Harga Pokok",
   "Laba Ditahan", "Aktiva" (tests enforce it). Code and other packages reference accounts by role key, not code.
-- No approval-flow integration in this package.
+- Approval: only the `Contracts\JournalApprovalGate` hook (no laravel-approval-flow bridge here).
+- Column tenancy (`tenancy.mode = column`): every package model uses `BelongsToTenant` (global scope + stamping from
+  `TenantResolver`); raw query-builder reads must call `AccountingTenancy::scope()`; no tenant = `TenantRequiredException`,
+  never all tenants. New tables get `tenant_id` and per-tenant unique keys.
+- Every ledger write goes through `JournalService` / the models: posting updates `acc_daily_balances` in the same
+  transaction (`JournalEntry` updated hook); raw SQL writes need `accounting:rebuild-balances`. Ledger statuses are
+  `JournalStatus::ledgerValues()` (posted + reversed). Use half-open date ranges (`Support\DateRange`), never date
+  functions on `trx_date` (SQLite stores dates with a time part).
+- A migration that adds columns to `journal_entries` / `journal_entry_details` must reinstall the MySQL triggers
+  (`app(LedgerDatabaseGuards::class)->install()`): they list the guarded columns.
+- Structural fields of accounts with postings (`Account::STRUCTURAL_FIELDS`) and category `type`/`parent_id` are
+  locked; only `accounting:coa:migrate` bypasses it (`Account::withoutStructureLock()`, audited).
+- Master data, roles, periods and year closings are `Audited` (`acc_audit_logs`, append-only).
+- Domain events and cache flushes run after commit.
 - Permissions are three PascalCase segments `Module.Resource.Action`.
 - Tenancy: never read `X-Tenant` / `{tenantId}` for authorization yourself; use laravel-support's `TenantResolver`
   (`named()` on package routes only, then lookup, then `allows()` on the model's `getTenantKey()`; no user = must
@@ -164,6 +190,7 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   `vendor/bin/esol-lint readme README.md`, `vendor/bin/esol-lint money src`.
 - Tests: `tests/Feature`, helpers in `tests/Support` (`FakeTenancy`, `SeedsLedger`).
 - `composer openapi` regenerates `docs/openapi.json` (dedoc/scramble via Testbench, `tools/openapi.php`); `composer openapi:check` fails if it is stale (CI, PHP 8.4/Laravel 13 cell). Rerun after changing routes, controllers, validation rules or models.
-- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13; OpenAPI, PHPStan, README and money lint in the 8.4/13 cell.
+- CI (`.github/workflows/ci.yml`): PHP 8.3/8.4 x Laravel 12/13 x SQLite / MySQL 8.4 / PostgreSQL 16 (`ACCOUNTING_TEST_DB`,
+  `DB_*`; the same env runs the suite locally against a server); OpenAPI, PHPStan, README and money lint in the 8.4/13 cell.
 - Breaking changes need an `UPGRADE.md` section.
 - CHANGELOG.md (Keep a Changelog) entry per change; SemVer, tags without prefix (`3.1.0`). Breaking change -> major.

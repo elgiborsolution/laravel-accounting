@@ -191,7 +191,6 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\CloseMonthCommand::class,
                 Console\InstallCommand::class,
                 Console\RebuildBalancesCommand::class,
-                Console\SeedCommand::class,
                 Console\SeedCoaCommand::class,
                 Console\MigrateCoaCommand::class,
             ]);

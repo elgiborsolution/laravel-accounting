@@ -79,4 +79,29 @@ class CoaMigrateTest extends TestCase
         $this->artisan('accounting:coa:migrate', ['--map' => $dir.'legacy-4x-map-emkm.csv', '--tier' => 'sak_emkm'])->assertSuccessful();
         $this->assertSame([], app(AccountRoleService::class)->missingRequired());
     }
+
+    public function test_migrate_reclassifies_accounts_with_postings_through_the_audited_path(): void
+    {
+        $this->seedLegacy();
+        $cash = Account::where('code', '1000')->first();
+        $cash->update(['cash_flow_tag' => 'other_current_assets']); // no postings yet: free to change
+        app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalManual(['trx_date' => '2026-07-10', 'details' => [
+            ['account_id' => $cash->id, 'type' => 'D', 'amount' => 10],
+            ['account_id' => Account::where('code', '3000')->value('id') ?? Account::where('code', '3101')->value('id'), 'type' => 'K', 'amount' => 10],
+        ]]);
+
+        // Outside coa:migrate the classification of a posted account is locked...
+        try {
+            $cash->fresh()->update(['cash_flow_tag' => 'receivables']);
+            $this->fail('Reclassified a posted account outside coa:migrate.');
+        } catch (\ESolution\LaravelAccounting\Exceptions\StructureLockedException) {
+            $this->addToAssertionCount(1);
+        }
+
+        // ...coa:migrate is the explicit path, and its changes are audited.
+        $this->artisan('accounting:coa:migrate', ['--map' => dirname(__DIR__, 2).'/database/seeders/data/coa/legacy-4x-map.csv'])->assertSuccessful();
+        $this->assertSame('cash', $cash->fresh()->cash_flow_tag);
+        $this->assertTrue(\ESolution\LaravelAccounting\Models\AuditLog::where('auditable_id', $cash->id)->where('event', 'updated')->exists());
+        $this->assertTrue(\ESolution\LaravelAccounting\Models\AuditLog::where('auditable_type', (new \ESolution\LaravelAccounting\Models\AccountRole)->getMorphClass())->where('event', 'created')->exists());
+    }
 }

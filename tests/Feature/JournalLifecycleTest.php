@@ -245,7 +245,7 @@ class JournalLifecycleTest extends TestCase
                 'account_id' => $this->acc['cash']->id,
                 'sequence_no' => 1,
             ]],
-        ])->assertStatus(422);
+        ])->assertNotFound();
 
         $this->assertSame($sale->id, $foreign->fresh()->service_id);
         $this->assertSame('sale_cash_d', $foreign->fresh()->mapping_key);

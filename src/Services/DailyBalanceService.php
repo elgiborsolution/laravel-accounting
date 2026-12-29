@@ -157,10 +157,11 @@ class DailyBalanceService
      * Posted totals per account from the daily table, or null when a filter is on an untracked dimension
      * (the caller then reads journal lines).
      *
+     * @param  list<string>|null  $accountIds  null = every account
      * @param  array<string, string>  $filters  dimension column => value (Dimensions::filters())
      * @return Collection<array-key, \stdClass>|null rows keyed by account_id (account_id, total_debit, total_credit)
      */
-    public function totals(array $accountIds, Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false): ?Collection
+    public function totals(?array $accountIds, Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false): ?Collection
     {
         if (! Dimensions::dailyCanAnswer($filters)) {
             return null;
@@ -171,7 +172,7 @@ class DailyBalanceService
         $grammar = $db->getQueryGrammar();
 
         $query = $db->table($table)
-            ->whereIn('account_id', $accountIds)
+            ->when($accountIds !== null, fn ($q) => $q->whereIn('account_id', $accountIds))
             ->whereBetween('balance_date', [$from->toDateString(), $to->toDateString()])
             ->when($excludeClosing, fn ($q) => $q->where('is_closing', false))
             ->groupBy('account_id')

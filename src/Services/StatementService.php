@@ -8,6 +8,7 @@ use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Money;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -460,6 +461,7 @@ class StatementService
             ->whereIn($this->col('journal_entries.status'), $this->ledgerStatuses())
             ->where($this->col('journal_entries.trx_date'), '>=', $start->toDateString())
             ->where($this->col('journal_entries.trx_date'), '<', $end->copy()->addDay()->toDateString());
+        AccountingTenancy::scope($journals, $this->col('journal_entries'));
         $this->applyFilters($journals, $filters, true);
         $total = (clone $journals)->count();
         $page_rows = $journals->orderBy('trx_date')->orderBy('journal_no')->forPage($page, $perPage)
@@ -510,6 +512,21 @@ class StatementService
      */
     public function totals(?Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false, ?array $cashIds = null, bool $sides = false): array
     {
+        // Daily balance table when it can answer (no cash-journal subset, only tracked dimensions).
+        $daily = $cashIds === null
+            ? app(DailyBalanceService::class)->totals(null, $from ?? Carbon::create(1, 1, 1), $to, $this->appliedFilters($filters), $excludeClosing)
+            : null;
+        if ($daily !== null) {
+            $result = [];
+            foreach ($daily as $row) {
+                $debit = Money::of($row->total_debit ?? 0);
+                $credit = Money::of($row->total_credit ?? 0);
+                $result[(string) $row->account_id] = $sides ? ['debit' => $debit, 'credit' => $credit] : Money::sub($debit, $credit);
+            }
+
+            return $result;
+        }
+
         $query = $this->linesQuery($from, $to, $filters);
         if ($excludeClosing) {
             $query->where(fn ($q) => $q->whereNull($this->col('journal_entries.source_type'))->orWhere($this->col('journal_entries.source_type'), '!=', ClosingService::CLOSING_SOURCE_TYPE));
@@ -543,6 +560,7 @@ class StatementService
         if ($from) {
             $query->where($this->col('journal_entries.trx_date'), '>=', $from->toDateString());
         }
+        AccountingTenancy::scope($query, $this->col('journal_entries'));
         $this->applyFilters($query, $filters);
 
         return $query;
