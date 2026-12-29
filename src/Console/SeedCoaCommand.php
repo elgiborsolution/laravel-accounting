@@ -2,7 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Console;
 
-use ESolution\LaravelAccounting\Console\Concerns\RunsInTenant;
+use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Exceptions\AccountingException;
 use Illuminate\Console\Command;
@@ -10,7 +10,7 @@ use InvalidArgumentException;
 
 class SeedCoaCommand extends Command
 {
-    use RunsInTenant;
+    use RunsForTenant;
 
     protected $signature = 'accounting:coa:seed
         {--industry= : dagang | jasa | manufaktur (default accounting.coa.industry)}
@@ -25,10 +25,11 @@ class SeedCoaCommand extends Command
 
     public function handle(): int
     {
-        if (! $this->initializeTenant()) {
-            return self::FAILURE;
-        }
+        return $this->forTenant($this->option('tenant'), fn () => $this->seedInTenant());
+    }
 
+    protected function seedInTenant(): int
+    {
         $seeder = (new AccountingSeeder)->withOptions(array_filter([
             'industry' => $this->option('industry'),
             'entity' => $this->option('entity'),

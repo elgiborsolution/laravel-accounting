@@ -296,8 +296,69 @@
                 "title": "AccountCategory",
                 "type": "object"
             },
+            "AuditLog": {
+                "properties": {
+                    "after": {
+                        "additionalProperties": {},
+                        "type": [
+                            "object",
+                            "null"
+                        ]
+                    },
+                    "auditable_id": {
+                        "type": "string"
+                    },
+                    "auditable_type": {
+                        "type": "string"
+                    },
+                    "before": {
+                        "additionalProperties": {},
+                        "type": [
+                            "object",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "event": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "user_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "auditable_type",
+                    "auditable_id",
+                    "event",
+                    "user_id",
+                    "before",
+                    "after",
+                    "created_at"
+                ],
+                "title": "AuditLog",
+                "type": "object"
+            },
             "JournalEntry": {
                 "properties": {
+                    "branch_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "created_at": {
                         "format": "date-time",
                         "type": [
@@ -306,6 +367,12 @@
                         ]
                     },
                     "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entity_id": {
                         "type": [
                             "string",
                             "null"
@@ -415,12 +482,119 @@
                     "reversal_reason",
                     "reversed_at",
                     "is_reversal",
-                    "idempotency_key"
+                    "idempotency_key",
+                    "entity_id",
+                    "branch_id"
                 ],
                 "title": "JournalEntry",
                 "type": "object"
             },
+            "JournalEntryDetail": {
+                "properties": {
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "cost_center_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "counterparty_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "counterparty_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "credit": {
+                        "type": "string"
+                    },
+                    "credit_foreign": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "debit": {
+                        "type": "string"
+                    },
+                    "debit_foreign": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "exchange_rate": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "journal_entry_id": {
+                        "type": "string"
+                    },
+                    "project_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "journal_entry_id",
+                    "account_id",
+                    "debit",
+                    "credit",
+                    "description",
+                    "created_at",
+                    "updated_at",
+                    "project_id",
+                    "cost_center_id",
+                    "counterparty_type",
+                    "counterparty_id",
+                    "currency_code",
+                    "exchange_rate",
+                    "debit_foreign",
+                    "credit_foreign"
+                ],
+                "title": "JournalEntryDetail",
+                "type": "object"
+            },
             "JournalStatus": {
+                "description": "| |\n|---|\n| `draft` <br/>  |\n| `posted` <br/>  |\n| `reversed` <br/> A posted journal that has been reversed: still part of the ledger (its reversal offsets it). |",
                 "enum": [
                     "draft",
                     "posted",
@@ -428,6 +602,123 @@
                 ],
                 "title": "JournalStatus",
                 "type": "string"
+            },
+            "LengthAwarePaginator": {
+                "properties": {
+                    "current_page": {
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "data": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "first_page_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "from": {
+                        "minimum": 1,
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "last_page": {
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "last_page_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "links": {
+                        "description": "Generated paginator links.",
+                        "items": {
+                            "properties": {
+                                "active": {
+                                    "type": "boolean"
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "url": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "url",
+                                "label",
+                                "active"
+                            ],
+                            "type": "object"
+                        },
+                        "type": "array"
+                    },
+                    "next_page_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "path": {
+                        "description": "Base path for paginator generated URLs.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "per_page": {
+                        "description": "Number of items shown per page.",
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "prev_page_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "to": {
+                        "description": "Number of the last item in the slice.",
+                        "minimum": 1,
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "total": {
+                        "description": "Total number of items being paginated.",
+                        "minimum": 0,
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "current_page",
+                    "data",
+                    "first_page_url",
+                    "from",
+                    "last_page_url",
+                    "last_page",
+                    "links",
+                    "next_page_url",
+                    "path",
+                    "per_page",
+                    "prev_page_url",
+                    "to",
+                    "total"
+                ],
+                "title": "LengthAwarePaginator",
+                "type": "object"
             },
             "Service": {
                 "properties": {
@@ -1648,6 +1939,194 @@
                 "x-permission": "Accounting.Accounts.Edit"
             }
         },
+        "/api/accounting/audit-logs": {
+            "get": {
+                "description": "Requires permission: `Accounting.AuditLogs.View`.",
+                "operationId": "audit-logs.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "event",
+                        "schema": {
+                            "enum": [
+                                "created",
+                                "updated",
+                                "deleted",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "description": "Model class, e.g. ESolution\\LaravelAccounting\\Models\\Account.",
+                        "in": "query",
+                        "name": "auditable_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Id of the changed row.",
+                        "in": "query",
+                        "name": "auditable_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Rows per page (1 to `accounting.max_per_page`).",
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "default": 15,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "current_page": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                        },
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/AuditLog"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "first_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "from": {
+                                            "minimum": 1,
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "last_page": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                        },
+                                        "last_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "links": {
+                                            "description": "Generated paginator links.",
+                                            "items": {
+                                                "properties": {
+                                                    "active": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "label": {
+                                                        "type": "string"
+                                                    },
+                                                    "url": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "url",
+                                                    "label",
+                                                    "active"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "next_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "path": {
+                                            "description": "Base path for paginator generated URLs.",
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "per_page": {
+                                            "description": "Number of items shown per page.",
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "prev_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "to": {
+                                            "description": "Number of the last item in the slice.",
+                                            "minimum": 1,
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "total": {
+                                            "description": "Total number of items being paginated.",
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "current_page",
+                                        "data",
+                                        "first_page_url",
+                                        "from",
+                                        "last_page_url",
+                                        "last_page",
+                                        "links",
+                                        "next_page_url",
+                                        "path",
+                                        "per_page",
+                                        "prev_page_url",
+                                        "to",
+                                        "total"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Laravel paginator (not wrapped in status/message/data)."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change history of accounts, categories, services, mappings, report mappings and periods (newest first)",
+                "tags": [
+                    "AuditLog"
+                ],
+                "x-permission": "Accounting.AuditLogs.View"
+            }
+        },
         "/api/accounting/categories": {
             "get": {
                 "description": "Requires permission: `Accounting.Categories.View`.",
@@ -2182,6 +2661,28 @@
                 "parameters": [
                     {
                         "in": "query",
+                        "name": "start_date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "end_date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
                         "name": "page",
                         "schema": {
                             "default": 1,
@@ -2196,20 +2697,16 @@
                         }
                     },
                     {
+                        "description": "Rows per page (1 to `accounting.max_per_page`).",
                         "in": "query",
-                        "name": "start_date",
+                        "name": "per_page",
                         "schema": {
-                            "type": "string"
+                            "default": 15,
+                            "type": "integer"
                         }
                     },
                     {
-                        "in": "query",
-                        "name": "end_date",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
+                        "description": "draft, posted or reversed.",
                         "in": "query",
                         "name": "status",
                         "schema": {
@@ -2217,12 +2714,19 @@
                         }
                     },
                     {
-                        "description": "Rows per page (1 to `accounting.max_per_page`).",
+                        "description": "Only journals of this entity.",
                         "in": "query",
-                        "name": "per_page",
+                        "name": "entity_id",
                         "schema": {
-                            "default": 15,
-                            "type": "integer"
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only journals of this branch.",
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -2231,119 +2735,6 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "properties": {
-                                        "current_page": {
-                                            "minimum": 1,
-                                            "type": "integer"
-                                        },
-                                        "data": {
-                                            "items": {
-                                                "$ref": "#/components/schemas/JournalEntry"
-                                            },
-                                            "type": "array"
-                                        },
-                                        "first_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "from": {
-                                            "minimum": 1,
-                                            "type": [
-                                                "integer",
-                                                "null"
-                                            ]
-                                        },
-                                        "last_page": {
-                                            "minimum": 1,
-                                            "type": "integer"
-                                        },
-                                        "last_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "links": {
-                                            "description": "Generated paginator links.",
-                                            "items": {
-                                                "properties": {
-                                                    "active": {
-                                                        "type": "boolean"
-                                                    },
-                                                    "label": {
-                                                        "type": "string"
-                                                    },
-                                                    "url": {
-                                                        "type": [
-                                                            "string",
-                                                            "null"
-                                                        ]
-                                                    }
-                                                },
-                                                "required": [
-                                                    "url",
-                                                    "label",
-                                                    "active"
-                                                ],
-                                                "type": "object"
-                                            },
-                                            "type": "array"
-                                        },
-                                        "next_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "path": {
-                                            "description": "Base path for paginator generated URLs.",
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "per_page": {
-                                            "description": "Number of items shown per page.",
-                                            "minimum": 0,
-                                            "type": "integer"
-                                        },
-                                        "prev_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "to": {
-                                            "description": "Number of the last item in the slice.",
-                                            "minimum": 1,
-                                            "type": [
-                                                "integer",
-                                                "null"
-                                            ]
-                                        },
-                                        "total": {
-                                            "description": "Total number of items being paginated.",
-                                            "minimum": 0,
-                                            "type": "integer"
-                                        }
-                                    },
-                                    "required": [
-                                        "current_page",
-                                        "data",
-                                        "first_page_url",
-                                        "from",
-                                        "last_page_url",
-                                        "last_page",
-                                        "links",
-                                        "next_page_url",
-                                        "path",
-                                        "per_page",
-                                        "prev_page_url",
-                                        "to",
-                                        "total"
-                                    ],
                                     "type": "object"
                                 }
                             }
@@ -2355,6 +2746,9 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
                 "summary": "List journal entries (paginated, newest first)",
@@ -2364,13 +2758,20 @@
                 "x-permission": "Accounting.Journals.View"
             },
             "post": {
-                "description": "Requires permission: `Accounting.Journals.Create`.",
+                "description": "Idempotent with an `idempotency_key` (body) or `Idempotency-Key` header: a repeat returns the first\njournal with status 200 instead of 201 and writes nothing.\n\nRequires permission: `Accounting.Journals.Create`.",
                 "operationId": "journals.store",
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "description": {
                                         "type": [
                                             "string",
@@ -2384,9 +2785,60 @@
                                                     "type": "string"
                                                 },
                                                 "amount": {
-                                                    "type": "number"
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
                                                 },
                                                 "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
                                                     "type": [
                                                         "string",
                                                         "null"
@@ -2402,13 +2854,32 @@
                                             },
                                             "required": [
                                                 "account_id",
-                                                "type",
-                                                "amount"
+                                                "type"
                                             ],
                                             "type": "object"
                                         },
                                         "minItems": 2,
                                         "type": "array"
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "idempotency_key": {
+                                        "maxLength": 191,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "post": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
                                     },
                                     "reference_no": {
                                         "maxLength": 100,
@@ -2433,6 +2904,65 @@
                     "required": true
                 },
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -2447,16 +2977,21 @@
                                                     "type": "string"
                                                 },
                                                 "reference_no": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string"
-                                                },
-                                                "trx_date": {
                                                     "type": [
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
@@ -2498,7 +3033,311 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Create and post a balanced manual journal entry",
+                "summary": "Create a balanced manual journal: posted immediately unless `post` is false (draft)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Create"
+            }
+        },
+        "/api/accounting/journals/mapped": {
+            "post": {
+                "description": "Idempotent with an `idempotency_key` (body) or `Idempotency-Key` header (200 on a repeat).\n\nRequires permission: `Accounting.Journals.Create`.",
+                "operationId": "journals.store-mapped",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "description": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "idempotency_key": {
+                                        "maxLength": 191,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "items": {
+                                        "items": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "mapping_key": {
+                                                    "maxLength": 150,
+                                                    "type": "string"
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "mapping_key"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "minItems": 1,
+                                        "type": "array"
+                                    },
+                                    "post": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference_no": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "service_code": {
+                                        "maxLength": 100,
+                                        "type": "string"
+                                    },
+                                    "source_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source_type": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "trx_date": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "service_code",
+                                    "items"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 201,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a journal from an accounting service's account mappings (same as JournalService::journalByMapping())",
                 "tags": [
                     "Journal"
                 ],
@@ -2506,6 +3345,61 @@
             }
         },
         "/api/accounting/journals/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.Journals.Delete`.",
+                "operationId": "journals.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Delete a draft journal (posted journals are immutable: 409)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Delete"
+            },
             "get": {
                 "description": "Requires permission: `Accounting.Journals.View`.",
                 "operationId": "journals.show",
@@ -2559,11 +3453,287 @@
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.Journals.Edit`.",
+                "operationId": "journals.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "description": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "details": {
+                                        "items": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": "string"
+                                                },
+                                                "amount": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "type": {
+                                                    "enum": [
+                                                        "D",
+                                                        "K"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "account_id",
+                                                "type"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "minItems": 2,
+                                        "type": "array"
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference_no": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "trx_date": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "trx_date",
+                                    "details"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/JournalEntry"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace a draft journal's header and lines (posted journals are immutable: 409)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Edit"
+            }
+        },
+        "/api/accounting/journals/{id}/post": {
+            "post": {
+                "description": "Requires permission: `Accounting.Journals.Post`.",
+                "operationId": "journals.post",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Post a draft journal. Posting an already posted journal returns it unchanged",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Post"
             }
         },
         "/api/accounting/journals/{id}/reverse": {
             "post": {
-                "description": "Requires permission: `Accounting.Journals.Reverse`.",
+                "description": "`date`: original | today (default) | next_open_period | a date (YYYY-MM-DD).\n\nRequires permission: `Accounting.Journals.Reverse`.",
                 "operationId": "journals.reverse",
                 "parameters": [
                     {
@@ -2581,6 +3751,12 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "date": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
@@ -2646,11 +3822,70 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Reverse a posted journal entry with an opposite entry",
+                "summary": "Reverse a posted journal with an opposite entry; the original becomes status `reversed`",
                 "tags": [
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.Reverse"
+            }
+        },
+        "/api/accounting/periods": {
+            "get": {
+                "description": "Requires permission: `Accounting.Periods.View`.",
+                "operationId": "periods.index",
+                "parameters": [
+                    {
+                        "description": "Fiscal year (the calendar year it starts in); default: the current one.",
+                        "in": "query",
+                        "name": "fiscal_year",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Status of the 12 months of a fiscal year: open, soft_closed or closed (tutup buku)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.View"
             }
         },
         "/api/accounting/periods/{year}/close-year": {
@@ -2794,6 +4029,203 @@
                     "FiscalYear"
                 ],
                 "x-permission": "Accounting.Periods.ReopenYear"
+            }
+        },
+        "/api/accounting/periods/{year}/{month}/close": {
+            "post": {
+                "description": "Requires permission: `Accounting.Periods.Close`.",
+                "operationId": "periods.close",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "year",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "month",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "mode": {
+                                        "enum": [
+                                            "soft",
+                                            "hard",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "month": {
+                                                    "type": "integer"
+                                                },
+                                                "status": {
+                                                    "type": "string"
+                                                },
+                                                "status_label": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "year",
+                                                "month",
+                                                "status",
+                                                "status_label"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Close a month. `mode`: hard (default; snapshots balances, refuses every posting) or soft (refuses\nregular postings; users with Accounting.Periods.PostSoftClosed may still post adjusting entries)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.Close"
+            }
+        },
+        "/api/accounting/periods/{year}/{month}/reopen": {
+            "post": {
+                "description": "Requires permission: `Accounting.Periods.Reopen`.",
+                "operationId": "periods.reopen",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "year",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "month",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "month": {
+                                                    "type": "integer"
+                                                },
+                                                "status": {
+                                                    "type": "string"
+                                                },
+                                                "status_label": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "year",
+                                                "month",
+                                                "status",
+                                                "status_label"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.Reopen"
             }
         },
         "/api/accounting/reports/balance-sheet": {
@@ -6189,7 +7621,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_50",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_58",
                 "parameters": [
                     {
                         "in": "path",
@@ -6251,6 +7683,203 @@
                     "Account"
                 ],
                 "x-permission": "Accounting.Accounts.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/audit-logs": {
+            "get": {
+                "description": "Requires permission: `Accounting.AuditLogs.View`.",
+                "operationId": "tenant.audit-logs.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "event",
+                        "schema": {
+                            "enum": [
+                                "created",
+                                "updated",
+                                "deleted",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "description": "Model class, e.g. ESolution\\LaravelAccounting\\Models\\Account.",
+                        "in": "query",
+                        "name": "auditable_type",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Id of the changed row.",
+                        "in": "query",
+                        "name": "auditable_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Rows per page (1 to `accounting.max_per_page`).",
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "default": 15,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "current_page": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                        },
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/AuditLog"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "first_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "from": {
+                                            "minimum": 1,
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "last_page": {
+                                            "minimum": 1,
+                                            "type": "integer"
+                                        },
+                                        "last_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "links": {
+                                            "description": "Generated paginator links.",
+                                            "items": {
+                                                "properties": {
+                                                    "active": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "label": {
+                                                        "type": "string"
+                                                    },
+                                                    "url": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "url",
+                                                    "label",
+                                                    "active"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "next_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "path": {
+                                            "description": "Base path for paginator generated URLs.",
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "per_page": {
+                                            "description": "Number of items shown per page.",
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "prev_page_url": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "to": {
+                                            "description": "Number of the last item in the slice.",
+                                            "minimum": 1,
+                                            "type": [
+                                                "integer",
+                                                "null"
+                                            ]
+                                        },
+                                        "total": {
+                                            "description": "Total number of items being paginated.",
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "current_page",
+                                        "data",
+                                        "first_page_url",
+                                        "from",
+                                        "last_page_url",
+                                        "last_page",
+                                        "links",
+                                        "next_page_url",
+                                        "path",
+                                        "per_page",
+                                        "prev_page_url",
+                                        "to",
+                                        "total"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Laravel paginator (not wrapped in status/message/data)."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change history of accounts, categories, services, mappings, report mappings and periods (newest first)",
+                "tags": [
+                    "AuditLog"
+                ],
+                "x-permission": "Accounting.AuditLogs.View"
             }
         },
         "/api/accounting/{tenantId}/categories": {
@@ -6757,7 +8386,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_44",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_52",
                 "parameters": [
                     {
                         "in": "path",
@@ -6836,12 +8465,58 @@
                         }
                     },
                     {
+                        "in": "query",
+                        "name": "start_date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "end_date",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
                         "description": "Rows per page (1 to `accounting.max_per_page`).",
                         "in": "query",
                         "name": "per_page",
                         "schema": {
                             "default": 15,
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "draft, posted or reversed.",
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only journals of this entity.",
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Only journals of this branch.",
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -6850,119 +8525,6 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "properties": {
-                                        "current_page": {
-                                            "minimum": 1,
-                                            "type": "integer"
-                                        },
-                                        "data": {
-                                            "items": {
-                                                "$ref": "#/components/schemas/JournalEntry"
-                                            },
-                                            "type": "array"
-                                        },
-                                        "first_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "from": {
-                                            "minimum": 1,
-                                            "type": [
-                                                "integer",
-                                                "null"
-                                            ]
-                                        },
-                                        "last_page": {
-                                            "minimum": 1,
-                                            "type": "integer"
-                                        },
-                                        "last_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "links": {
-                                            "description": "Generated paginator links.",
-                                            "items": {
-                                                "properties": {
-                                                    "active": {
-                                                        "type": "boolean"
-                                                    },
-                                                    "label": {
-                                                        "type": "string"
-                                                    },
-                                                    "url": {
-                                                        "type": [
-                                                            "string",
-                                                            "null"
-                                                        ]
-                                                    }
-                                                },
-                                                "required": [
-                                                    "url",
-                                                    "label",
-                                                    "active"
-                                                ],
-                                                "type": "object"
-                                            },
-                                            "type": "array"
-                                        },
-                                        "next_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "path": {
-                                            "description": "Base path for paginator generated URLs.",
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "per_page": {
-                                            "description": "Number of items shown per page.",
-                                            "minimum": 0,
-                                            "type": "integer"
-                                        },
-                                        "prev_page_url": {
-                                            "type": [
-                                                "string",
-                                                "null"
-                                            ]
-                                        },
-                                        "to": {
-                                            "description": "Number of the last item in the slice.",
-                                            "minimum": 1,
-                                            "type": [
-                                                "integer",
-                                                "null"
-                                            ]
-                                        },
-                                        "total": {
-                                            "description": "Total number of items being paginated.",
-                                            "minimum": 0,
-                                            "type": "integer"
-                                        }
-                                    },
-                                    "required": [
-                                        "current_page",
-                                        "data",
-                                        "first_page_url",
-                                        "from",
-                                        "last_page_url",
-                                        "last_page",
-                                        "links",
-                                        "next_page_url",
-                                        "path",
-                                        "per_page",
-                                        "prev_page_url",
-                                        "to",
-                                        "total"
-                                    ],
                                     "type": "object"
                                 }
                             }
@@ -6974,6 +8536,9 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
                 "summary": "List journal entries (paginated, newest first)",
@@ -6983,7 +8548,7 @@
                 "x-permission": "Accounting.Journals.View"
             },
             "post": {
-                "description": "Requires permission: `Accounting.Journals.Create`.",
+                "description": "Idempotent with an `idempotency_key` (body) or `Idempotency-Key` header: a repeat returns the first\njournal with status 200 instead of 201 and writes nothing.\n\nRequires permission: `Accounting.Journals.Create`.",
                 "operationId": "tenant.journals.store",
                 "parameters": [
                     {
@@ -7001,6 +8566,13 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "description": {
                                         "type": [
                                             "string",
@@ -7014,9 +8586,60 @@
                                                     "type": "string"
                                                 },
                                                 "amount": {
-                                                    "type": "number"
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
                                                 },
                                                 "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
                                                     "type": [
                                                         "string",
                                                         "null"
@@ -7032,13 +8655,32 @@
                                             },
                                             "required": [
                                                 "account_id",
-                                                "type",
-                                                "amount"
+                                                "type"
                                             ],
                                             "type": "object"
                                         },
                                         "minItems": 2,
                                         "type": "array"
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "idempotency_key": {
+                                        "maxLength": 191,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "post": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
                                     },
                                     "reference_no": {
                                         "maxLength": 100,
@@ -7063,6 +8705,65 @@
                     "required": true
                 },
                 "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "201": {
                         "content": {
                             "application/json": {
@@ -7077,16 +8778,21 @@
                                                     "type": "string"
                                                 },
                                                 "reference_no": {
-                                                    "type": "string"
-                                                },
-                                                "status": {
-                                                    "type": "string"
-                                                },
-                                                "trx_date": {
                                                     "type": [
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
                                                 }
                                             },
                                             "required": [
@@ -7128,7 +8834,322 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Create and post a balanced manual journal entry",
+                "summary": "Create a balanced manual journal: posted immediately unless `post` is false (draft)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/journals/mapped": {
+            "post": {
+                "description": "Idempotent with an `idempotency_key` (body) or `Idempotency-Key` header (200 on a repeat).\n\nRequires permission: `Accounting.Journals.Create`.",
+                "operationId": "tenant.journals.store-mapped",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "description": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "idempotency_key": {
+                                        "maxLength": 191,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "items": {
+                                        "items": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "mapping_key": {
+                                                    "maxLength": 150,
+                                                    "type": "string"
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "mapping_key"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "minItems": 1,
+                                        "type": "array"
+                                    },
+                                    "post": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference_no": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "service_code": {
+                                        "maxLength": 100,
+                                        "type": "string"
+                                    },
+                                    "source_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source_type": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "trx_date": {
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "service_code",
+                                    "items"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 201,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a journal from an accounting service's account mappings (same as JournalService::journalByMapping())",
                 "tags": [
                     "Journal"
                 ],
@@ -7136,6 +9157,70 @@
             }
         },
         "/api/accounting/{tenantId}/journals/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.Journals.Delete`.",
+                "operationId": "tenant.journals.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Delete a draft journal (posted journals are immutable: 409)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Delete"
+            },
             "get": {
                 "description": "Requires permission: `Accounting.Journals.View`.",
                 "operationId": "tenant.journals.show",
@@ -7198,11 +9283,305 @@
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.Journals.Edit`.",
+                "operationId": "tenant.journals.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "description": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "details": {
+                                        "items": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": "string"
+                                                },
+                                                "amount": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amount_foreign": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "currency_code": {
+                                                    "maxLength": 3,
+                                                    "minLength": 3,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "exchange_rate": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "type": {
+                                                    "enum": [
+                                                        "D",
+                                                        "K"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "account_id",
+                                                "type"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "minItems": 2,
+                                        "type": "array"
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference_no": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "trx_date": {
+                                        "format": "date-time",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "trx_date",
+                                    "details"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/JournalEntry"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace a draft journal's header and lines (posted journals are immutable: 409)",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/journals/{id}/post": {
+            "post": {
+                "description": "Requires permission: `Accounting.Journals.Post`.",
+                "operationId": "tenant.journals.post",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "journal_no": {
+                                                    "type": "string"
+                                                },
+                                                "reference_no": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "status": {
+                                                    "enum": [
+                                                        "draft",
+                                                        "posted",
+                                                        "reversed"
+                                                    ],
+                                                    "type": "string"
+                                                },
+                                                "trx_date": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "journal_no",
+                                                "trx_date",
+                                                "reference_no",
+                                                "status"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Post a draft journal. Posting an already posted journal returns it unchanged",
+                "tags": [
+                    "Journal"
+                ],
+                "x-permission": "Accounting.Journals.Post"
             }
         },
         "/api/accounting/{tenantId}/journals/{id}/reverse": {
             "post": {
-                "description": "Requires permission: `Accounting.Journals.Reverse`.",
+                "description": "`date`: original | today (default) | next_open_period | a date (YYYY-MM-DD).\n\nRequires permission: `Accounting.Journals.Reverse`.",
                 "operationId": "tenant.journals.reverse",
                 "parameters": [
                     {
@@ -7229,6 +9608,12 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "date": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "reason": {
                                         "maxLength": 1000,
                                         "type": "string"
@@ -7294,11 +9679,79 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Reverse a posted journal entry with an opposite entry",
+                "summary": "Reverse a posted journal with an opposite entry; the original becomes status `reversed`",
                 "tags": [
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.Reverse"
+            }
+        },
+        "/api/accounting/{tenantId}/periods": {
+            "get": {
+                "description": "Requires permission: `Accounting.Periods.View`.",
+                "operationId": "tenant.periods.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Fiscal year (the calendar year it starts in); default: the current one.",
+                        "in": "query",
+                        "name": "fiscal_year",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Status of the 12 months of a fiscal year: open, soft_closed or closed (tutup buku)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.View"
             }
         },
         "/api/accounting/{tenantId}/periods/{year}/close-year": {
@@ -7460,6 +9913,221 @@
                     "FiscalYear"
                 ],
                 "x-permission": "Accounting.Periods.ReopenYear"
+            }
+        },
+        "/api/accounting/{tenantId}/periods/{year}/{month}/close": {
+            "post": {
+                "description": "Requires permission: `Accounting.Periods.Close`.",
+                "operationId": "tenant.periods.close",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "year",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "month",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "mode": {
+                                        "enum": [
+                                            "soft",
+                                            "hard",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "month": {
+                                                    "type": "integer"
+                                                },
+                                                "status": {
+                                                    "type": "string"
+                                                },
+                                                "status_label": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "year",
+                                                "month",
+                                                "status",
+                                                "status_label"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Close a month. `mode`: hard (default; snapshots balances, refuses every posting) or soft (refuses\nregular postings; users with Accounting.Periods.PostSoftClosed may still post adjusting entries)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.Close"
+            }
+        },
+        "/api/accounting/{tenantId}/periods/{year}/{month}/reopen": {
+            "post": {
+                "description": "Requires permission: `Accounting.Periods.Reopen`.",
+                "operationId": "tenant.periods.reopen",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "year",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "month",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "month": {
+                                                    "type": "integer"
+                                                },
+                                                "status": {
+                                                    "type": "string"
+                                                },
+                                                "status_label": {
+                                                    "type": "string"
+                                                },
+                                                "year": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "year",
+                                                "month",
+                                                "status",
+                                                "status_label"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first)",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.Reopen"
             }
         },
         "/api/accounting/{tenantId}/reports/balance-sheet": {
@@ -8524,7 +11192,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_56",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_64",
                 "parameters": [
                     {
                         "in": "path",

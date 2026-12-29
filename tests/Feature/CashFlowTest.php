@@ -66,7 +66,8 @@ class CashFlowTest extends TestCase
         // Tag receivables as cash too (X3: classification is per account tag, not config category lists):
         // AR collections then look like internal transfers, and the closing balance of the tagged set is
         // still checked independently.
-        $this->acc['receivable']->update(['cash_flow_tag' => 'cash']);
+        // The account has postings: reclassifying goes through the explicit (audited) unlock path.
+        \ESolution\LaravelAccounting\Models\Account::withoutStructureLock(fn () => $this->acc['receivable']->update(['cash_flow_tag' => 'cash']));
 
         $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
             ->assertJsonPath('data.reconciliation.closing_cash', '11000.00')

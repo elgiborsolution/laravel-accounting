@@ -44,7 +44,8 @@ class LedgerIntegrityTest extends TestCase
         $this->postJournal('2026-07-10', 'cash', 'capital', 100);
 
         try {
-            DB::table('acc_accounts')->where('id', $this->acc['cash']->id)->delete();
+            // Savepoint: on PostgreSQL a failed statement aborts the surrounding transaction.
+            DB::transaction(fn () => DB::table('acc_accounts')->where('id', $this->acc['cash']->id)->delete());
             $this->fail('Account with ledger lines was deleted.');
         } catch (QueryException) {
             // restrictOnDelete

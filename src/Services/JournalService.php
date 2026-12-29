@@ -2,10 +2,24 @@
 
 namespace ESolution\LaravelAccounting\Services;
 
+use Closure;
+use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Enums\PeriodStatus;
+use ESolution\LaravelAccounting\Enums\ReversalDate;
+use ESolution\LaravelAccounting\Events\JournalReversed;
+use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
+use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
+use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
+use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
+use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -14,24 +28,21 @@ use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceAccountRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
+use ESolution\LaravelAccounting\Support\AccountingCache;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
-use ESolution\LaravelAccounting\Support\ServiceCatalog;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\Dimensions;
 use ESolution\LaravelAccounting\Support\Money;
-use Exception;
-use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
-use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
-use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
-use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
-use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
+use ESolution\LaravelAccounting\Support\ServiceCatalog;
+use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
-use InvalidArgumentException;
 use Illuminate\Support\Carbon;
-use ESolution\LaravelAccounting\Support\AccountingCache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 class JournalService
 {
@@ -47,6 +58,10 @@ class JournalService
     /**
      * Create a journal entry using account mapping.
      *
+     * Optional keys besides 4.x: `post` (bool, default accounting.journal.auto_post), header dimensions
+     * `entity_id`, `branch_id`, and per item `project_id`, `cost_center_id`, `counterparty_type`,
+     * `counterparty_id`, `currency_code`, `exchange_rate`, `amount_foreign`.
+     *
      * Optional $data['idempotency_key'] (string|int, max 191): a repeated call with the same key returns the
      * journal created by the first call (even if it was reversed since) and writes nothing. Concurrent calls
      * resolve to the winner when not inside a caller's transaction; inside one, the loser may get
@@ -54,65 +69,31 @@ class JournalService
      */
     public function journalByMapping(array $data)
     {
-        $this->logConnectionSnapshot('journalByMapping:start');
+        $this->assertCallerSourceType($data['source_type'] ?? null);
 
-        $idempotencyKey = $data['idempotency_key'] ?? null;
-
-        if ($idempotencyKey !== null && (! (is_string($idempotencyKey) || is_int($idempotencyKey)) || strlen((string) $idempotencyKey) > 191)) {
-            throw new InvalidJournalLineException('idempotency_key must be a string or integer of at most 191 characters');
-        }
-
-        $idempotencyKey = $idempotencyKey === null || $idempotencyKey === '' ? null : (string) $idempotencyKey;
-
-        // Before validation: a retry must succeed even if the period closed or mappings changed since.
-        if ($idempotencyKey !== null && $existing = $this->findByIdempotencyKey($idempotencyKey)) {
-            return $existing;
-        }
-
-        try {
-            return $this->createJournalByMapping($data, $idempotencyKey);
-        } catch (UniqueConstraintViolationException $e) {
-            // A concurrent call with the same key committed first; our transaction (or savepoint) rolled back.
-            // Driver message only (the SQL text lists every column): MySQL/PG name the index, SQLite the column.
-            if ($idempotencyKey === null || ! str_contains((string) ($e->errorInfo[2] ?? ''), 'idempotency_key')) {
-                throw $e;
-            }
-
-            // Invisible winner: the caller's outer transaction snapshot predates it.
-            return $this->findByIdempotencyKey($idempotencyKey) ?? throw new DuplicateJournalException($idempotencyKey, $e);
-        }
+        return $this->idempotent($data, false, fn (array $keyAttributes) => $this->createJournalByMapping($data, $keyAttributes));
     }
 
-    protected function findByIdempotencyKey(string $idempotencyKey): ?JournalEntry
+    protected function createJournalByMapping(array $data, array $keyAttributes)
     {
-        return JournalEntry::query()->where('idempotency_key', $idempotencyKey)->first();
-    }
-
-    protected function createJournalByMapping(array $data, ?string $idempotencyKey)
-    {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($data, $idempotencyKey) {
-            // 1. Validate service_code exists
+        return $this->transaction(function () use ($data, $keyAttributes) {
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
                 throw new InvalidJournalLineException('service_code is required for journal mapping');
             }
 
             $serviceCode = $this->normalizeServiceCode($serviceCode);
-
             $service = $this->services->findByCode($serviceCode);
 
             if (! $service || ! $service->is_active) {
                 throw new InvalidJournalLineException("Service code not found or inactive: {$serviceCode}");
             }
 
-            // 2. Load active mappings for this service
             $serviceMappings = $this->mappings->forServiceId($service->id)->keyBy('mapping_key');
 
             $totalDebit = Money::of(0);
             $totalCredit = Money::of(0);
             $details = [];
-
-            // 3. Validate items provided in data against service mappings
             $providedItems = collect($data['items'] ?? []);
 
             if ($providedItems->isEmpty()) {
@@ -130,17 +111,25 @@ class JournalService
                 }
 
                 $mapping = $serviceMappings->get($mappingKey);
-
                 $isDebit = $mapping->position === 'D';
-                $isCredit = $mapping->position === 'K';
 
-                if (! $isDebit && ! $isCredit) {
+                if (! $isDebit && $mapping->position !== 'K') {
                     throw new InvalidJournalLineException("Mapping key '{$mappingKey}' has an invalid position");
                 }
 
                 try {
-                    $amount = Money::of($item['amount'] ?? null);
+                    $amount = array_key_exists('amount', $item) && $item['amount'] !== null ? Money::of($item['amount']) : null;
                 } catch (InvalidArgumentException) {
+                    throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' must be numeric");
+                }
+
+                try {
+                    [$lineAttributes, $amount] = $this->lineAttributes($item, $amount, $isDebit);
+                } catch (InvalidArgumentException $e) {
+                    throw new InvalidJournalLineException("Mapping key '{$mappingKey}': ".$e->getMessage());
+                }
+
+                if ($amount === null) {
                     throw new InvalidJournalLineException("Amount for mapping key '{$mappingKey}' must be numeric");
                 }
 
@@ -165,8 +154,7 @@ class JournalService
                 $this->assertPostableAccount((string) $accountId, $mappingKey);
 
                 $debit = $isDebit ? $amount : Money::of(0);
-                $credit = $isCredit ? $amount : Money::of(0);
-
+                $credit = $isDebit ? Money::of(0) : $amount;
                 $totalDebit = Money::add($totalDebit, $debit);
                 $totalCredit = Money::add($totalCredit, $credit);
 
@@ -175,33 +163,32 @@ class JournalService
                     'debit' => $debit,
                     'credit' => $credit,
                     'description' => $item['description'] ?? $mapping->mapping_name,
-                ];
+                ] + $lineAttributes;
             }
 
             if ($details === [] || Money::isZero($totalDebit)) {
                 throw new InvalidJournalLineException('Journal total must be greater than zero');
             }
 
-            // 4. Validate all required mappings for the service are provided
             foreach ($serviceMappings as $key => $mapping) {
-                if ($mapping->is_required) {
-                    $provided = $providedItems->firstWhere('mapping_key', $key);
-                    if (! $provided) {
-                        throw new InvalidJournalLineException("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
-                    }
+                if ($mapping->is_required && ! $providedItems->firstWhere('mapping_key', $key)) {
+                    throw new InvalidJournalLineException("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
                 }
             }
 
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
+            $post = (bool) ($data['post'] ?? config('accounting.journal.auto_post', true));
 
-            $this->checkPeriodLocked($trxDate);
+            if ($post) {
+                $this->checkPeriodLocked($trxDate);
+            }
 
             if (Money::cmp($totalDebit, $totalCredit) !== 0) {
                 throw new UnbalancedJournalException("Journal is not balanced. Total debit: {$totalDebit}, total credit: {$totalCredit}.");
             }
 
             // Key column only when used: keyless calls keep working before the migration ran (e.g. tenant DBs).
-            $journal = JournalEntry::create(($idempotencyKey === null ? [] : ['idempotency_key' => $idempotencyKey]) + [
+            $journal = JournalEntry::create($keyAttributes + [
                 'journal_no' => $this->generateJournalNo($trxDate),
                 'trx_date' => $trxDate,
                 'service_id' => $service->id,
@@ -210,14 +197,14 @@ class JournalService
                 'reference_no' => $data['reference_no'] ?? null,
                 'description' => $data['description'] ?? null,
                 'status' => JournalStatus::DRAFT,
-            ]);
+            ] + $this->headerAttributes($data));
 
             foreach ($details as $detail) {
                 JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
             }
 
-            if (config('accounting.journal.auto_post', true)) {
-                $journal = $this->post($journal->id);
+            if ($post) {
+                $this->postJournal($journal, true);
             }
 
             $this->clearCache();
@@ -227,120 +214,31 @@ class JournalService
     }
 
     /**
-     * Create a manual journal entry.
+     * Create a manual journal entry: `details[] {account_id|account_code, type D/K, amount}` (>= 2 lines).
+     * Optional: `post` (default true; false keeps a draft), `idempotency_key` (same semantics as
+     * journalByMapping), `entity_id`, `branch_id`, and per line `project_id`, `cost_center_id`,
+     * `counterparty_type`, `counterparty_id`, `currency_code`, `exchange_rate`, `amount_foreign`
+     * (amount may then be omitted: amount = amount_foreign x exchange_rate). Errors: ValidationException.
      */
     public function journalManual(array $data)
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($data) {
-            $detailItems = collect($data['details'] ?? $data['items'] ?? [])->values();
-
-            if ($detailItems->count() < 2) {
-                throw ValidationException::withMessages([
-                    'details' => ['At least 2 journal detail lines are required.'],
-                ]);
-            }
-
-            $totalDebit = Money::of(0);
-            $totalCredit = Money::of(0);
-            $journalDetails = [];
-            $errors = [];
+        return $this->idempotent($data, true, fn (array $keyAttributes) => $this->transaction(function () use ($data, $keyAttributes) {
+            $post = (bool) ($data['post'] ?? true);
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
 
-            try {
-                $this->checkPeriodLocked($trxDate);
-            } catch (PeriodLockedException $e) {
-                throw ValidationException::withMessages([
-                    'trx_date' => [$e->getMessage()],
-                ]);
-            }
-
-            foreach ($detailItems as $index => $item) {
-                // 1. Resolve Account ID
-                $accountId = $item['account_id'] ?? null;
-                $accountCode = $item['account_code'] ?? null;
-
-                if (! $accountId && ! $accountCode) {
-                    $errors["details.{$index}.account_id"][] = 'Either account_id or account_code is required.';
-                    continue;
-                }
-
-                if (! $accountId) {
-                    $account = $this->accounts->findByCode($accountCode);
-                    if (! $account) {
-                        $errors["details.{$index}.account_id"][] = "Account code not found: {$accountCode}";
-                        continue;
-                    }
-                    $accountId = $account->id;
-                } else {
-                    $account = $this->accounts->findById($accountId);
-
-                    if (! $account) {
-                        $errors["details.{$index}.account_id"][] = "Account ID not found: {$accountId}";
-                        continue;
-                    }
-                }
-
-                if (! $account->status) {
-                    $errors["details.{$index}.account_id"][] = "Account is inactive: {$accountId}";
-                    continue;
-                }
-
-                if (! $account->is_postable) {
-                    $errors["details.{$index}.account_id"][] = "Account is not postable: {$accountId}";
-                    continue;
-                }
-
-                // 2. Calculate Debit/Credit
-                $type = strtolower($item['type'] ?? '');
-                $amount = $item['amount'] ?? 0;
-
-                $isDebit = in_array($type, ['d', 'debit']);
-                $isCredit = in_array($type, ['k', 'credit']);
-
-                if (! $isDebit && ! $isCredit) {
-                    $errors["details.{$index}.type"][] = 'The type must be D or K.';
-                    continue;
-                }
-
+            if ($post) {
                 try {
-                    $amount = Money::of($amount);
-                } catch (InvalidArgumentException) {
-                    $amount = '0';
+                    $this->checkPeriodLocked($trxDate);
+                } catch (PeriodLockedException $e) {
+                    throw ValidationException::withMessages(['trx_date' => [$e->getMessage()]]);
                 }
-
-                if (Money::cmp($amount, '0') <= 0) {
-                    $errors["details.{$index}.amount"][] = 'The amount must be greater than 0.';
-                    continue;
-                }
-
-                $debit = $isDebit ? $amount : Money::of(0);
-                $credit = $isCredit ? $amount : Money::of(0);
-
-                $totalDebit = Money::add($totalDebit, $debit);
-                $totalCredit = Money::add($totalCredit, $credit);
-
-                $journalDetails[] = [
-                    'account_id' => $accountId,
-                    'debit' => $debit,
-                    'credit' => $credit,
-                    'description' => $item['description'] ?? null,
-                ];
             }
 
-            if ($errors !== []) {
-                throw ValidationException::withMessages($errors);
-            }
-
-            if (Money::cmp($totalDebit, $totalCredit) !== 0) {
-                throw ValidationException::withMessages([
-                    'details' => ["Journal is not balanced. Total Debit: $totalDebit, Total Credit: $totalCredit"],
-                ]);
-            }
-
+            $details = $this->buildManualLines($data);
             $journalNo = $this->generateJournalNo($trxDate);
             $referenceNo = trim((string) ($data['reference_no'] ?? ''));
 
-            $journal = JournalEntry::create([
+            $journal = JournalEntry::create($keyAttributes + [
                 'journal_no' => $journalNo,
                 'trx_date' => $trxDate,
                 'service_id' => null,
@@ -349,19 +247,82 @@ class JournalService
                 'reference_no' => $referenceNo !== '' ? $referenceNo : $journalNo,
                 'description' => $data['description'] ?? null,
                 'status' => JournalStatus::DRAFT,
-            ]);
+            ] + $this->headerAttributes($data));
 
             // Lines first, then post: lines cannot be added to a posted journal.
-            foreach ($journalDetails as $detail) {
+            foreach ($details as $detail) {
                 JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
             }
 
-            $journal->update([
-                'status' => JournalStatus::POSTED,
-                'posted_at' => now(),
-                'posted_by' => $this->currentUserKey(),
-            ]);
+            if ($post) {
+                $this->postJournal($journal, true);
+            }
 
+            $this->clearCache();
+
+            return $journal;
+        }));
+    }
+
+    /**
+     * Replace the header fields and lines of a draft journal (same input as journalManual(), without `post`).
+     *
+     * @throws JournalNotDraftException
+     */
+    public function updateDraft($id, array $data): JournalEntry
+    {
+        return $this->transaction(function () use ($id, $data) {
+            $journal = $this->lockedDraft($id);
+            $before = $this->draftSnapshot($journal);
+            $details = $this->buildManualLines($data);
+
+            $journal->update(array_filter([
+                'trx_date' => isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : null,
+                'reference_no' => array_key_exists('reference_no', $data) ? $data['reference_no'] : null,
+                'description' => array_key_exists('description', $data) ? $data['description'] : null,
+            ], fn ($value) => $value !== null) + $this->headerAttributes($data));
+
+            JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
+            foreach ($details as $detail) {
+                JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
+            }
+
+            AuditLog::record($journal, 'updated', $before, $this->draftSnapshot($journal));
+            $this->clearCache();
+
+            return $this->journals->attachViewRelations($journal->unsetRelation('details'));
+        });
+    }
+
+    /** @throws JournalNotDraftException */
+    public function deleteDraft($id): void
+    {
+        $this->transaction(function () use ($id) {
+            $journal = $this->lockedDraft($id);
+            AuditLog::record($journal, 'deleted', $this->draftSnapshot($journal), null);
+            JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
+            $journal->delete();
+            $this->clearCache();
+        });
+    }
+
+    /**
+     * Post a draft journal (checks balance, accounts, the approval gate and the period lock).
+     * A journal that is already posted or reversed is returned unchanged, even in a closed period.
+     *
+     * @throws JournalApprovalPendingException|PeriodLockedException|UnbalancedJournalException
+     */
+    public function post($id)
+    {
+        return $this->transaction(function () use ($id) {
+            $journal = JournalEntry::query()->lockForUpdate()->findOrFail($id);
+
+            if ($journal->status !== JournalStatus::DRAFT) {
+                return $journal;
+            }
+
+            $this->assertDraftPostable($journal);
+            $this->postJournal($journal, false);
             $this->clearCache();
 
             return $journal;
@@ -369,25 +330,25 @@ class JournalService
     }
 
     /**
-     * Reverse a posted journal entry by creating a new reversing journal.
+     * Reverse a posted journal with a mirror journal; the original becomes status `reversed`.
+     *
+     * @param  ReversalDate|string|null  $date  original | today (default) | next_open_period | a Y-m-d date
      */
-    public function reverse($journalId, string $reason)
+    public function reverse($journalId, string $reason, ReversalDate|string|null $date = null)
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($journalId, $reason) {
-            $journal = $this->journals->findWithDetails($journalId);
+        return $this->transaction(function () use ($journalId, $reason, $date) {
+            // Row lock serializes concurrent reversals of the same journal.
+            $journal = JournalEntry::query()->lockForUpdate()->find($journalId);
 
             if (! $journal) {
                 throw (new ModelNotFoundException)->setModel(JournalEntry::class, [$journalId]);
             }
 
-            // Serialize concurrent reversals of the same journal.
-            JournalEntry::query()->whereKey($journal->id)->lockForUpdate()->first();
-
-            $trxDate = now();
-
             $this->validateReversal($journal);
+            $journal = $this->journals->findWithDetails($journal->id);
+            $trxDate = $this->reversalDate($journal, $date);
 
-            // The reversal is posted today, so today's period must be open (the original's may be closed).
+            // The reversal's period must be open (the original's may be closed).
             $this->checkPeriodLocked($trxDate);
 
             $reversal = JournalEntry::create([
@@ -403,24 +364,32 @@ class JournalService
                 'reversal_reason' => $reason,
                 'reversed_at' => $trxDate,
                 'is_reversal' => true,
+                'entity_id' => $journal->entity_id,
+                'branch_id' => $journal->branch_id,
             ]);
 
             foreach ($journal->getRelation('details') as $detail) {
                 JournalEntryDetail::create([
                     'journal_entry_id' => $reversal->id,
                     'account_id' => $detail->account_id,
-                    'debit' => $detail->credit,
-                    'credit' => $detail->debit,
+                    'debit' => Money::of($detail->getRawOriginal('credit') ?? 0),
+                    'credit' => Money::of($detail->getRawOriginal('debit') ?? 0),
                     'description' => $detail->description,
+                    'project_id' => $detail->project_id,
+                    'cost_center_id' => $detail->cost_center_id,
+                    'counterparty_type' => $detail->counterparty_type,
+                    'counterparty_id' => $detail->counterparty_id,
+                    'currency_code' => $detail->currency_code,
+                    'exchange_rate' => $detail->getRawOriginal('exchange_rate'),
+                    'debit_foreign' => $detail->getRawOriginal('credit_foreign'),
+                    'credit_foreign' => $detail->getRawOriginal('debit_foreign'),
                 ]);
             }
 
-            $reversal->update([
-                'status' => JournalStatus::POSTED,
-                'posted_at' => $trxDate,
-                'posted_by' => $this->currentUserKey(),
-            ]);
+            $this->postJournal($reversal, false);
+            $journal->unsetRelation('details')->update(['status' => JournalStatus::REVERSED, 'reversed_at' => now()]);
 
+            event(new JournalReversed($journal, $reversal, AccountingTenancy::current()));
             $this->clearCache();
 
             return $this->journals->attachViewRelations($reversal);
@@ -428,19 +397,28 @@ class JournalService
     }
 
     /**
-     * Post a journal entry.
+     * Allocate the next journal number for a date. Call inside the posting transaction.
      */
-    public function post($id)
+    public function nextJournalNo($date): string
     {
-        $journal = JournalEntry::query()->lockForUpdate()->findOrFail($id);
+        return $this->generateJournalNo($date);
+    }
+
+    /**
+     * Mark a draft posted when the approval gate allows it. Daily balances and JournalPosted follow from the
+     * JournalEntry "updated" hook. $keepDraftIfUnapproved: creation flows keep the draft for later approval.
+     */
+    protected function postJournal(JournalEntry $journal, bool $keepDraftIfUnapproved): JournalEntry
+    {
+        if (! app(JournalApprovalGate::class)->allows($journal)) {
+            if ($keepDraftIfUnapproved) {
+                return $journal;
+            }
+
+            throw new JournalApprovalPendingException(null, ['journal_no' => $journal->journal_no]);
+        }
 
         $this->checkPeriodLocked($journal->trx_date);
-
-        if ($journal->status === JournalStatus::POSTED) {
-            $this->clearCache();
-
-            return $journal;
-        }
 
         $journal->update([
             'status' => JournalStatus::POSTED,
@@ -448,23 +426,362 @@ class JournalService
             'posted_by' => $this->currentUserKey(),
         ]);
 
-        $this->clearCache();
+        return $journal;
+    }
+
+    /** A draft posted later: lines must still balance and use active, postable accounts. */
+    protected function assertDraftPostable(JournalEntry $journal): void
+    {
+        $lines = JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get();
+        $debit = Money::sum($lines->map(fn ($l) => $l->getRawOriginal('debit')));
+        $credit = Money::sum($lines->map(fn ($l) => $l->getRawOriginal('credit')));
+
+        if ($lines->count() < 2 || Money::isZero($debit) || Money::cmp($debit, $credit) !== 0) {
+            throw new UnbalancedJournalException("Journal is not balanced. Total debit: {$debit}, total credit: {$credit}.");
+        }
+
+        foreach ($lines->pluck('account_id')->unique() as $accountId) {
+            $this->assertPostableAccount((string) $accountId, (string) $journal->journal_no);
+        }
+    }
+
+    /** Header and lines of a draft for the audit log (drafts are editable, so their history is kept). */
+    protected function draftSnapshot(JournalEntry $journal): array
+    {
+        return $journal->fresh()->attributesToArray() + [
+            'details' => JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->orderBy('id')->get()
+                ->map(fn (JournalEntryDetail $line) => $line->attributesToArray())->all(),
+        ];
+    }
+
+    protected function lockedDraft($id): JournalEntry
+    {
+        $journal = JournalEntry::query()->lockForUpdate()->findOrFail($id);
+
+        if ($journal->status !== JournalStatus::DRAFT) {
+            throw new JournalNotDraftException;
+        }
 
         return $journal;
     }
 
-    protected function getTenantId()
+    /**
+     * Validate manual lines into journal_entry_details attributes.
+     *
+     * @throws ValidationException
+     */
+    protected function buildManualLines(array $data): array
     {
-        if (function_exists('tenancy') && tenancy()->initialized) {
-            return tenancy()->tenant->id;
+        $detailItems = collect($data['details'] ?? $data['items'] ?? [])->values();
+
+        if ($detailItems->count() < 2) {
+            throw ValidationException::withMessages([
+                'details' => ['At least 2 journal detail lines are required.'],
+            ]);
         }
 
-        return null;
+        $totalDebit = Money::of(0);
+        $totalCredit = Money::of(0);
+        $journalDetails = [];
+        $errors = [];
+
+        foreach ($detailItems as $index => $item) {
+            $accountId = $item['account_id'] ?? null;
+            $accountCode = $item['account_code'] ?? null;
+
+            if (! $accountId && ! $accountCode) {
+                $errors["details.{$index}.account_id"][] = 'Either account_id or account_code is required.';
+
+                continue;
+            }
+
+            $account = $accountId ? $this->accounts->findById($accountId) : $this->accounts->findByCode($accountCode);
+
+            if (! $account) {
+                $errors["details.{$index}.account_id"][] = $accountId ? "Account ID not found: {$accountId}" : "Account code not found: {$accountCode}";
+
+                continue;
+            }
+
+            $accountId = $account->id;
+
+            if (! $account->status) {
+                $errors["details.{$index}.account_id"][] = "Account is inactive: {$accountId}";
+
+                continue;
+            }
+
+            if (! $account->is_postable) {
+                $errors["details.{$index}.account_id"][] = "Account is not postable: {$accountId}";
+
+                continue;
+            }
+
+            $type = strtolower((string) ($item['type'] ?? ''));
+            $isDebit = in_array($type, ['d', 'debit'], true);
+
+            if (! $isDebit && ! in_array($type, ['k', 'credit'], true)) {
+                $errors["details.{$index}.type"][] = 'The type must be D or K.';
+
+                continue;
+            }
+
+            try {
+                $amount = isset($item['amount']) ? Money::of($item['amount']) : null;
+            } catch (InvalidArgumentException) {
+                $amount = '0';
+            }
+
+            try {
+                [$lineAttributes, $amount] = $this->lineAttributes($item, $amount, $isDebit);
+            } catch (InvalidArgumentException $e) {
+                $errors["details.{$index}.currency_code"][] = $e->getMessage();
+
+                continue;
+            }
+
+            if ($amount === null || Money::cmp($amount, '0') <= 0) {
+                $errors["details.{$index}.amount"][] = 'The amount must be greater than 0.';
+
+                continue;
+            }
+
+            $debit = $isDebit ? $amount : Money::of(0);
+            $credit = $isDebit ? Money::of(0) : $amount;
+            $totalDebit = Money::add($totalDebit, $debit);
+            $totalCredit = Money::add($totalCredit, $credit);
+
+            $journalDetails[] = [
+                'account_id' => $accountId,
+                'debit' => $debit,
+                'credit' => $credit,
+                'description' => $item['description'] ?? null,
+            ] + $lineAttributes;
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        if (Money::cmp($totalDebit, $totalCredit) !== 0) {
+            throw ValidationException::withMessages([
+                'details' => ["Journal is not balanced. Total Debit: $totalDebit, Total Credit: $totalCredit"],
+            ]);
+        }
+
+        return $journalDetails;
+    }
+
+    /** Header dimensions (entity_id, branch_id) for enabled dimensions present in $data. */
+    protected function headerAttributes(array $data): array
+    {
+        $attributes = [];
+        foreach (['entity' => 'entity_id', 'branch' => 'branch_id'] as $dimension => $column) {
+            if (Dimensions::enabled($dimension) && array_key_exists($column, $data)) {
+                $attributes[$column] = $this->dimensionValue($data[$column]);
+            }
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Line dimensions and currency. Returns [attributes, base amount]; the base amount is computed from
+     * amount_foreign x exchange_rate when not given.
+     *
+     * @throws InvalidArgumentException with a user-facing message
+     */
+    protected function lineAttributes(array $item, ?string $amount, bool $isDebit): array
+    {
+        $attributes = [];
+
+        foreach (['project' => 'project_id', 'cost_center' => 'cost_center_id'] as $dimension => $column) {
+            if (Dimensions::enabled($dimension)) {
+                $attributes[$column] = $this->dimensionValue($item[$column] ?? null);
+            }
+        }
+
+        if (Dimensions::enabled('counterparty')) {
+            $attributes['counterparty_type'] = $this->dimensionValue($item['counterparty_type'] ?? null);
+            $attributes['counterparty_id'] = $this->dimensionValue($item['counterparty_id'] ?? null);
+        }
+
+        if (! Dimensions::enabled('currency')) {
+            return [$attributes, $amount];
+        }
+
+        $base = Dimensions::baseCurrency();
+        $code = strtoupper(trim((string) ($item['currency_code'] ?? $base)));
+
+        if (! preg_match('/^[A-Z]{3}$/', $code)) {
+            throw new InvalidArgumentException(Trans::get('messages.currency_invalid'));
+        }
+
+        $rate = $item['exchange_rate'] ?? null;
+        $foreign = $item['amount_foreign'] ?? null;
+
+        if ($code === $base) {
+            if ($foreign !== null || ($rate !== null && (! is_numeric($rate) || bccomp((string) $rate, '1', 6) !== 0))) {
+                throw new InvalidArgumentException(Trans::get('messages.exchange_rate_base', ['currency' => $base]));
+            }
+
+            return [$attributes + ['currency_code' => $base, 'exchange_rate' => '1'], $amount];
+        }
+
+        if (! is_numeric($rate) || bccomp((string) $rate, '0', 6) <= 0 || ! is_numeric($foreign) || Money::cmp(Money::of($foreign), '0') <= 0) {
+            throw new InvalidArgumentException(Trans::get('messages.exchange_rate_required', ['currency' => $code]));
+        }
+
+        $rate = bcadd((string) $rate, '0.0000005', 6);
+        $foreign = Money::of($foreign);
+        $expected = Money::round(bcmul($foreign, $rate, Money::scale() + 6));
+
+        if ($amount === null) {
+            $amount = $expected;
+        } elseif (Money::cmp($amount, $expected) !== 0) {
+            throw new InvalidArgumentException(Trans::get('messages.foreign_amount_mismatch', ['amount' => $amount, 'expected' => $expected]));
+        }
+
+        return [$attributes + [
+            'currency_code' => $code,
+            'exchange_rate' => $rate,
+            'debit_foreign' => $isDebit ? $foreign : null,
+            'credit_foreign' => $isDebit ? null : $foreign,
+        ], $amount];
+    }
+
+    protected function dimensionValue(mixed $value): ?string
+    {
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : mb_substr($value, 0, 64);
+    }
+
+    /**
+     * Run $create unless a journal with the caller's idempotency key exists; a concurrent duplicate resolves to
+     * the winner (or DuplicateJournalException when the caller's own transaction cannot see it yet).
+     */
+    protected function idempotent(array $data, bool $validationErrors, Closure $create)
+    {
+        $key = $data['idempotency_key'] ?? null;
+
+        if ($key !== null && (! (is_string($key) || is_int($key)) || strlen((string) $key) > 191)) {
+            $message = Trans::get('messages.idempotency_key_invalid');
+            throw $validationErrors ? ValidationException::withMessages(['idempotency_key' => [$message]]) : new InvalidJournalLineException($message);
+        }
+
+        $key = $key === null || $key === '' ? null : (string) $key;
+        $hash = $key === null ? null : self::payloadHash($data);
+
+        // Before validation: a retry must succeed even if the period closed or mappings changed since.
+        if ($key !== null && $existing = $this->findByIdempotencyKey($key)) {
+            return $this->replay($existing, $key, $hash);
+        }
+
+        try {
+            // Key columns only when used: keyless calls keep working before the migrations ran (e.g. tenant DBs).
+            return $create($key === null ? [] : ['idempotency_key' => $key, 'idempotency_hash' => $hash]);
+        } catch (UniqueConstraintViolationException $e) {
+            // Driver message only (the SQL text lists every column): MySQL/PG name the index, SQLite the column.
+            if ($key === null || ! str_contains((string) ($e->errorInfo[2] ?? ''), 'idempotency_key')) {
+                throw $e;
+            }
+
+            // Invisible winner: the caller's outer transaction snapshot predates it.
+            $winner = $this->findByIdempotencyKey($key) ?? throw new DuplicateJournalException($key, $e);
+
+            return $this->replay($winner, $key, $hash);
+        }
+    }
+
+    /** Same key + same payload = replay; a different payload is a client bug, never silently answered. */
+    protected function replay(JournalEntry $existing, string $key, ?string $hash): JournalEntry
+    {
+        // Journals keyed before 5.0 have no hash: replay as before.
+        if ($existing->idempotency_hash !== null && $existing->idempotency_hash !== $hash) {
+            throw new IdempotencyKeyReusedException(null, ['key' => $key]);
+        }
+
+        return $existing;
+    }
+
+    /** sha256 of the whole input (minus the key), with key order, nulls and number formats normalised. */
+    public static function payloadHash(array $data): string
+    {
+        unset($data['idempotency_key']);
+
+        return hash('sha256', json_encode(self::canonical($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    protected static function canonical(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $value = array_filter($value, fn ($v) => $v !== null);
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+
+            return array_map(self::canonical(...), $value);
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        $string = trim((string) $value);
+        // 150, "150.00", 150.0 and "+150" are the same amount.
+        if (preg_match('/^([+-]?)0*(\d+?)(?:\.(\d*?)0*)?$/', $string, $m)) {
+            return ($m[1] === '-' ? '-' : '').$m[2].(($m[3] ?? '') !== '' ? '.'.$m[3] : '');
+        }
+
+        return $string;
+    }
+
+    protected function findByIdempotencyKey(string $idempotencyKey): ?JournalEntry
+    {
+        return JournalEntry::query()->where('idempotency_key', $idempotencyKey)->first();
+    }
+
+    protected function reversalDate(JournalEntry $journal, ReversalDate|string|null $date): Carbon
+    {
+        $mode = $date instanceof ReversalDate ? $date : ReversalDate::tryFrom((string) ($date ?? ReversalDate::TODAY->value));
+
+        if ($mode === null) {
+            if (! is_string($date) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || ! strtotime($date)) {
+                throw new InvalidJournalLineException(Trans::get('messages.reversal_date_invalid'));
+            }
+
+            return Carbon::parse($date)->startOfDay();
+        }
+
+        return match ($mode) {
+            ReversalDate::ORIGINAL => $journal->trx_date->copy()->startOfDay(),
+            ReversalDate::TODAY => now(),
+            ReversalDate::NEXT_OPEN_PERIOD => $this->nextOpenPeriodStart($journal->trx_date),
+        };
+    }
+
+    /** First day of the first open (not soft-closed or closed) month after $date's month. */
+    protected function nextOpenPeriodStart(Carbon $date): Carbon
+    {
+        $month = $date->copy()->startOfMonth()->addMonth();
+
+        for ($i = 0; $i < 120; $i++, $month->addMonth()) {
+            if (app(FiscalPeriodService::class)->ensureForDate($month)->status() === PeriodStatus::OPEN) {
+                return $month->copy();
+            }
+        }
+
+        throw new PeriodLockedException;
     }
 
     protected function clearCache()
     {
-        $tenantId = $this->getTenantId();
+        $tenantId = AccountingTenancy::current();
         $tags = ['acc_journals'];
 
         if ($tenantId) {
@@ -474,25 +791,59 @@ class JournalService
         AccountingCache::flush($tags);
     }
 
+    /**
+     * Lock the date's fiscal period row (a concurrent month close waits for this posting and vice versa) and
+     * refuse closed months; soft-closed months only for users with accounting.permissions.periods.post_soft_closed.
+     */
     protected function checkPeriodLocked($date)
     {
         $date = Carbon::parse($date);
 
         app(FiscalPeriodService::class)->ensureForJournalDate($date);
 
-        // Row lock: a concurrent month close waits for this posting (and vice versa).
         $period = FiscalPeriod::where('year', $date->year)
             ->where('month', $date->month)
             ->lockForUpdate()
             ->first();
 
-        if ($period && $period->is_closed) {
+        if (! $period) {
+            return;
+        }
+
+        if ($period->is_closed) {
             throw new PeriodLockedException;
+        }
+
+        if ($period->soft_closed_at !== null) {
+            $ability = config('accounting.permissions.periods.post_soft_closed');
+
+            if (! is_string($ability) || $ability === '' || ! Gate::allows($ability)) {
+                throw new PeriodLockedException(Trans::get('messages.period_soft_closed'));
+            }
+        }
+    }
+
+    /** source_type values the package sets itself; a caller using them could e.g. hide revenue from P&L. */
+    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE'];
+
+    public static function isReservedSourceType(mixed $sourceType): bool
+    {
+        return is_scalar($sourceType) && in_array(strtoupper(trim((string) $sourceType)), self::RESERVED_SOURCE_TYPES, true);
+    }
+
+    protected function assertCallerSourceType(mixed $sourceType): void
+    {
+        if (self::isReservedSourceType($sourceType)) {
+            throw new InvalidJournalLineException(Trans::get('messages.source_type_reserved', ['type' => strtoupper(trim((string) $sourceType))]));
         }
     }
 
     protected function validateReversal(JournalEntry $journal): void
     {
+        if ($journal->status === JournalStatus::REVERSED) {
+            throw new JournalAlreadyReversedException;
+        }
+
         if ($journal->status !== JournalStatus::POSTED) {
             throw new JournalNotReversibleException('Only posted journals can be reversed.');
         }
@@ -501,7 +852,13 @@ class JournalService
             throw new JournalNotReversibleException('A reversal journal cannot be reversed.');
         }
 
-        if (JournalEntry::where('reversal_of_id', $journal->id)->lockForUpdate()->exists()) {
+        // Year-end closing journals are undone only by reopen-year (its permission and FiscalYearClosing record).
+        if ($journal->source_type === ClosingService::CLOSING_SOURCE_TYPE) {
+            throw new JournalNotReversibleException(Trans::get('messages.closing_journal_not_reversible'));
+        }
+
+        // 4.x data: reversed before the status existed.
+        if (JournalEntry::where('reversal_of_id', $journal->id)->exists()) {
             throw new JournalAlreadyReversedException;
         }
     }
@@ -542,14 +899,6 @@ class JournalService
     }
 
     /**
-     * Allocate the next journal number for a date. Call inside the posting transaction.
-     */
-    public function nextJournalNo($date): string
-    {
-        return $this->generateJournalNo($date);
-    }
-
-    /**
      * Next journal number from acc_journal_sequences, incremented under a row lock.
      * Must run inside the posting transaction so the number is released on rollback.
      */
@@ -562,7 +911,9 @@ class JournalService
             $format .= '{SEQ}';
         }
 
-        $key = str_replace(['{YEAR}', '{MONTH}'], [$date->format('Y'), $date->format('m')], $format);
+        $number = str_replace(['{YEAR}', '{MONTH}'], [$date->format('Y'), $date->format('m')], $format);
+        // Column tenancy: one counter per tenant (journal_no is unique per tenant).
+        $key = AccountingTenancy::columnMode() ? AccountingTenancy::key().'|'.$number : $number;
         $connection = DB::connection($this->transactionConnection());
         $table = app(AccountingTableResolver::class)->table('journal_sequences');
 
@@ -570,7 +921,7 @@ class JournalService
             // insertOrIgnore: a concurrent first insert must not abort the transaction (Postgres).
             $connection->table($table)->insertOrIgnore([
                 'key' => $key,
-                'last_value' => $this->highestExistingSequence($key),
+                'last_value' => $this->highestExistingSequence($number),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -582,7 +933,7 @@ class JournalService
         $connection->table($table)->where('key', $key)->update(['last_value' => $next, 'updated_at' => now()]);
 
         // Minimum 4 digits; grows past 9999 instead of wrapping.
-        return str_replace('{SEQ}', str_pad((string) $next, 4, '0', STR_PAD_LEFT), $key);
+        return str_replace('{SEQ}', str_pad((string) $next, 4, '0', STR_PAD_LEFT), $number);
     }
 
     /**
@@ -592,9 +943,13 @@ class JournalService
     {
         [$before, $after] = explode('{SEQ}', $key, 2);
 
-        // LIKE may over-match on "%"/"_" in the format; prefix/suffix are re-checked below.
+        // Longest, then highest numbers first: with a fixed prefix/suffix that is the highest sequence,
+        // so only a few rows are read. LIKE may over-match on "%"/"_"; prefix/suffix are re-checked below.
         return (int) JournalEntry::query()
             ->where('journal_no', 'like', $before.'%')
+            ->orderByRaw('LENGTH(journal_no) DESC')
+            ->orderByDesc('journal_no')
+            ->limit(50)
             ->pluck('journal_no')
             ->map(function (string $no) use ($before, $after) {
                 if (! str_starts_with($no, $before) || ($after !== '' && ! str_ends_with($no, $after))) {
@@ -613,20 +968,9 @@ class JournalService
         return $this->serviceCatalog->normalizeCode($serviceCode);
     }
 
-    protected function logConnectionSnapshot(string $context): void
+    protected function transaction(Closure $callback)
     {
-        Log::debug('[Accounting] '.$context, [
-            'transaction_connection' => $this->transactionConnection(),
-            'journal_entry_connection' => (new JournalEntry)->getConnectionName(),
-            'journal_detail_connection' => (new JournalEntryDetail)->getConnectionName(),
-            'service_connection' => (new \ESolution\LaravelAccounting\Models\Service)->getConnectionName(),
-            'account_connection' => (new Account)->getConnectionName(),
-            'category_connection' => (new \ESolution\LaravelAccounting\Models\AccountCategory)->getConnectionName(),
-            'service_account_connection' => (new \ESolution\LaravelAccounting\Models\ServiceAccount)->getConnectionName(),
-            'default_connection' => DB::getDefaultConnection(),
-            'shared_master_enabled' => config('accounting.master_data.use_shared_database', false),
-            'master_connection' => config('accounting.master_data.connection'),
-        ]);
+        return DB::connection($this->transactionConnection())->transaction($callback);
     }
 
     protected function transactionConnection(): ?string

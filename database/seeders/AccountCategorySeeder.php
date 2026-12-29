@@ -21,7 +21,7 @@ class AccountCategorySeeder extends Seeder
                 ? AccountCategory::where('category_code', $category['parent_code'])->value('id')
                 : null;
 
-            AccountCategory::updateOrCreate(
+            $this->seedRow(AccountCategory::class,
                 ['category_code' => $category['category_code']],
                 [
                     'parent_id' => $parentId,

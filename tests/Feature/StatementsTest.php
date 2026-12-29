@@ -214,8 +214,43 @@ class StatementsTest extends TestCase
         $this->assertStringNotContainsString('opening_debit', $body);
         $this->assertStringContainsString("' =HYPERLINK", $body);
 
-        // dimension column not in the journal schema yet: rejected, never silently ignored
+        // Unknown project: nothing matches (filter applied, never silently ignored).
         $this->getJson('/api/accounting/statements/profit-or-loss?start_date=2026-01-01&end_date=2026-12-31&project_id=p1')
-            ->assertStatus(422);
+            ->assertOk()->assertJsonPath('data.filters.project_id', 'p1');
+    }
+
+    public function test_dimension_filters_use_the_journal_columns(): void
+    {
+        $post = fn (array $header, array $line, int $amount) => app(JournalService::class)->journalManual($header + [
+            'trx_date' => '2026-08-10',
+            'details' => [
+                $line + ['account_id' => $this->id('110103'), 'type' => 'D', 'amount' => $amount],
+                $line + ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => $amount],
+            ],
+        ]);
+        $post(['branch_id' => 'JKT', 'entity_id' => 'PT-A'], ['project_id' => 'P1', 'cost_center_id' => 'CC1'], 700);
+        $post(['branch_id' => 'SBY'], ['project_id' => 'P2'], 300);
+
+        $revenue = fn (array $filters) => $this->row(app(StatementService::class)->profitOrLoss('2026-08-01', '2026-08-31', filters: $filters), '4101')['amounts']['current'];
+
+        // branch / entity: daily balance table; project / cost centre: journal lines.
+        $this->assertSame('700.00', $revenue(['branch_id' => 'JKT']));
+        $this->assertSame('700.00', $revenue(['entity_id' => 'PT-A']));
+        $this->assertSame('300.00', $revenue(['project_id' => 'P2']));
+        $this->assertSame('700.00', $revenue(['cost_center_id' => 'CC1']));
+        $this->assertSame('1000.00', $revenue([]));
+
+        $this->getJson('/api/accounting/statements/trial-balance?start_date=2026-08-01&end_date=2026-08-31&branch_id=SBY')
+            ->assertOk()->assertJsonPath('data.filters.branch_id', 'SBY');
+    }
+
+    public function test_statement_totals_read_the_daily_balance_table(): void
+    {
+        // Tamper with the daily table only: an unfiltered statement must reflect it (proves the read path).
+        \Illuminate\Support\Facades\DB::table('acc_daily_balances')->where('account_id', $this->id('4101'))
+            ->where('balance_date', '2026-01-10')->update(['credit' => 30001]);
+
+        $pl = app(StatementService::class)->profitOrLoss('2026-01-01', '2026-01-31');
+        $this->assertSame('30001.00', $this->row($pl, '4101')['amounts']['current']);
     }
 }

@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Services\ReportService;
+use ESolution\LaravelAccounting\Support\Dimensions;
 use Illuminate\Http\Request;
 
 class ReportController extends BaseController
@@ -30,7 +31,7 @@ class ReportController extends BaseController
             'end_date' => 'required|date|after_or_equal:start_date',
         ]);
 
-        $data = $this->reportService->generalLedger(
+        $data = $this->reports($request)->generalLedger(
             $request->account_id,
             $request->start_date,
             $request->end_date
@@ -52,7 +53,7 @@ class ReportController extends BaseController
             'month' => 'required|integer|between:1,12',
         ]);
 
-        $data = $this->reportService->trialBalance($request->year, $request->month);
+        $data = $this->reports($request)->trialBalance($request->year, $request->month);
 
         return $this->successResponse('Trial Balance retrieved successfully', $data);
     }
@@ -72,7 +73,7 @@ class ReportController extends BaseController
             'end_date' => 'nullable|required_with:start_date|date|after_or_equal:start_date',
         ]);
 
-        $data = $this->reportService->profitLoss(
+        $data = $this->reports($request)->profitLoss(
             $request->year,
             $request->month,
             $request->start_date,
@@ -95,7 +96,7 @@ class ReportController extends BaseController
             'month' => 'required|integer|between:1,12',
         ]);
 
-        $data = $this->reportService->balanceSheet($request->year, $request->month);
+        $data = $this->reports($request)->balanceSheet($request->year, $request->month);
 
         return $this->successResponse('Balance Sheet retrieved successfully', $data);
     }
@@ -115,8 +116,26 @@ class ReportController extends BaseController
             'end_date' => 'nullable|required_with:start_date|date|after_or_equal:start_date',
         ]);
 
-        $data = $this->reportService->cashFlow($request->year, $request->month, $request->start_date, $request->end_date);
+        $data = $this->reports($request)->cashFlow($request->year, $request->month, $request->start_date, $request->end_date);
 
         return $this->successResponse('Cash Flow retrieved successfully', $data);
+    }
+
+    /**
+     * Report service for the dimension slice in the query (entity_id, branch_id, project_id, cost_center_id;
+     * all optional, each limits every report to that value).
+     */
+    protected function reports(Request $request): ReportService
+    {
+        $request->validate([
+            'entity_id' => 'nullable|string|max:64',
+            'branch_id' => 'nullable|string|max:64',
+            'project_id' => 'nullable|string|max:64',
+            'cost_center_id' => 'nullable|string|max:64',
+        ]);
+
+        $filters = Dimensions::filters($request->query());
+
+        return $filters === [] ? $this->reportService : $this->reportService->filtered($filters);
     }
 }

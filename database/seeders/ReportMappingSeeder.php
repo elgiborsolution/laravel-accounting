@@ -30,7 +30,7 @@ class ReportMappingSeeder extends Seeder
             $categoryAccounts = $accountsByCategory->get($category->id, collect())->values();
 
             foreach ($categoryAccounts as $index => $account) {
-                ReportMapping::updateOrCreate(
+                $this->seedRow(ReportMapping::class,
                     ['account_id' => $account->id],
                     [
                         'report_type' => $mapping['report_type'],
