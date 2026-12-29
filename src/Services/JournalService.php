@@ -153,9 +153,10 @@ class JournalService
                     continue;
                 }
 
+                // Dynamic lines take the caller's account; others resolve through account roles (scoped overrides first).
                 $accountId = ($mapping->is_dynamic && isset($item['account_id']))
                     ? $item['account_id']
-                    : $mapping->account_id;
+                    : app(AccountRoleService::class)->accountForMapping($mapping, $this->roleContext($data, $item));
 
                 if (! $accountId) {
                     throw new InvalidJournalLineException("Account mapping required but account_id not provided for dynamic key: {$mappingKey}");
@@ -631,5 +632,19 @@ class JournalService
     protected function transactionConnection(): ?string
     {
         return app(AccountingConnectionResolver::class)->resolveTransactionDataConnection();
+    }
+
+    /** Role override context of a mapping line: entity/branch from the journal, counterparty/product from the line or journal. */
+    protected function roleContext(array $data, array $item): array
+    {
+        $context = [];
+        foreach (['entity_id', 'branch_id', 'counterparty_id', 'product_id'] as $field) {
+            $value = $item[$field] ?? $data[$field] ?? null;
+            if (is_scalar($value) && (string) $value !== '') {
+                $context[$field] = (string) $value;
+            }
+        }
+
+        return $context;
     }
 }

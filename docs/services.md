@@ -10,9 +10,7 @@ All account examples below refer to leaf posting accounts. Hierarchy belongs to 
 
 - Service codes: [`src/Enums/AccountingServiceCode.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Enums/AccountingServiceCode.php)
 - Default service registry: [`src/Support/ServiceCatalog.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceCatalog.php)
-- Default mapping templates: [`src/Support/ServiceAccountTemplateRegistry.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceAccountTemplateRegistry.php)
-- Seeder for services: [`database/seeders/DefaultAccountingServicesSeeder.php`](/c:/laragon/www/package-custom/laravel-accounting/database/seeders/DefaultAccountingServicesSeeder.php)
-- Seeder for mappings: [`database/seeders/DefaultServiceAccountMappingsSeeder.php`](/c:/laragon/www/package-custom/laravel-accounting/database/seeders/DefaultServiceAccountMappingsSeeder.php)
+- Default mapping lines (5.0, by account role): [`database/seeders/data/coa/services.php`](../database/seeders/data/coa/services.php), installed by `AccountingSeeder` / `accounting:coa:seed`; the current line list per service is in [coa.md](coa.md#services-and-mapping-lines). The per-service sections below describe the 4.x templates.
 
 ## How To Read The Templates
 
@@ -585,6 +583,8 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ## CLOSING
 
 ### `MONTH_END_CLOSING`
+
+Deprecated in 5.0 and no longer seeded (month closing posts no journal; the year-end close uses `ClosingService`).
 
 - Service code: `MONTH_END_CLOSING`
 - Description: Month-end closing transaction.

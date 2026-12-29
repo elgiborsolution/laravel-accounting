@@ -2,10 +2,12 @@
 
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
 use ElgiborSolution\Support\Http\PackageRoutes;
 use Illuminate\Support\Facades\Route;
 
@@ -59,6 +61,22 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('balance-sheet', [ReportController::class, 'balanceSheet'])->name($name('reports.balance-sheet'));
         Route::get('cash-flow', [ReportController::class, 'cashFlow'])->name($name('reports.cash-flow'));
     });
+
+    // SAK statements (5.0); format=csv additionally checks reports.export in the controller
+    Route::prefix($prefix.'statements')->middleware($can('reports.view'))->group(function () use ($name) {
+        Route::get('/', [StatementController::class, 'index'])->name($name('statements.index'));
+        Route::get('financial-position', [StatementController::class, 'financialPosition'])->name($name('statements.financial-position'));
+        Route::get('profit-or-loss', [StatementController::class, 'profitOrLoss'])->name($name('statements.profit-or-loss'));
+        Route::get('changes-in-equity', [StatementController::class, 'changesInEquity'])->name($name('statements.changes-in-equity'));
+        Route::get('cash-flow', [StatementController::class, 'cashFlow'])->name($name('statements.cash-flow'));
+        Route::get('trial-balance', [StatementController::class, 'trialBalance'])->name($name('statements.trial-balance'));
+        Route::get('general-ledger', [StatementController::class, 'generalLedger'])->name($name('statements.general-ledger'));
+        Route::get('general-journal', [StatementController::class, 'generalJournal'])->name($name('statements.general-journal'));
+    });
+
+    // Account roles (Pemetaan Akun)
+    Route::get($prefix.'account-roles', [AccountRoleController::class, 'index'])->name($name('account-roles.index'))->middleware($can('roles.view'));
+    Route::put($prefix.'account-roles/{role}', [AccountRoleController::class, 'update'])->name($name('account-roles.update'))->middleware($can('roles.edit'));
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.

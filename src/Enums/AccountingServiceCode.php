@@ -14,6 +14,8 @@ enum AccountingServiceCode: string
 
     case PURCHASE_CASH = 'PURCHASE_CASH';
     case PURCHASE_CREDIT = 'PURCHASE_CREDIT';
+    case PURCHASE_CASH_VAT = 'PURCHASE_CASH_VAT';
+    case PURCHASE_CREDIT_VAT = 'PURCHASE_CREDIT_VAT';
     case PURCHASE_RETURN = 'PURCHASE_RETURN';
 
     case STOCK_OPENING = 'STOCK_OPENING';
@@ -51,6 +53,7 @@ enum AccountingServiceCode: string
     case VAT_PAYMENT = 'VAT_PAYMENT';
     case TAX_PAYMENT = 'TAX_PAYMENT';
 
+    /** @deprecated 5.0: no longer seeded (closed P&L into Ikhtisar Laba Rugi every month, breaking YTD P&L). */
     case MONTH_END_CLOSING = 'MONTH_END_CLOSING';
     case YEAR_END_CLOSING = 'YEAR_END_CLOSING';
 }

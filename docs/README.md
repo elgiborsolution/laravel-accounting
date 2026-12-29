@@ -17,7 +17,7 @@ This documentation is the main technical reference for the package. It now uses 
 
 - Facade: `Accounting`
 - Service classes: `AccountingService`, `JournalService`, `CoaService`, `MappingService`, `ClosingService`, `ReportService`
-- Support registries: `ServiceCatalog`, `ServiceAccountTemplateRegistry`
+- Support registries: `ServiceCatalog`; CoA templates `Support\Coa\CoaTemplate` / `CoaInstaller`; roles `AccountRoleService` (see [coa.md](coa.md))
 - Models: `AccountCategory`, `Account`, `Service`, `ServiceAccount`, `JournalEntry`, `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `ReportMapping`
 - Enums: `AccountingServiceCode`, `JournalStatus`, `NormalBalance`, `ReportType`
 - Traits: `ApiResponse`, `HasUuid`

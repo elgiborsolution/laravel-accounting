@@ -174,14 +174,10 @@ Public methods:
 - `find(string|AccountingServiceCode $service)`
 - `normalizeCode(string|AccountingServiceCode $service)`
 
-### `ServiceAccountTemplateRegistry`
+### CoA templates and roles (5.0)
 
-File: [`src/Support/ServiceAccountTemplateRegistry.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceAccountTemplateRegistry.php)
-
-Public methods:
-
-- `all()`
-- `forService(string|AccountingServiceCode $serviceCode)`
+`ServiceAccountTemplateRegistry` was removed in 5.0. Templates, roles and service lines: [coa.md](coa.md)
+(`Support\Coa\CoaTemplate`, `Support\Coa\CoaInstaller`, `Services\AccountRoleService`, `Services\StatementService`).
 
 ## HTTP API Reference
 

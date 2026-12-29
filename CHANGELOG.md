@@ -4,6 +4,37 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.0
+
+### Breaking
+See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
+- `AccountingSeeder` installs the Indonesian standard CoA template and refuses a 4.x chart unless `allow_legacy`.
+- `Account` attributes are validated on save (type, normal balance, class, hierarchy).
+- Config `cash_flow` removed: cash flow classification comes from account `cash_flow_tag` / `cash_flow_activity`.
+- `ServiceAccountTemplateRegistry` removed; `MONTH_END_CLOSING` no longer seeded; VAT service names without rate.
+- 4.x seed names use SAK terms (Liabilitas, Utang, Beban Pokok Penjualan, Saldo Laba).
+- Year-end close posts into the `saldo_laba` role (config code is the fallback).
+
+### Added
+- Explicit account classification columns (`account_type`, `normal_balance`, `is_contra`, `current_class`,
+  `cash_flow_activity`, `cash_flow_tag`, `expense_function`, `expense_nature`, `oci_recycle`, `fiscal_treatment`,
+  `fiscal_line`, `psak118_category`, `sak_tiers`, `template_key`) and account hierarchy via `parent_id`;
+  non-destructive backfill for 4.x data.
+- CoA templates for industry (dagang, jasa, manufaktur) x entity (PT, CV, UD, koperasi) x tier (SAK Indonesia,
+  SAK EP, SAK EMKM), Indonesian and English (`lang/`), `accounting:coa:seed`, `AccountingSeeder::withOptions()`.
+- Account roles with entity / branch / counterparty / product overrides (`AccountRoleService`,
+  `Contracts\AccountRoleResolver`, `GET/PUT account-roles`); service lines reference roles.
+- Services `PURCHASE_CASH_VAT`, `PURCHASE_CREDIT_VAT`; `STOCK_TRANSFER` mapping lines; separate cash and bank roles.
+- SAK statements (`StatementService`, `statements/*`): Laporan Posisi Keuangan, Laporan Laba Rugi dan Penghasilan
+  Komprehensif Lain, Laporan Perubahan Ekuitas, Laporan Arus Kas (indirect and direct), Neraca Saldo, Buku Besar
+  (paginated, running balance), Jurnal Umum; comparative column; per-tier statement set; JSON and CSV.
+- `accounting:coa:migrate --map=file.csv` and the 4.x seed map `database/seeders/data/coa/legacy-4x-map.csv`.
+- Optional income summary (Ikhtisar Laba Rugi) in the year-end close (`accounting.closing.use_income_summary`).
+- `docs/coa.md`.
+
+### Deprecated
+- `reports/*` endpoints and `ReportService` (use `statements/*`); 4.x flat seeders; `AccountingServiceCode::MONTH_END_CLOSING`.
+
 ## [4.0.0] - 2026-12-26
 
 ### Breaking

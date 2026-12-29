@@ -39,6 +39,18 @@ class AccountingService
         return app(ReportService::class);
     }
 
+    /** Account roles (Pemetaan Akun): resolve, assign, missingRequired(). */
+    public function roles(): AccountRoleService
+    {
+        return app(AccountRoleService::class);
+    }
+
+    /** SAK financial statements, Neraca Saldo, Buku Besar, Jurnal Umum. */
+    public function statements(): StatementService
+    {
+        return app(StatementService::class);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));

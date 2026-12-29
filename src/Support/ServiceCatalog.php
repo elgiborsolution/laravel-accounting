@@ -39,8 +39,8 @@ class ServiceCatalog
     public function salesVat(): array
     {
         return [
-            $this->definition(AccountingServiceCode::SALES_CASH_VAT, 'Cash Sales with VAT 11%', 'SALES', 'Records cash sales that include output VAT at 11%, recognize cost of goods sold, and reduce inventory.'),
-            $this->definition(AccountingServiceCode::SALES_CREDIT_VAT, 'Credit Sales with VAT 11%', 'SALES', 'Records credit sales that include output VAT at 11%, recognize receivables, cost of goods sold, and inventory reduction.'),
+            $this->definition(AccountingServiceCode::SALES_CASH_VAT, 'Cash Sales with VAT', 'SALES', 'Records cash sales that include output VAT, recognize cost of goods sold, and reduce inventory.'),
+            $this->definition(AccountingServiceCode::SALES_CREDIT_VAT, 'Credit Sales with VAT', 'SALES', 'Records credit sales that include output VAT, recognize receivables, cost of goods sold, and inventory reduction.'),
         ];
     }
 
@@ -49,6 +49,8 @@ class ServiceCatalog
         return [
             $this->definition(AccountingServiceCode::PURCHASE_CASH, 'Cash Purchase', 'PURCHASE', 'Records purchases settled immediately using cash or bank funds.'),
             $this->definition(AccountingServiceCode::PURCHASE_CREDIT, 'Credit Purchase', 'PURCHASE', 'Records supplier purchases that create payable balances.'),
+            $this->definition(AccountingServiceCode::PURCHASE_CASH_VAT, 'Cash Purchase with VAT', 'PURCHASE', 'Records cash purchases with creditable input VAT.'),
+            $this->definition(AccountingServiceCode::PURCHASE_CREDIT_VAT, 'Credit Purchase with VAT', 'PURCHASE', 'Records credit purchases with creditable input VAT and trade payables.'),
             $this->definition(AccountingServiceCode::PURCHASE_RETURN, 'Purchase Return', 'PURCHASE', 'Records returned goods to vendors and reverses related purchase value.'),
         ];
     }
@@ -131,7 +133,6 @@ class ServiceCatalog
     public function closing(): array
     {
         return [
-            $this->definition(AccountingServiceCode::MONTH_END_CLOSING, 'Month End Closing', 'CLOSING', 'Records accounting adjustments and transfers required during monthly closing.'),
             $this->definition(AccountingServiceCode::YEAR_END_CLOSING, 'Year End Closing', 'CLOSING', 'Records year-end closing entries including retained earnings transfer.'),
         ];
     }

@@ -31,18 +31,6 @@ parameters:
 			path: src/Http/Controllers/Api/AccountCategoryController.php
 
 		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$category_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Http/Controllers/Api/AccountController.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\|Illuminate\\Database\\Eloquent\\Collection\<int, ESolution\\LaravelAccounting\\Models\\Account\>\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 3
-			path: src/Http/Controllers/Api/AccountController.php
-
-		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\FiscalYearClosing\:\:\$fiscal_year\.$#'
 			identifier: property.notFound
 			count: 1
@@ -151,54 +139,6 @@ parameters:
 			path: src/Models/JournalEntryDetail.php
 
 		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$category_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$is_postable\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\AccountCategory\:\:\$category_code\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\AccountCategory\:\:\$category_name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\AccountCategory\:\:\$parent_id\.$#'
-			identifier: property.notFound
-			count: 4
-			path: src/Repositories/AccountCategoryRepository.php
-
-		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\AccountCategory\:\:\$report_type\.$#'
 			identifier: property.notFound
 			count: 1
@@ -219,14 +159,8 @@ parameters:
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),mixed\>\:\:map\(\) contains unresolvable type\.$#'
 			identifier: argument.unresolvableType
-			count: 3
+			count: 2
 			path: src/Repositories/AccountCategoryRepository.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$category_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Repositories/AccountRepository.php
 
 		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\JournalEntry\:\:\$reversal_of_id\.$#'
@@ -257,30 +191,6 @@ parameters:
 			identifier: closure.unusedUse
 			count: 1
 			path: src/Services/AccountBalanceService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\AccountCategory\:\:\$category_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Services/AccountCategoryTreeService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$category_id\.$#'
-			identifier: property.notFound
-			count: 5
-			path: src/Services/ClosingService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$is_postable\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Services/ClosingService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Services/ClosingService.php
 
 		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\FiscalPeriod\:\:\$is_closed\.$#'
@@ -361,24 +271,6 @@ parameters:
 			path: src/Services/ClosingService.php
 
 		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$code\.$#'
-			identifier: property.notFound
-			count: 2
-			path: src/Services/JournalService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$is_postable\.$#'
-			identifier: property.notFound
-			count: 2
-			path: src/Services/JournalService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 2
-			path: src/Services/JournalService.php
-
-		-
 			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\FiscalPeriod\:\:\$is_closed\.$#'
 			identifier: property.notFound
 			count: 1
@@ -443,12 +335,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: src/Services/JournalService.php
-
-		-
-			message: '#^Access to an undefined property ESolution\\LaravelAccounting\\Models\\Account\:\:\$category_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/Services/ReportService.php
 
 		-
 			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'

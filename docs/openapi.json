@@ -73,8 +73,29 @@
         "schemas": {
             "Account": {
                 "properties": {
+                    "account_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "cash_flow_activity": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "cash_flow_tag": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "category_id": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "code": {
                         "type": "string"
@@ -86,17 +107,65 @@
                             "null"
                         ]
                     },
+                    "current_class": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expense_function": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expense_nature": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fiscal_line": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fiscal_treatment": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "id": {
                         "type": "string"
+                    },
+                    "is_contra": {
+                        "type": "boolean"
                     },
                     "is_postable": {
                         "type": "boolean"
                     },
                     "level": {
-                        "type": "integer"
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "normal_balance": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "oci_recycle": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
                     },
                     "parent_id": {
                         "type": [
@@ -104,8 +173,21 @@
                             "null"
                         ]
                     },
+                    "psak118_category": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sak_tiers": {},
                     "status": {
                         "type": "boolean"
+                    },
+                    "template_key": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "updated_at": {
                         "format": "date-time",
@@ -125,13 +207,34 @@
                     "is_postable",
                     "status",
                     "created_at",
-                    "updated_at"
+                    "updated_at",
+                    "account_type",
+                    "normal_balance",
+                    "is_contra",
+                    "current_class",
+                    "cash_flow_activity",
+                    "cash_flow_tag",
+                    "expense_function",
+                    "expense_nature",
+                    "oci_recycle",
+                    "fiscal_treatment",
+                    "fiscal_line",
+                    "psak118_category",
+                    "sak_tiers",
+                    "template_key"
                 ],
                 "title": "Account",
                 "type": "object"
             },
             "AccountCategory": {
                 "properties": {
+                    "account_defaults": {
+                        "additionalProperties": {},
+                        "type": [
+                            "object",
+                            "null"
+                        ]
+                    },
                     "category_code": {
                         "type": "string"
                     },
@@ -184,7 +287,8 @@
                     "status",
                     "created_at",
                     "updated_at",
-                    "parent_id"
+                    "parent_id",
+                    "account_defaults"
                 ],
                 "title": "AccountCategory",
                 "type": "object"
@@ -388,6 +492,227 @@
     },
     "openapi": "3.1.2",
     "paths": {
+        "/api/accounting/account-roles": {
+            "get": {
+                "description": "Requires permission: `Accounting.Roles.View`.",
+                "operationId": "account-roles.index",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "missing_required": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "roles": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "account_id": {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            },
+                                                            "overrides": {
+                                                                "items": {
+                                                                    "additionalProperties": {},
+                                                                    "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                            },
+                                                            "required": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "role": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "role",
+                                                            "label",
+                                                            "type",
+                                                            "required",
+                                                            "account_id",
+                                                            "overrides"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "roles",
+                                                "missing_required"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Every role with its default account, overrides, and the required roles still unmapped",
+                "tags": [
+                    "AccountRole"
+                ],
+                "x-permission": "Accounting.Roles.View"
+            }
+        },
+        "/api/accounting/account-roles/{role}": {
+            "put": {
+                "description": "Requires permission: `Accounting.Roles.Edit`.",
+                "operationId": "account-roles.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "role",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "account_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "scope_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "scope_type": {
+                                        "enum": [
+                                            "product",
+                                            "counterparty",
+                                            "branch",
+                                            "entity",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "account_id"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "role": {
+                                                    "type": "string"
+                                                },
+                                                "scope_id": {
+                                                    "type": "string"
+                                                },
+                                                "scope_type": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "role",
+                                                "scope_type",
+                                                "scope_id",
+                                                "account_id"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Map a role (default or scoped override) to an account; account_id null removes the mapping.\nChanging the default also moves service mapping lines that still point at the previous default",
+                "tags": [
+                    "AccountRole"
+                ],
+                "x-permission": "Accounting.Roles.Edit"
+            }
+        },
         "/api/accounting/accounts": {
             "get": {
                 "description": "Requires permission: `Accounting.Accounts.View`.",
@@ -476,12 +801,177 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "account_type": {
+                                        "enum": [
+                                            "asset",
+                                            "liability",
+                                            "equity",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_activity": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_tag": {
+                                        "enum": [
+                                            "cash",
+                                            "receivables",
+                                            "inventories",
+                                            "advances_to_suppliers",
+                                            "prepayments",
+                                            "vat",
+                                            "taxes",
+                                            "other_current_assets",
+                                            "payables",
+                                            "contract_liabilities",
+                                            "accruals",
+                                            "employee_benefits",
+                                            "other_current_liabilities",
+                                            "deferred_tax",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "employee_expense",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "interest_income",
+                                            "interest_expense",
+                                            "income_tax",
+                                            "fx",
+                                            "fixed_assets",
+                                            "intangible_assets",
+                                            "investments",
+                                            "deposits",
+                                            "other_investing",
+                                            "borrowings",
+                                            "lease_liabilities",
+                                            "equity",
+                                            "dividends",
+                                            "retained_earnings",
+                                            "oci",
+                                            "other_financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "category_id": {
                                         "type": "string"
                                     },
                                     "code": {
                                         "maxLength": 30,
                                         "type": "string"
+                                    },
+                                    "current_class": {
+                                        "enum": [
+                                            "lancar",
+                                            "tidak_lancar",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_function": {
+                                        "enum": [
+                                            "cost_of_sales",
+                                            "selling",
+                                            "general_admin",
+                                            "other",
+                                            "finance",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_nature": {
+                                        "enum": [
+                                            "changes_in_inventories",
+                                            "raw_materials",
+                                            "employee_benefits",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "rent",
+                                            "utilities",
+                                            "marketing",
+                                            "professional_fees",
+                                            "taxes_levies",
+                                            "finance_costs",
+                                            "income_tax",
+                                            "other",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_line": {
+                                        "enum": [
+                                            "peredaran_usaha",
+                                            "harga_pokok_penjualan",
+                                            "biaya_usaha_lainnya",
+                                            "penghasilan_dari_luar_usaha",
+                                            "biaya_dari_luar_usaha",
+                                            "penghasilan_final",
+                                            "pajak_penghasilan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_treatment": {
+                                        "enum": [
+                                            "taxable",
+                                            "final_income",
+                                            "non_taxable_income",
+                                            "deductible",
+                                            "non_deductible",
+                                            "timing",
+                                            "partial",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_contra": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
                                     },
                                     "is_postable": {
                                         "type": [
@@ -492,6 +982,58 @@
                                     "name": {
                                         "maxLength": 200,
                                         "type": "string"
+                                    },
+                                    "normal_balance": {
+                                        "enum": [
+                                            "debit",
+                                            "credit",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "oci_recycle": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "parent_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "psak118_category": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            "income_tax",
+                                            "discontinued",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "sak_tiers": {
+                                        "items": {
+                                            "enum": [
+                                                "sak_indonesia",
+                                                "sak_ep",
+                                                "sak_emkm"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
                                     },
                                     "status": {
                                         "type": [
@@ -744,6 +1286,84 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "account_type": {
+                                        "enum": [
+                                            "asset",
+                                            "liability",
+                                            "equity",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_activity": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_tag": {
+                                        "enum": [
+                                            "cash",
+                                            "receivables",
+                                            "inventories",
+                                            "advances_to_suppliers",
+                                            "prepayments",
+                                            "vat",
+                                            "taxes",
+                                            "other_current_assets",
+                                            "payables",
+                                            "contract_liabilities",
+                                            "accruals",
+                                            "employee_benefits",
+                                            "other_current_liabilities",
+                                            "deferred_tax",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "employee_expense",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "interest_income",
+                                            "interest_expense",
+                                            "income_tax",
+                                            "fx",
+                                            "fixed_assets",
+                                            "intangible_assets",
+                                            "investments",
+                                            "deposits",
+                                            "other_investing",
+                                            "borrowings",
+                                            "lease_liabilities",
+                                            "equity",
+                                            "dividends",
+                                            "retained_earnings",
+                                            "oci",
+                                            "other_financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "category_id": {
                                         "type": [
                                             "string",
@@ -757,6 +1377,93 @@
                                             "null"
                                         ]
                                     },
+                                    "current_class": {
+                                        "enum": [
+                                            "lancar",
+                                            "tidak_lancar",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_function": {
+                                        "enum": [
+                                            "cost_of_sales",
+                                            "selling",
+                                            "general_admin",
+                                            "other",
+                                            "finance",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_nature": {
+                                        "enum": [
+                                            "changes_in_inventories",
+                                            "raw_materials",
+                                            "employee_benefits",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "rent",
+                                            "utilities",
+                                            "marketing",
+                                            "professional_fees",
+                                            "taxes_levies",
+                                            "finance_costs",
+                                            "income_tax",
+                                            "other",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_line": {
+                                        "enum": [
+                                            "peredaran_usaha",
+                                            "harga_pokok_penjualan",
+                                            "biaya_usaha_lainnya",
+                                            "penghasilan_dari_luar_usaha",
+                                            "biaya_dari_luar_usaha",
+                                            "penghasilan_final",
+                                            "pajak_penghasilan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_treatment": {
+                                        "enum": [
+                                            "taxable",
+                                            "final_income",
+                                            "non_taxable_income",
+                                            "deductible",
+                                            "non_deductible",
+                                            "timing",
+                                            "partial",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_contra": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
                                     "is_postable": {
                                         "type": [
                                             "boolean",
@@ -767,6 +1474,58 @@
                                         "maxLength": 200,
                                         "type": [
                                             "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "normal_balance": {
+                                        "enum": [
+                                            "debit",
+                                            "credit",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "oci_recycle": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "parent_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "psak118_category": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            "income_tax",
+                                            "discontinued",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "sak_tiers": {
+                                        "items": {
+                                            "enum": [
+                                                "sak_indonesia",
+                                                "sak_ep",
+                                                "sak_emkm"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
                                             "null"
                                         ]
                                     },
@@ -3289,6 +4048,1066 @@
                 "x-permission": "Accounting.Services.Edit"
             }
         },
+        "/api/accounting/statements": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "tier",
+                        "schema": {
+                            "enum": [
+                                "sak_indonesia",
+                                "sak_ep",
+                                "sak_emkm",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "statements": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "title"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "tier",
+                                                "statements"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Statement set required for a reporting tier",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/cash-flow": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.cash-flow",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "method": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "method",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Arus Kas, indirect (default) or direct method, classified from account cash-flow tags",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/changes-in-equity": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.changes-in-equity",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "components": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "label"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "components",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Perubahan Ekuitas for a period (components: modal, saldo laba, PKL)",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/financial-position": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.financial-position",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "tier",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Posisi Keuangan as of a date, with a comparative column (default: end of the previous fiscal year)",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/general-journal": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.general-journal",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "meta": {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "per_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total": {
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "per_page",
+                                                        "total",
+                                                        "last_page"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "properties": {
+                                                        "credit": {
+                                                            "type": "string"
+                                                        },
+                                                        "debit": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "debit",
+                                                        "credit"
+                                                    ],
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "rows",
+                                                "totals",
+                                                "meta"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Jurnal Umum: posted journals with their lines, paginated",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/general-ledger": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.general-ledger",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "account": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "closing_balance": {
+                                                    "type": "string"
+                                                },
+                                                "meta": {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "per_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total": {
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "per_page",
+                                                        "total",
+                                                        "last_page"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "opening_balance": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "account",
+                                                "opening_balance",
+                                                "closing_balance",
+                                                "rows",
+                                                "meta"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Buku Besar of one account (headers include their sub-accounts), paginated with a running balance",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/profit-or-loss": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.profit-or-loss",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "tier",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Laba Rugi dan Penghasilan Komprehensif Lain (SAK EMKM: Laporan Laba Rugi) for a period",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/statements/trial-balance": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.trial-balance",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "properties": {
+                                                        "is_balanced": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "is_balanced"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Neraca Saldo: saldo awal, mutasi debit, mutasi kredit, saldo akhir per account",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/account-roles": {
+            "get": {
+                "description": "Requires permission: `Accounting.Roles.View`.",
+                "operationId": "tenant.account-roles.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "missing_required": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "roles": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "account_id": {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            },
+                                                            "overrides": {
+                                                                "items": {
+                                                                    "additionalProperties": {},
+                                                                    "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                            },
+                                                            "required": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "role": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "role",
+                                                            "label",
+                                                            "type",
+                                                            "required",
+                                                            "account_id",
+                                                            "overrides"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                }
+                                            },
+                                            "required": [
+                                                "roles",
+                                                "missing_required"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Every role with its default account, overrides, and the required roles still unmapped",
+                "tags": [
+                    "AccountRole"
+                ],
+                "x-permission": "Accounting.Roles.View"
+            }
+        },
+        "/api/accounting/{tenantId}/account-roles/{role}": {
+            "put": {
+                "description": "Requires permission: `Accounting.Roles.Edit`.",
+                "operationId": "tenant.account-roles.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "role",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "account_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "scope_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "scope_type": {
+                                        "enum": [
+                                            "product",
+                                            "counterparty",
+                                            "branch",
+                                            "entity",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "account_id"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "account_id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "role": {
+                                                    "type": "string"
+                                                },
+                                                "scope_id": {
+                                                    "type": "string"
+                                                },
+                                                "scope_type": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "role",
+                                                "scope_type",
+                                                "scope_id",
+                                                "account_id"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Map a role (default or scoped override) to an account; account_id null removes the mapping.\nChanging the default also moves service mapping lines that still point at the previous default",
+                "tags": [
+                    "AccountRole"
+                ],
+                "x-permission": "Accounting.Roles.Edit"
+            }
+        },
         "/api/accounting/{tenantId}/accounts": {
             "get": {
                 "description": "Requires permission: `Accounting.Accounts.View`.",
@@ -3390,12 +5209,177 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "account_type": {
+                                        "enum": [
+                                            "asset",
+                                            "liability",
+                                            "equity",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_activity": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_tag": {
+                                        "enum": [
+                                            "cash",
+                                            "receivables",
+                                            "inventories",
+                                            "advances_to_suppliers",
+                                            "prepayments",
+                                            "vat",
+                                            "taxes",
+                                            "other_current_assets",
+                                            "payables",
+                                            "contract_liabilities",
+                                            "accruals",
+                                            "employee_benefits",
+                                            "other_current_liabilities",
+                                            "deferred_tax",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "employee_expense",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "interest_income",
+                                            "interest_expense",
+                                            "income_tax",
+                                            "fx",
+                                            "fixed_assets",
+                                            "intangible_assets",
+                                            "investments",
+                                            "deposits",
+                                            "other_investing",
+                                            "borrowings",
+                                            "lease_liabilities",
+                                            "equity",
+                                            "dividends",
+                                            "retained_earnings",
+                                            "oci",
+                                            "other_financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "category_id": {
                                         "type": "string"
                                     },
                                     "code": {
                                         "maxLength": 30,
                                         "type": "string"
+                                    },
+                                    "current_class": {
+                                        "enum": [
+                                            "lancar",
+                                            "tidak_lancar",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_function": {
+                                        "enum": [
+                                            "cost_of_sales",
+                                            "selling",
+                                            "general_admin",
+                                            "other",
+                                            "finance",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_nature": {
+                                        "enum": [
+                                            "changes_in_inventories",
+                                            "raw_materials",
+                                            "employee_benefits",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "rent",
+                                            "utilities",
+                                            "marketing",
+                                            "professional_fees",
+                                            "taxes_levies",
+                                            "finance_costs",
+                                            "income_tax",
+                                            "other",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_line": {
+                                        "enum": [
+                                            "peredaran_usaha",
+                                            "harga_pokok_penjualan",
+                                            "biaya_usaha_lainnya",
+                                            "penghasilan_dari_luar_usaha",
+                                            "biaya_dari_luar_usaha",
+                                            "penghasilan_final",
+                                            "pajak_penghasilan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_treatment": {
+                                        "enum": [
+                                            "taxable",
+                                            "final_income",
+                                            "non_taxable_income",
+                                            "deductible",
+                                            "non_deductible",
+                                            "timing",
+                                            "partial",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_contra": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
                                     },
                                     "is_postable": {
                                         "type": [
@@ -3406,6 +5390,58 @@
                                     "name": {
                                         "maxLength": 200,
                                         "type": "string"
+                                    },
+                                    "normal_balance": {
+                                        "enum": [
+                                            "debit",
+                                            "credit",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "oci_recycle": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "parent_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "psak118_category": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            "income_tax",
+                                            "discontinued",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "sak_tiers": {
+                                        "items": {
+                                            "enum": [
+                                                "sak_indonesia",
+                                                "sak_ep",
+                                                "sak_emkm"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
                                     },
                                     "status": {
                                         "type": [
@@ -3685,6 +5721,84 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "account_type": {
+                                        "enum": [
+                                            "asset",
+                                            "liability",
+                                            "equity",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_activity": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "cash_flow_tag": {
+                                        "enum": [
+                                            "cash",
+                                            "receivables",
+                                            "inventories",
+                                            "advances_to_suppliers",
+                                            "prepayments",
+                                            "vat",
+                                            "taxes",
+                                            "other_current_assets",
+                                            "payables",
+                                            "contract_liabilities",
+                                            "accruals",
+                                            "employee_benefits",
+                                            "other_current_liabilities",
+                                            "deferred_tax",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "revenue",
+                                            "cost_of_revenue",
+                                            "employee_expense",
+                                            "operating_expense",
+                                            "other_income",
+                                            "other_expense",
+                                            "interest_income",
+                                            "interest_expense",
+                                            "income_tax",
+                                            "fx",
+                                            "fixed_assets",
+                                            "intangible_assets",
+                                            "investments",
+                                            "deposits",
+                                            "other_investing",
+                                            "borrowings",
+                                            "lease_liabilities",
+                                            "equity",
+                                            "dividends",
+                                            "retained_earnings",
+                                            "oci",
+                                            "other_financing",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "category_id": {
                                         "type": [
                                             "string",
@@ -3698,6 +5812,93 @@
                                             "null"
                                         ]
                                     },
+                                    "current_class": {
+                                        "enum": [
+                                            "lancar",
+                                            "tidak_lancar",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_function": {
+                                        "enum": [
+                                            "cost_of_sales",
+                                            "selling",
+                                            "general_admin",
+                                            "other",
+                                            "finance",
+                                            "income_tax",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "expense_nature": {
+                                        "enum": [
+                                            "changes_in_inventories",
+                                            "raw_materials",
+                                            "employee_benefits",
+                                            "depreciation",
+                                            "amortisation",
+                                            "impairment",
+                                            "rent",
+                                            "utilities",
+                                            "marketing",
+                                            "professional_fees",
+                                            "taxes_levies",
+                                            "finance_costs",
+                                            "income_tax",
+                                            "other",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_line": {
+                                        "enum": [
+                                            "peredaran_usaha",
+                                            "harga_pokok_penjualan",
+                                            "biaya_usaha_lainnya",
+                                            "penghasilan_dari_luar_usaha",
+                                            "biaya_dari_luar_usaha",
+                                            "penghasilan_final",
+                                            "pajak_penghasilan",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_treatment": {
+                                        "enum": [
+                                            "taxable",
+                                            "final_income",
+                                            "non_taxable_income",
+                                            "deductible",
+                                            "non_deductible",
+                                            "timing",
+                                            "partial",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_contra": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
                                     "is_postable": {
                                         "type": [
                                             "boolean",
@@ -3708,6 +5909,58 @@
                                         "maxLength": 200,
                                         "type": [
                                             "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "normal_balance": {
+                                        "enum": [
+                                            "debit",
+                                            "credit",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "oci_recycle": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "parent_id": {
+                                        "format": "uuid",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "psak118_category": {
+                                        "enum": [
+                                            "operating",
+                                            "investing",
+                                            "financing",
+                                            "income_tax",
+                                            "discontinued",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "sak_tiers": {
+                                        "items": {
+                                            "enum": [
+                                                "sak_indonesia",
+                                                "sak_ep",
+                                                "sak_emkm"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "type": [
+                                            "array",
                                             "null"
                                         ]
                                     },
@@ -3772,7 +6025,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_40",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_50",
                 "parameters": [
                     {
                         "in": "path",
@@ -4340,7 +6593,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_34",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_44",
                 "parameters": [
                     {
                         "in": "path",
@@ -6027,7 +8280,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_46",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_56",
                 "parameters": [
                     {
                         "in": "path",
@@ -6396,6 +8649,913 @@
                     "Service"
                 ],
                 "x-permission": "Accounting.Services.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/statements": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "tier",
+                        "schema": {
+                            "enum": [
+                                "sak_indonesia",
+                                "sak_ep",
+                                "sak_emkm",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "statements": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "title"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "tier",
+                                                "statements"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Statement set required for a reporting tier",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/cash-flow": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.cash-flow",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "method": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "method",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Arus Kas, indirect (default) or direct method, classified from account cash-flow tags",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/changes-in-equity": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.changes-in-equity",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "components": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "label"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "components",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Perubahan Ekuitas for a period (components: modal, saldo laba, PKL)",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/financial-position": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.financial-position",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "tier",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Posisi Keuangan as of a date, with a comparative column (default: end of the previous fiscal year)",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/general-journal": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.general-journal",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "meta": {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "per_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total": {
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "per_page",
+                                                        "total",
+                                                        "last_page"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "properties": {
+                                                        "credit": {
+                                                            "type": "string"
+                                                        },
+                                                        "debit": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "debit",
+                                                        "credit"
+                                                    ],
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "rows",
+                                                "totals",
+                                                "meta"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Jurnal Umum: posted journals with their lines, paginated",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/general-ledger": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.general-ledger",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "account": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "closing_balance": {
+                                                    "type": "string"
+                                                },
+                                                "meta": {
+                                                    "properties": {
+                                                        "current_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "last_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "per_page": {
+                                                            "type": "integer"
+                                                        },
+                                                        "total": {
+                                                            "type": "integer"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "current_page",
+                                                        "per_page",
+                                                        "total",
+                                                        "last_page"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "opening_balance": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "account",
+                                                "opening_balance",
+                                                "closing_balance",
+                                                "rows",
+                                                "meta"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Buku Besar of one account (headers include their sub-accounts), paginated with a running balance",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/profit-or-loss": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.profit-or-loss",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tier": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "tier",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Laba Rugi dan Penghasilan Komprehensif Lain (SAK EMKM: Laporan Laba Rugi) for a period",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/trial-balance": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.trial-balance",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "properties": {
+                                                        "is_balanced": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "is_balanced"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Neraca Saldo: saldo awal, mutasi debit, mutasi kredit, saldo akhir per account",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
             }
         }
     },

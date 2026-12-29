@@ -5,6 +5,14 @@ namespace ESolution\LaravelAccounting\Models;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use Illuminate\Support\Collection;
 
+/**
+ * @property string $id
+ * @property string|null $parent_id
+ * @property string $category_code
+ * @property string $category_name
+ * @property string $type
+ * @property array<string, mixed>|null $account_defaults
+ */
 class AccountCategory extends MasterDataModel
 {
     protected string $baseTable = 'account_categories';
@@ -17,10 +25,13 @@ class AccountCategory extends MasterDataModel
         'report_type',
         'sequence_no',
         'status',
+        'account_defaults',
     ];
 
     protected $casts = [
         'status' => 'boolean',
+        // Defaults for accounts created in this category (account_type, current_class, cash_flow_tag, ...).
+        'account_defaults' => 'array',
     ];
 
     public function setTypeAttribute($value)

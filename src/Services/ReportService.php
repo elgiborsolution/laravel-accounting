@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Services;
 
+use ESolution\LaravelAccounting\Enums\AccountType;
+use ESolution\LaravelAccounting\Enums\CashFlowTag;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
@@ -163,19 +165,17 @@ class ReportService
     /**
      * Cash Flow Report (indirect method) for a date range (default: the given month).
      *
-     * Net income + changes in non-cash working capital (+ non-cash adjustments)
-     * = operating; non-current assets = investing; non-current liabilities and
-     * equity = financing. Year-end closing journals are excluded (they move
-     * profit into equity and never touch cash). The reconciliation compares
-     * opening cash + net change with the cash accounts' actual closing balance.
+     * Net income + movements of non-cash balance-sheet accounts, each in the section of its
+     * cash_flow_activity (5.0: from the account tags, no longer from config category lists; gap X3).
+     * Accounts tagged `cash` are cash and cash equivalents. Year-end closing journals are excluded (they
+     * move profit into equity and never touch cash). The reconciliation compares opening cash + net change
+     * with the cash accounts' actual closing balance.
      */
     public function cashFlow($year, $month, $startDate = null, $endDate = null)
     {
         [$start, $end] = $this->resolveRange($year, $month, $startDate, $endDate);
-        $config = (array) config('accounting.cash_flow', []);
 
         $accounts = $this->accounts->allOrdered();
-        $categories = $this->categories->allOrdered()->keyBy('id');
         $totals = $this->balances()->loadJournalTotals(
             $accounts->pluck('id')->map(fn ($id) => (string) $id)->all(),
             $start,
@@ -188,12 +188,12 @@ class ReportService
         $cashIds = [];
 
         foreach ($accounts as $account) {
-            $codes = $this->categoryLineageCodes($categories, $account->category_id);
-            $type = strtoupper((string) $categories->get($account->category_id)?->type);
+            $tag = CashFlowTag::tryFrom((string) $account->cash_flow_tag);
+            $type = AccountType::tryFrom((string) $account->account_type) ?? AccountType::ASSET;
             $row = $totals->get($account->id);
             $movement = Money::sub(Money::of($row->total_debit ?? 0), Money::of($row->total_credit ?? 0)); // debit-positive
 
-            if (array_intersect($codes, (array) ($config['cash_categories'] ?? [])) !== []) {
+            if ($tag === CashFlowTag::CASH) {
                 $cashIds[] = (string) $account->id;
 
                 continue;
@@ -203,17 +203,15 @@ class ReportService
                 continue;
             }
 
-            if (in_array($type, ['REVENUE', 'EXPENSE'], true)) {
+            if ($type->isProfitOrLoss()) {
                 $netIncome = Money::sub($netIncome, $movement);
 
                 continue;
             }
 
-            $section = match (true) {
-                in_array($account->code, (array) ($config['noncash_adjustment_accounts'] ?? []), true) => 'operating',
-                $type === 'ASSET' && array_intersect($codes, (array) ($config['current_asset_categories'] ?? [])) !== [] => 'operating',
-                $type === 'LIABILITY' && array_intersect($codes, (array) ($config['current_liability_categories'] ?? [])) !== [] => 'operating',
-                $type === 'ASSET' => 'investing',
+            $section = $account->cash_flow_activity ?? $tag?->defaultActivity() ?? match (true) {
+                $account->current_class === 'lancar' => 'operating',
+                $type === AccountType::ASSET => 'investing',
                 default => 'financing',
             };
 

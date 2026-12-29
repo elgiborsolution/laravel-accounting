@@ -10,7 +10,7 @@ class CoaService
 
     public function createAccount(array $data)
     {
-        unset($data['parent_id'], $data['level']);
+        unset($data['level']);
 
         return Account::create($data);
     }

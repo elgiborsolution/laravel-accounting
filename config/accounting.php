@@ -73,37 +73,62 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Year-end Closing
+    | Chart of Accounts template (5.0)
     |--------------------------------------------------------------------------
     |
-    | Code of the equity account that receives the year's profit or loss when
-    | a fiscal year is closed. Must exist, be of type EQUITY, active and postable.
+    | Default template for AccountingSeeder / accounting:coa:seed (docs/coa.md):
+    | - industry: dagang | jasa | manufaktur
+    | - entity: pt | cv | ud | koperasi (the equity section differs)
+    | - tier: sak_indonesia | sak_ep | sak_emkm (reporting framework; also picks the statement set)
     |
     */
-    'closing' => [
-        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT', '3101'),
+    'coa' => [
+        'industry' => env('ACCOUNTING_COA_INDUSTRY', 'dagang'),
+        'entity' => env('ACCOUNTING_COA_ENTITY', 'pt'),
+        'tier' => env('ACCOUNTING_COA_TIER', 'sak_ep'),
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Cash Flow (indirect method)
+    | Account roles (Pemetaan Akun)
     |--------------------------------------------------------------------------
     |
-    | Classification by account category code (an account matches when its
-    | category or any ancestor category is listed) or by account code.
-    | - cash_categories: cash and cash equivalents.
-    | - current_asset_categories / current_liability_categories: working
-    |   capital, shown as operating adjustments.
-    | - noncash_adjustment_accounts: non-cash items added back in operating
-    |   (e.g. accumulated depreciation), although they sit in a non-current category.
-    | Other assets are investing; other liabilities and equity are financing.
+    | App-defined roles on top of the package roles, e.g.
+    | 'extra' => ['piutang_karyawan' => ['type' => 'asset', 'required' => false, 'label' => 'Piutang Karyawan']].
+    | type = statement element of the mapped account: asset|liability|equity|revenue|expense.
     |
     */
-    'cash_flow' => [
-        'cash_categories' => ['CASH_CASH_EQUIVALENT'],
-        'current_asset_categories' => ['CURRENT_ASSET'],
-        'current_liability_categories' => ['CURRENT_LIABILITY'],
-        'noncash_adjustment_accounts' => ['1251', '1252'],
+    'roles' => [
+        'extra' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Year-end Closing
+    |--------------------------------------------------------------------------
+    |
+    | The year's profit or loss closes into the account mapped to the `saldo_laba` role. Without that mapping
+    | (legacy 4.x CoA) retained_earnings_account (an account code) is used. Either must be an active,
+    | postable equity account. use_income_summary: close revenue/expense through the `ikhtisar_laba_rugi`
+    | role (Ikhtisar Laba Rugi) inside the same closing journal.
+    |
+    */
+    'closing' => [
+        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT', '3101'),
+        'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Statements
+    |--------------------------------------------------------------------------
+    |
+    | max_per_page caps Buku Besar / Jurnal Umum pages. Cash-flow classification comes from each account's
+    | cash_flow_activity / cash_flow_tag (the 4.x `cash_flow` category lists were removed in 5.0).
+    |
+    */
+    'statements' => [
+        'max_per_page' => (int) env('ACCOUNTING_STATEMENTS_MAX_PER_PAGE', 500),
     ],
 
     /*
@@ -160,6 +185,11 @@ return [
         ],
         'reports' => [
             'view' => 'Accounting.Reports.View',
+            'export' => 'Accounting.Reports.Export',
+        ],
+        'roles' => [
+            'view' => 'Accounting.Roles.View',
+            'edit' => 'Accounting.Roles.Edit',
         ],
         'periods' => [
             'close_year' => 'Accounting.Periods.CloseYear',

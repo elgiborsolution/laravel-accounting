@@ -9,6 +9,7 @@ use ESolution\LaravelAccounting\Models\ReportMapping;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
+/** @deprecated 5.0: the 4.x flat seed; use AccountingSeeder (Indonesian standard CoA templates). */
 class ReportMappingSeeder extends Seeder
 {
     use LoadsLocalizedSeederData;

@@ -8,6 +8,7 @@ use ESolution\LaravelAccounting\Models\AccountCategory;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
+/** @deprecated 5.0: the 4.x flat seed; use AccountingSeeder (Indonesian standard CoA templates). */
 class AccountSeeder extends Seeder
 {
     use LoadsLocalizedSeederData;
