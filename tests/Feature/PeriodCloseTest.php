@@ -83,7 +83,7 @@ class PeriodCloseTest extends TestCase
 
     public function test_invalid_period_is_422(): void
     {
-        $this->postJson('/api/accounting/periods/2026/13/close')->assertStatus(422);
+        $this->postJson('/api/accounting/periods/2026/13/close')->assertStatus(422)->assertJsonPath('message', 'Periode fiskal tidak valid: tahun 1900-9999 dan bulan 1-12.');
         $this->postJson('/api/accounting/periods/2026/3/close', ['mode' => 'bogus'])->assertStatus(422);
     }
 

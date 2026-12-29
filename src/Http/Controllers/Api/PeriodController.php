@@ -89,7 +89,7 @@ class PeriodController extends BaseController
         }
 
         if (! is_numeric($year) || (int) $year < 1900 || (int) $year > 9999 || ! is_numeric($month) || (int) $month < 1 || (int) $month > 12) {
-            abort(422, 'Invalid fiscal period.');
+            abort(422, Trans::get('messages.period_invalid'));
         }
 
         return [$tenantId, (int) $year, (int) $month];

@@ -76,8 +76,11 @@ Run `php artisan migrate` (after the G2 migrations). All are non-destructive and
   month; allow time on a large ledger).
 - `2026_12_30_000022` creates `acc_audit_logs`; `2026_12_30_000023` adds `soft_closed_at` / `soft_closed_by` to
   `acc_fiscal_periods`.
+- `2026_12_30_000020` also adds `acc_journal_entries.idempotency_hash` (payload hash stored with an idempotency key).
+- `2026_12_30_000025` marks journals that have a reversal as `reversed` (4.x left them `posted`).
 - `2026_12_30_000024` (MySQL / PostgreSQL only) adds the CHECK constraint `{prefix}journal_entry_details_amounts_check`
-  and the immutability triggers. Existing lines that break the amount rule stop the migration with their count:
+  and the triggers (posted journals immutable, status only draft -> posted -> reversed, `acc_audit_logs`
+  append-only on the transaction and shared master connections). Existing lines that break the amount rule stop the migration with their count:
   fix them first. MySQL with binary logging needs the TRIGGER privilege plus SUPER or
   `log_bin_trust_function_creators=1`; if you cannot grant it set `ACCOUNTING_DATABASE_GUARDS=false` before migrating.
 
@@ -112,7 +115,18 @@ Breaking:
   legacy golden-response fixture was re-recorded for these additive keys only.
 - New package messages (and enum labels) are Indonesian by default (`ACCOUNTING_LOCALE=en` for English); existing
   4.x English messages are unchanged.
-- `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal.
+- `POST journals` answers 200 (not 201) when an `idempotency_key` / `Idempotency-Key` repeats an existing journal
+  with the same payload. Reusing a key with a different payload (also through `journalManual()` /
+  `journalByMapping()`) is now 409 `IDEMPOTENCY_KEY_REUSED` (4.x returned the first journal silently). Keys stored
+  before 5.0 have no payload hash and still replay.
+- `journalByMapping()` / `POST journals/mapped` refuse the reserved `source_type` values `YEAR_END_CLOSING`,
+  `MANUAL_JOURNAL`, `OPENING_BALANCE` (case-insensitive; 422 / `InvalidJournalLineException`).
+- Year-end closing journals cannot be reversed with `reverse()` / `POST journals/{id}/reverse` (409
+  `JOURNAL_NOT_REVERSIBLE`); use `reopenYear()`. `reopenYear()` refuses a closing journal that was already reversed.
+- `JournalEntry` is created as `draft` only and moves draft -> posted -> reversed; other status writes throw
+  `JournalImmutableException` (and are refused by the triggers).
+- An empty classification field of an account with postings may only be filled with its category default.
+- `ReportService::applyBalances()` (protected) is now `static`; subclasses overriding it must declare it static.
 
 ## From 3.x to 4.0
 

@@ -50,6 +50,9 @@ class Account extends MasterDataModel
     /** Set only inside withoutStructureLock() (accounting:coa:migrate's validated, audited reclassification). */
     protected static bool $structureUnlocked = false;
 
+    /** Structural fields the caller set in the current save (not filled by AccountAttributes defaults). */
+    protected array $givenStructural = [];
+
     protected static function newFactory()
     {
         return AccountFactory::new();
@@ -58,17 +61,27 @@ class Account extends MasterDataModel
     protected static function booted(): void
     {
         // Explicit classification (5.0): defaults from parent/category, combination validated (422 on conflict).
-        static::saving(fn (Account $account) => AccountAttributes::apply($account));
+        static::saving(function (Account $account) {
+            // Before apply(): which structural values did the caller set (vs. filled from defaults)?
+            $account->givenStructural = array_keys(array_filter(
+                array_intersect_key($account->getDirty(), array_flip(self::STRUCTURAL_FIELDS)),
+                fn ($value) => $value !== null
+            ));
+            AccountAttributes::apply($account);
+        });
 
         static::updating(function (self $account) {
             if (static::$structureUnlocked) {
                 return;
             }
 
-            // Filling a value that was empty (4.x accounts getting their 5.0 classification) restates nothing.
+            // An empty value (4.x account) may only be filled with its category default; anything else restates history.
+            $category = $account->category_id ? AccountCategory::query()->find($account->category_id) : null;
+            $defaults = $category ? AccountAttributes::categoryDefaults($category) : [];
             $changed = array_values(array_filter(
                 array_intersect(self::STRUCTURAL_FIELDS, array_keys($account->getDirty())),
                 fn ($field) => $account->getRawOriginal($field) !== null
+                    || (in_array($field, $account->givenStructural, true) && (string) $account->getAttribute($field) !== (string) ($defaults[$field] ?? ''))
             ));
 
             if ($changed !== [] && self::anyHasLedgerLines([(string) $account->getKey()])) {

@@ -12,8 +12,9 @@ use RuntimeException;
 /**
  * Database-level ledger guards on MySQL and PostgreSQL (SQLite: model guards only):
  * - CHECK on journal lines: debit >= 0, credit >= 0, exactly one side > 0;
- * - triggers refusing UPDATE/DELETE of posted or reversed journals (except marking a posted journal reversed)
- *   and INSERT/UPDATE/DELETE of their lines, also for query-builder writes and other clients.
+ * - triggers refusing UPDATE/DELETE of posted or reversed journals (except marking a posted journal reversed),
+ *   status changes other than draft -> posted -> reversed, INSERT/UPDATE/DELETE of posted lines, and any
+ *   UPDATE/DELETE of acc_audit_logs, also for query-builder writes and other clients.
  *
  * install() is idempotent. The MySQL journal trigger lists the journal columns: a migration that adds
  * columns to acc_journal_entries must call install() again.
@@ -45,6 +46,7 @@ class LedgerDatabaseGuards
 
         try {
             $this->connection()->getDriverName() === 'pgsql' ? $this->installPostgresTriggers() : $this->installMysqlTriggers();
+            $this->installAuditLogGuards();
         } catch (QueryException $e) {
             // 1419: binary logging without SUPER / log_bin_trust_function_creators; 1142/1227: no TRIGGER privilege.
             if (in_array((int) ($e->errorInfo[1] ?? 0), [1142, 1227, 1419], true)) {
@@ -72,6 +74,22 @@ class LedgerDatabaseGuards
         } else {
             foreach ($this->mysqlTriggerNames($headers, $lines) as $name) {
                 $db->unprepared('DROP TRIGGER IF EXISTS '.$this->wrap($name));
+            }
+        }
+
+        foreach ($this->auditLogConnections() as $name) {
+            $conn = DB::connection($name);
+            if (! in_array($conn->getDriverName(), ['mysql', 'mariadb', 'pgsql'], true) || ! Schema::connection($name)->hasTable($this->tables->table('audit_logs'))) {
+                continue;
+            }
+            $table = $this->tables->rawTable('audit_logs', $name);
+            $wrap = fn (string $identifier) => $conn->getQueryGrammar()->wrap($identifier);
+            if ($conn->getDriverName() === 'pgsql') {
+                $conn->unprepared('DROP TRIGGER IF EXISTS '.$wrap($table.'_guard').' ON '.$wrap($table));
+                $conn->unprepared('DROP FUNCTION IF EXISTS '.$wrap($table.'_guard').'()');
+            } else {
+                $conn->unprepared('DROP TRIGGER IF EXISTS '.$wrap($table.'_guard_bu'));
+                $conn->unprepared('DROP TRIGGER IF EXISTS '.$wrap($table.'_guard_bd'));
             }
         }
 
@@ -136,7 +154,8 @@ class LedgerDatabaseGuards
         [$bu, $bd, $li, $lu, $ld] = $this->mysqlTriggerNames($headers, $lines);
 
         $triggers = [
-            $bu => "BEFORE UPDATE ON {$this->wrap($headers)} FOR EACH ROW BEGIN IF OLD.status IN ({$ledger}) AND NOT (OLD.status = 'posted' AND NEW.status = 'reversed' AND {$unchanged}) THEN {$fail}; END IF; END",
+            // Lifecycle: draft -> posted -> reversed only; posted/reversed rows otherwise frozen.
+            $bu => "BEFORE UPDATE ON {$this->wrap($headers)} FOR EACH ROW BEGIN IF OLD.status IN ({$ledger}) AND NOT (OLD.status = 'posted' AND NEW.status = 'reversed' AND {$unchanged}) THEN {$fail}; ELSEIF OLD.status = 'draft' AND NEW.status NOT IN ('draft', 'posted') THEN {$fail}; END IF; END",
             $bd => "BEFORE DELETE ON {$this->wrap($headers)} FOR EACH ROW BEGIN IF OLD.status IN ({$ledger}) THEN {$fail}; END IF; END",
             $li => "BEFORE INSERT ON {$this->wrap($lines)} FOR EACH ROW BEGIN IF {$headerIsPosted('NEW')} THEN {$fail}; END IF; END",
             $lu => "BEFORE UPDATE ON {$this->wrap($lines)} FOR EACH ROW BEGIN IF {$headerIsPosted('OLD')} OR {$headerIsPosted('NEW')} THEN {$fail}; END IF; END",
@@ -163,6 +182,7 @@ class LedgerDatabaseGuards
             $headers => "BEGIN
                 IF OLD.status IN ({$ledger}) AND (TG_OP = 'DELETE' OR NOT (OLD.status = 'posted' AND NEW.status = 'reversed'
                     AND (to_jsonb(NEW) - {$mark}) = (to_jsonb(OLD) - {$mark}))) THEN {$fail}; END IF;
+                IF TG_OP = 'UPDATE' AND OLD.status = 'draft' AND NEW.status NOT IN ('draft', 'posted') THEN {$fail}; END IF;
                 IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
                 RETURN NEW;
             END",
@@ -181,6 +201,43 @@ class LedgerDatabaseGuards
             $db->unprepared("DROP TRIGGER IF EXISTS {$name} ON {$this->wrap($table)}");
             $db->unprepared("CREATE TRIGGER {$name} BEFORE {$events[$table]} ON {$this->wrap($table)} FOR EACH ROW EXECUTE FUNCTION {$name}()");
         }
+    }
+
+    /** acc_audit_logs is append-only: refuse UPDATE/DELETE on every connection that has the table. */
+    protected function installAuditLogGuards(): void
+    {
+        foreach ($this->auditLogConnections() as $name) {
+            $db = DB::connection($name);
+            if (! in_array($db->getDriverName(), ['mysql', 'mariadb', 'pgsql'], true) || ! Schema::connection($name)->hasTable($this->tables->table('audit_logs'))) {
+                continue;
+            }
+
+            $table = $this->tables->rawTable('audit_logs', $name);
+            $wrap = fn (string $identifier) => $db->getQueryGrammar()->wrap($identifier);
+            $message = 'ACCOUNTING_AUDIT_LOG_APPEND_ONLY: audit logs cannot be changed or deleted';
+
+            if ($db->getDriverName() === 'pgsql') {
+                $function = $wrap($table.'_guard');
+                $db->unprepared("CREATE OR REPLACE FUNCTION {$function}() RETURNS trigger LANGUAGE plpgsql AS \$guard\$ BEGIN RAISE EXCEPTION '{$message}'; END \$guard\$");
+                $db->unprepared("DROP TRIGGER IF EXISTS {$function} ON {$wrap($table)}");
+                $db->unprepared("CREATE TRIGGER {$function} BEFORE UPDATE OR DELETE ON {$wrap($table)} FOR EACH ROW EXECUTE FUNCTION {$function}()");
+            } else {
+                foreach (['bu' => 'UPDATE', 'bd' => 'DELETE'] as $suffix => $event) {
+                    $trigger = $wrap($table.'_guard_'.$suffix);
+                    $db->unprepared("DROP TRIGGER IF EXISTS {$trigger}");
+                    $db->unprepared("CREATE TRIGGER {$trigger} BEFORE {$event} ON {$wrap($table)} FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{$message}'; END");
+                }
+            }
+        }
+    }
+
+    /** Transaction connection, plus the shared master connection when audit logs of master data live there. */
+    protected function auditLogConnections(): array
+    {
+        return array_values(array_unique(array_filter([
+            $this->connections->resolveTransactionDataConnection(),
+            $this->connections->resolveMasterDataConnection(),
+        ])));
     }
 
     protected function checkConstraintExists(): bool

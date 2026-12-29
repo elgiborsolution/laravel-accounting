@@ -69,6 +69,15 @@ class LedgerGuardsAndAuditTest extends TestCase
         $this->assertRefused(fn () => DB::table('acc_journal_entry_details')->where('id', $draftLine)->update(['debit' => -5]));
         $this->assertRefused(fn () => DB::table('acc_journal_entry_details')->where('id', $draftLine)->update(['debit' => 5, 'credit' => 5]));
 
+        // Status lifecycle: draft -> reversed is refused by the database too.
+        $this->assertRefused(fn () => DB::table('acc_journal_entries')->where('id', $draft->id)->update(['status' => 'reversed']));
+
+        // Audit logs are append-only at database level.
+        $this->acc['cash']->update(['name' => 'Kas Toko']);
+        $logId = DB::table('acc_audit_logs')->value('id');
+        $this->assertRefused(fn () => DB::table('acc_audit_logs')->where('id', $logId)->update(['event' => 'deleted']));
+        $this->assertRefused(fn () => DB::table('acc_audit_logs')->where('id', $logId)->delete());
+
         // Allowed: editing drafts and marking a posted journal reversed.
         DB::table('acc_journal_entries')->where('id', $draft->id)->update(['description' => 'ok']);
         app(JournalService::class)->reverse($journal->id, 'x', 'original');
@@ -129,5 +138,23 @@ class LedgerGuardsAndAuditTest extends TestCase
 
         $this->expectException(\LogicException::class);
         $log->update(['event' => 'deleted']);
+    }
+
+    public function test_empty_classification_may_only_be_filled_with_the_category_default(): void
+    {
+        $this->postJournal('2026-07-10', 'cash', 'capital', 100);
+        // A 4.x account with postings and no 5.0 classification yet.
+        DB::table('acc_accounts')->where('id', $this->acc['cash']->id)->update(['cash_flow_tag' => null]);
+        $default = \ESolution\LaravelAccounting\Support\Coa\AccountAttributes::categoryDefaults(AccountCategory::find($this->acc['cash']->category_id))['cash_flow_tag'] ?? 'cash';
+
+        try {
+            $this->acc['cash']->fresh()->update(['cash_flow_tag' => 'receivables']);
+            $this->fail('Filled an empty classification with a non-default value.');
+        } catch (StructureLockedException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->acc['cash']->fresh()->update(['cash_flow_tag' => $default]);
+        $this->assertSame($default, $this->acc['cash']->fresh()->cash_flow_tag);
     }
 }

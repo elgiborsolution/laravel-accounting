@@ -53,6 +53,8 @@ class DailyBalanceService
 
         $db = $this->db();
         $table = $this->tables->table('daily_balances');
+        // Same row order in every transaction: concurrent postings cannot deadlock on each other's rows (MySQL).
+        ksort($groups, SORT_STRING);
 
         foreach ($groups as $group) {
             // insertOrIgnore: a concurrent first insert of the same key must not abort the transaction (PostgreSQL).
@@ -86,16 +88,11 @@ class DailyBalanceService
         $from ??= ($min = (clone $ledger)->min('trx_date')) ? Carbon::parse($min) : null;
         $to ??= ($max = (clone $ledger)->max('trx_date')) ? Carbon::parse($max) : null;
 
-        $delete = $db->table($table);
-        if ($scoped) {
-            AccountingTenancy::scope($delete);
-        }
-        if ($from && $to) {
-            $delete->whereBetween('balance_date', [$from->toDateString(), $to->toDateString()]);
-        }
-        $delete->delete();
-
         if (! $from || ! $to) {
+            // Empty ledger: nothing may remain in the table.
+            $delete = $db->table($table);
+            $scoped ? AccountingTenancy::scope($delete)->delete() : $delete->delete();
+
             return 0;
         }
 
@@ -103,51 +100,63 @@ class DailyBalanceService
         $grammar = $db->getQueryGrammar();
         $written = 0;
 
-        // Month by month keeps each grouped result small on large ledgers.
+        // Month by month, each in one transaction holding the month's fiscal period row lock: posting takes the
+        // same lock, so no posting lands between the delete and the insert, and a crash leaves no gap.
         for ($month = $from->copy()->startOfMonth(); $month->lte($to); $month->addMonth()) {
             $start = $month->copy()->max($from)->toDateString();
             $end = $month->copy()->endOfMonth()->min($to)->toDateString();
 
-            $query = $db->table($lines)
-                ->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
-                ->whereIn($headers.'.status', JournalStatus::ledgerValues());
-            DateRange::apply($query, $headers.'.trx_date', $start, $end);
-            if ($scoped) {
-                AccountingTenancy::scope($query, $headers);
-            }
+            $written += $db->transaction(function () use ($db, $table, $headers, $lines, $scoped, $start, $end, $month, $tracked, $grammar) {
+                $this->lockPeriod($db, $month, $scoped);
 
-            $groupColumns = [$headers.'.tenant_id', $lines.'.account_id', $headers.'.trx_date', $headers.'.source_type',
-                $headers.'.entity_id', $headers.'.branch_id', $lines.'.project_id', $lines.'.cost_center_id'];
+                $delete = $db->table($table)->whereBetween('balance_date', [$start, $end]);
+                if ($scoped) {
+                    AccountingTenancy::scope($delete);
+                }
+                $delete->delete();
 
-            $rows = $query->groupBy($groupColumns)
-                ->select($groupColumns)
-                ->selectRaw('SUM('.$grammar->wrap($lines.'.debit').') as sum_debit')
-                ->selectRaw('SUM('.$grammar->wrap($lines.'.credit').') as sum_credit')
-                ->selectRaw('COUNT(*) as line_count')
-                ->get();
+                $query = $db->table($lines)
+                    ->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+                    ->whereIn($headers.'.status', JournalStatus::ledgerValues());
+                DateRange::apply($query, $headers.'.trx_date', $start, $end);
+                if ($scoped) {
+                    AccountingTenancy::scope($query, $headers);
+                }
 
-            // Untracked dimensions and NULL vs '' collapse into one key: merge in PHP.
-            $merged = [];
-            foreach ($rows as $row) {
-                $key = $this->key(
-                    (string) ($row->tenant_id ?? ''),
-                    (string) $row->account_id,
-                    Carbon::parse($row->trx_date)->toDateString(),
-                    ['entity' => $row->entity_id, 'branch' => $row->branch_id, 'project' => $row->project_id, 'cost_center' => $row->cost_center_id],
-                    $tracked,
-                    $row->source_type === ClosingService::CLOSING_SOURCE_TYPE
-                );
-                $id = implode("\x1f", $key);
-                $merged[$id] ??= $key + ['debit' => Money::of(0), 'credit' => Money::of(0), 'line_count' => 0, 'updated_at' => now()];
-                $merged[$id]['debit'] = Money::add($merged[$id]['debit'], Money::of($row->sum_debit ?? 0));
-                $merged[$id]['credit'] = Money::add($merged[$id]['credit'], Money::of($row->sum_credit ?? 0));
-                $merged[$id]['line_count'] += (int) $row->line_count;
-            }
+                $groupColumns = [$headers.'.tenant_id', $lines.'.account_id', $headers.'.trx_date', $headers.'.source_type',
+                    $headers.'.entity_id', $headers.'.branch_id', $lines.'.project_id', $lines.'.cost_center_id'];
 
-            foreach (array_chunk(array_values($merged), 500) as $chunk) {
-                $db->table($table)->insert($chunk);
-                $written += count($chunk);
-            }
+                $rows = $query->groupBy($groupColumns)
+                    ->select($groupColumns)
+                    ->selectRaw('SUM('.$grammar->wrap($lines.'.debit').') as sum_debit')
+                    ->selectRaw('SUM('.$grammar->wrap($lines.'.credit').') as sum_credit')
+                    ->selectRaw('COUNT(*) as line_count')
+                    ->get();
+
+                // Untracked dimensions and NULL vs '' collapse into one key: merge in PHP.
+                $merged = [];
+                foreach ($rows as $row) {
+                    $key = $this->key(
+                        (string) ($row->tenant_id ?? ''),
+                        (string) $row->account_id,
+                        Carbon::parse($row->trx_date)->toDateString(),
+                        ['entity' => $row->entity_id, 'branch' => $row->branch_id, 'project' => $row->project_id, 'cost_center' => $row->cost_center_id],
+                        $tracked,
+                        $row->source_type === ClosingService::CLOSING_SOURCE_TYPE
+                    );
+                    $id = implode("\x1f", $key);
+                    $merged[$id] ??= $key + ['debit' => Money::of(0), 'credit' => Money::of(0), 'line_count' => 0, 'updated_at' => now()];
+                    $merged[$id]['debit'] = Money::add($merged[$id]['debit'], Money::of($row->sum_debit ?? 0));
+                    $merged[$id]['credit'] = Money::add($merged[$id]['credit'], Money::of($row->sum_credit ?? 0));
+                    $merged[$id]['line_count'] += (int) $row->line_count;
+                }
+
+                foreach (array_chunk(array_values($merged), 500) as $chunk) {
+                    $db->table($table)->insert($chunk);
+                }
+
+                return count($merged);
+            });
         }
 
         return $written;
@@ -197,6 +206,18 @@ class DailyBalanceService
         }
 
         return $key + ['is_closing' => $closing];
+    }
+
+    /** Lock the month's fiscal period row(s), as JournalService::checkPeriodLocked() does when posting. */
+    protected function lockPeriod(Connection $db, Carbon $month, bool $scoped): void
+    {
+        // Posting creates the month's period row before locking it, so a month with journals has one.
+        // shortcut: the very first posting into a month (row not yet created) can still race a rebuild of it.
+        $periods = $db->table($this->tables->table('fiscal_periods'))->where('year', $month->year)->where('month', $month->month);
+        if ($scoped) {
+            AccountingTenancy::scope($periods);
+        }
+        $periods->lockForUpdate()->get();
     }
 
     protected function db(): Connection

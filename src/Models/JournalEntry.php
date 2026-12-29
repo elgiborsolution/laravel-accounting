@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Support\Trans;
+
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\JournalPosted;
 use ESolution\LaravelAccounting\Exceptions\JournalImmutableException;
@@ -17,6 +19,7 @@ use ESolution\LaravelAccounting\Support\AccountingTenancy;
  * @property string|null $source_id
  * @property string|null $reference_no
  * @property string|null $idempotency_key
+ * @property string|null $idempotency_hash
  * @property string|null $description
  * @property \ESolution\LaravelAccounting\Enums\JournalStatus $status
  * @property string|null $posted_by
@@ -35,6 +38,9 @@ class JournalEntry extends TransactionDataModel
     /** The only change allowed on a posted journal: marking it reversed. */
     protected const REVERSAL_MARK_FIELDS = ['status', 'reversed_at', 'updated_at'];
 
+    // tenant_id: see AccountingModel; idempotency_hash: internal.
+    protected $hidden = ['tenant_id', 'idempotency_hash'];
+
     protected $fillable = [
         'journal_no',
         'trx_date',
@@ -43,6 +49,7 @@ class JournalEntry extends TransactionDataModel
         'source_id',
         'reference_no',
         'idempotency_key',
+        'idempotency_hash',
         'description',
         'status',
         'posted_by',
@@ -65,8 +72,19 @@ class JournalEntry extends TransactionDataModel
 
     protected static function booted(): void
     {
+        // Lifecycle: created as draft, then draft -> posted -> reversed only (the triggers enforce the same).
+        static::creating(function (self $journal) {
+            if (($journal->getAttributes()['status'] ?? JournalStatus::DRAFT->value) !== JournalStatus::DRAFT->value) {
+                throw new JournalImmutableException(Trans::get('messages.journal_status_transition'));
+            }
+        });
+
         static::updating(function (self $journal) {
             if (! $journal->wasPostedOriginally()) {
+                if ($journal->isDirty('status') && $journal->status !== JournalStatus::POSTED) {
+                    throw new JournalImmutableException(Trans::get('messages.journal_status_transition'));
+                }
+
                 return;
             }
 

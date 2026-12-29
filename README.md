@@ -529,7 +529,10 @@ The migration backfills existing journals. After changing the tracked list, or t
 - `POST journals/mapped` is `journalByMapping()` over HTTP (`service_code`, `items[]`).
 - Idempotency: `idempotency_key` in the body (or an `Idempotency-Key` header) on `POST journals` and
   `POST journals/mapped`, or in the `journalManual()` / `journalByMapping()` input. A repeat returns the first journal
-  (HTTP 200 instead of 201) and writes nothing.
+  (HTTP 200 instead of 201) and writes nothing. The same key with a different payload is 409
+  `IDEMPOTENCY_KEY_REUSED`.
+- `source_type` `YEAR_END_CLOSING`, `MANUAL_JOURNAL` and `OPENING_BALANCE` are reserved for the package (422).
+  Year-end closing journals are undone only by reopen-year.
 - Approval hook: bind `ESolution\LaravelAccounting\Contracts\JournalApprovalGate` (`allows(JournalEntry): bool`).
   `false` keeps new journals as drafts and makes `post` answer 409 `ACCOUNTING_JOURNAL_APPROVAL_PENDING`. Default:
   always allowed.

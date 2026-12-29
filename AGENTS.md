@@ -172,6 +172,13 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   locked; only `accounting:coa:migrate` bypasses it (`Account::withoutStructureLock()`, audited).
 - Master data, roles, periods and year closings are `Audited` (`acc_audit_logs`, append-only).
 - Domain events and cache flushes run after commit.
+- Idempotency: the key is stored with `idempotency_hash` (sha256 of the normalised input minus the key); same key +
+  same payload = replay, different payload = `IdempotencyKeyReusedException` (409). Add new input fields freely:
+  they are part of the hash.
+- `JournalService::RESERVED_SOURCE_TYPES` are set by the package only (closing journals: `ClosingService` alone);
+  closing journals are not reversible except by `reopenYear()`.
+- Journal status: created `draft`, then `posted`, then `reversed` (model hooks + triggers). `acc_audit_logs` is
+  append-only (model + triggers).
 - Permissions are three PascalCase segments `Module.Resource.Action`.
 - Tenancy: never read `X-Tenant` / `{tenantId}` for authorization yourself; use laravel-support's `TenantResolver`
   (`named()` on package routes only, then lookup, then `allows()` on the model's `getTenantKey()`; no user = must

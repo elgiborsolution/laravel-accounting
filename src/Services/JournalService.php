@@ -10,6 +10,7 @@ use ESolution\LaravelAccounting\Enums\PeriodStatus;
 use ESolution\LaravelAccounting\Enums\ReversalDate;
 use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\DuplicateJournalException;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
 use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalAlreadyReversedException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
@@ -18,6 +19,7 @@ use ESolution\LaravelAccounting\Exceptions\JournalNotReversibleException;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -67,12 +69,14 @@ class JournalService
      */
     public function journalByMapping(array $data)
     {
-        return $this->idempotent($data, false, fn (?string $key) => $this->createJournalByMapping($data, $key));
+        $this->assertCallerSourceType($data['source_type'] ?? null);
+
+        return $this->idempotent($data, false, fn (array $keyAttributes) => $this->createJournalByMapping($data, $keyAttributes));
     }
 
-    protected function createJournalByMapping(array $data, ?string $idempotencyKey)
+    protected function createJournalByMapping(array $data, array $keyAttributes)
     {
-        return $this->transaction(function () use ($data, $idempotencyKey) {
+        return $this->transaction(function () use ($data, $keyAttributes) {
             $serviceCode = $data['service_code'] ?? null;
             if (! $serviceCode) {
                 throw new InvalidJournalLineException('service_code is required for journal mapping');
@@ -184,7 +188,7 @@ class JournalService
             }
 
             // Key column only when used: keyless calls keep working before the migration ran (e.g. tenant DBs).
-            $journal = JournalEntry::create(($idempotencyKey === null ? [] : ['idempotency_key' => $idempotencyKey]) + [
+            $journal = JournalEntry::create($keyAttributes + [
                 'journal_no' => $this->generateJournalNo($trxDate),
                 'trx_date' => $trxDate,
                 'service_id' => $service->id,
@@ -218,7 +222,7 @@ class JournalService
      */
     public function journalManual(array $data)
     {
-        return $this->idempotent($data, true, fn (?string $key) => $this->transaction(function () use ($data, $key) {
+        return $this->idempotent($data, true, fn (array $keyAttributes) => $this->transaction(function () use ($data, $keyAttributes) {
             $post = (bool) ($data['post'] ?? true);
             $trxDate = isset($data['trx_date']) ? Carbon::parse($data['trx_date']) : now();
 
@@ -234,7 +238,7 @@ class JournalService
             $journalNo = $this->generateJournalNo($trxDate);
             $referenceNo = trim((string) ($data['reference_no'] ?? ''));
 
-            $journal = JournalEntry::create(($key === null ? [] : ['idempotency_key' => $key]) + [
+            $journal = JournalEntry::create($keyAttributes + [
                 'journal_no' => $journalNo,
                 'trx_date' => $trxDate,
                 'service_id' => null,
@@ -269,6 +273,7 @@ class JournalService
     {
         return $this->transaction(function () use ($id, $data) {
             $journal = $this->lockedDraft($id);
+            $before = $this->draftSnapshot($journal);
             $details = $this->buildManualLines($data);
 
             $journal->update(array_filter([
@@ -282,6 +287,7 @@ class JournalService
                 JournalEntryDetail::create($detail + ['journal_entry_id' => $journal->id]);
             }
 
+            AuditLog::record($journal, 'updated', $before, $this->draftSnapshot($journal));
             $this->clearCache();
 
             return $this->journals->attachViewRelations($journal->unsetRelation('details'));
@@ -293,6 +299,7 @@ class JournalService
     {
         $this->transaction(function () use ($id) {
             $journal = $this->lockedDraft($id);
+            AuditLog::record($journal, 'deleted', $this->draftSnapshot($journal), null);
             JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
             $journal->delete();
             $this->clearCache();
@@ -436,6 +443,15 @@ class JournalService
         foreach ($lines->pluck('account_id')->unique() as $accountId) {
             $this->assertPostableAccount((string) $accountId, (string) $journal->journal_no);
         }
+    }
+
+    /** Header and lines of a draft for the audit log (drafts are editable, so their history is kept). */
+    protected function draftSnapshot(JournalEntry $journal): array
+    {
+        return $journal->fresh()->attributesToArray() + [
+            'details' => JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->orderBy('id')->get()
+                ->map(fn (JournalEntryDetail $line) => $line->attributesToArray())->all(),
+        ];
     }
 
     protected function lockedDraft($id): JournalEntry
@@ -659,14 +675,16 @@ class JournalService
         }
 
         $key = $key === null || $key === '' ? null : (string) $key;
+        $hash = $key === null ? null : self::payloadHash($data);
 
         // Before validation: a retry must succeed even if the period closed or mappings changed since.
         if ($key !== null && $existing = $this->findByIdempotencyKey($key)) {
-            return $existing;
+            return $this->replay($existing, $key, $hash);
         }
 
         try {
-            return $create($key);
+            // Key columns only when used: keyless calls keep working before the migrations ran (e.g. tenant DBs).
+            return $create($key === null ? [] : ['idempotency_key' => $key, 'idempotency_hash' => $hash]);
         } catch (UniqueConstraintViolationException $e) {
             // Driver message only (the SQL text lists every column): MySQL/PG name the index, SQLite the column.
             if ($key === null || ! str_contains((string) ($e->errorInfo[2] ?? ''), 'idempotency_key')) {
@@ -674,8 +692,53 @@ class JournalService
             }
 
             // Invisible winner: the caller's outer transaction snapshot predates it.
-            return $this->findByIdempotencyKey($key) ?? throw new DuplicateJournalException($key, $e);
+            $winner = $this->findByIdempotencyKey($key) ?? throw new DuplicateJournalException($key, $e);
+
+            return $this->replay($winner, $key, $hash);
         }
+    }
+
+    /** Same key + same payload = replay; a different payload is a client bug, never silently answered. */
+    protected function replay(JournalEntry $existing, string $key, ?string $hash): JournalEntry
+    {
+        // Journals keyed before 5.0 have no hash: replay as before.
+        if ($existing->idempotency_hash !== null && $existing->idempotency_hash !== $hash) {
+            throw new IdempotencyKeyReusedException(null, ['key' => $key]);
+        }
+
+        return $existing;
+    }
+
+    /** sha256 of the whole input (minus the key), with key order, nulls and number formats normalised. */
+    public static function payloadHash(array $data): string
+    {
+        unset($data['idempotency_key']);
+
+        return hash('sha256', json_encode(self::canonical($data), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    protected static function canonical(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            $value = array_filter($value, fn ($v) => $v !== null);
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+
+            return array_map(self::canonical(...), $value);
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+
+        $string = trim((string) $value);
+        // 150, "150.00", 150.0 and "+150" are the same amount.
+        if (preg_match('/^([+-]?)0*(\d+?)(?:\.(\d*?)0*)?$/', $string, $m)) {
+            return ($m[1] === '-' ? '-' : '').$m[2].(($m[3] ?? '') !== '' ? '.'.$m[3] : '');
+        }
+
+        return $string;
     }
 
     protected function findByIdempotencyKey(string $idempotencyKey): ?JournalEntry
@@ -760,6 +823,21 @@ class JournalService
         }
     }
 
+    /** source_type values the package sets itself; a caller using them could e.g. hide revenue from P&L. */
+    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE'];
+
+    public static function isReservedSourceType(mixed $sourceType): bool
+    {
+        return is_scalar($sourceType) && in_array(strtoupper(trim((string) $sourceType)), self::RESERVED_SOURCE_TYPES, true);
+    }
+
+    protected function assertCallerSourceType(mixed $sourceType): void
+    {
+        if (self::isReservedSourceType($sourceType)) {
+            throw new InvalidJournalLineException(Trans::get('messages.source_type_reserved', ['type' => strtoupper(trim((string) $sourceType))]));
+        }
+    }
+
     protected function validateReversal(JournalEntry $journal): void
     {
         if ($journal->status === JournalStatus::REVERSED) {
@@ -772,6 +850,11 @@ class JournalService
 
         if ($journal->is_reversal) {
             throw new JournalNotReversibleException('A reversal journal cannot be reversed.');
+        }
+
+        // Year-end closing journals are undone only by reopen-year (its permission and FiscalYearClosing record).
+        if ($journal->source_type === ClosingService::CLOSING_SOURCE_TYPE) {
+            throw new JournalNotReversibleException(Trans::get('messages.closing_journal_not_reversible'));
         }
 
         // 4.x data: reversed before the status existed.

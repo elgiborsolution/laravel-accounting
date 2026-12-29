@@ -144,8 +144,11 @@ class JournalLifecycleTest extends TestCase
     public function test_manual_idempotency_over_http_with_header_or_body(): void
     {
         $first = $this->postJson('/api/accounting/journals', $this->payload(), ['Idempotency-Key' => 'abc-1'])->assertCreated();
-        $replay = $this->postJson('/api/accounting/journals', $this->payload([], '999.00'), ['Idempotency-Key' => 'abc-1'])->assertOk();
+        // Same payload (amount format aside) replays; a different payload under the same key is refused.
+        $replay = $this->postJson('/api/accounting/journals', $this->payload([], '150'), ['Idempotency-Key' => 'abc-1'])->assertOk();
         $this->assertSame($first->json('data.id'), $replay->json('data.id'));
+        $this->postJson('/api/accounting/journals', $this->payload([], '999.00'), ['Idempotency-Key' => 'abc-1'])
+            ->assertStatus(409)->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
 
         $body = $this->postJson('/api/accounting/journals', $this->payload(['idempotency_key' => 'abc-2']))->assertCreated();
         $this->postJson('/api/accounting/journals', $this->payload(['idempotency_key' => 'abc-2']))->assertOk()->assertJsonPath('data.id', $body->json('data.id'));
@@ -175,7 +178,7 @@ class JournalLifecycleTest extends TestCase
         $this->postJson('/api/accounting/journals/mapped', [
             'service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'idempotency_key' => 'sale-1',
             'items' => [['mapping_key' => 'sale_cash_d', 'amount' => 1], ['mapping_key' => 'sale_revenue_k', 'amount' => 1]],
-        ])->assertOk()->assertJsonPath('data.id', $journal->id);
+        ])->assertStatus(409)->assertJsonPath('code', 'IDEMPOTENCY_KEY_REUSED');
     }
 
     public function test_search_is_grouped_with_the_other_filters(): void
@@ -266,5 +269,72 @@ class JournalLifecycleTest extends TestCase
         $journal = $this->postJournal('2026-07-10', 'cash', 'capital', 10);
         $this->expectException(JournalNotDraftException::class);
         app(JournalService::class)->deleteDraft($journal->id);
+    }
+
+    public function test_mapped_replay_with_the_same_payload_returns_the_first_journal(): void
+    {
+        $this->seedSaleService();
+        $payload = ['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'idempotency_key' => 'sale-9',
+            'items' => [['mapping_key' => 'sale_cash_d', 'amount' => '10.00'], ['mapping_key' => 'sale_revenue_k', 'amount' => '10.00']]];
+
+        $first = app(JournalService::class)->journalByMapping($payload);
+        // Key order and number format do not matter.
+        $again = app(JournalService::class)->journalByMapping(['items' => [['amount' => 10, 'mapping_key' => 'sale_cash_d'], ['mapping_key' => 'sale_revenue_k', 'amount' => '10']]] + $payload);
+        $this->assertSame($first->id, $again->id);
+
+        // Extra input (e.g. G3 tax_lines) is part of the payload.
+        $this->expectException(\ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException::class);
+        app(JournalService::class)->journalByMapping($payload + ['tax_lines' => [['code' => 'PPN', 'amount' => '1.10']]]);
+    }
+
+    public function test_reserved_source_types_are_refused(): void
+    {
+        $this->seedSaleService();
+        $payload = fn (string $type) => ['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'source_type' => $type,
+            'items' => [['mapping_key' => 'sale_cash_d', 'amount' => 500], ['mapping_key' => 'sale_revenue_k', 'amount' => 500]]];
+
+        // A caller-made "closing" journal would hide this revenue from profit and loss.
+        $this->postJson('/api/accounting/journals/mapped', $payload('YEAR_END_CLOSING'))->assertStatus(422)->assertJsonValidationErrors('source_type');
+        foreach (['year_end_closing', 'MANUAL_JOURNAL', 'OPENING_BALANCE'] as $type) {
+            try {
+                app(JournalService::class)->journalByMapping($payload($type));
+                $this->fail("Accepted source_type {$type}");
+            } catch (\ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame(0, JournalEntry::count());
+
+        app(JournalService::class)->journalByMapping($payload('SALES_INVOICE'));
+        $this->getJson('/api/accounting/reports/profit-loss?year=2026&month=7')->assertJsonPath('data.net_income', '500.00');
+    }
+
+    public function test_status_moves_only_draft_posted_reversed(): void
+    {
+        $draft = app(JournalService::class)->journalManual($this->payload(['post' => false]));
+
+        try {
+            $draft->update(['status' => JournalStatus::REVERSED]);
+            $this->fail('draft -> reversed accepted');
+        } catch (\ESolution\LaravelAccounting\Exceptions\JournalImmutableException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(\ESolution\LaravelAccounting\Exceptions\JournalImmutableException::class);
+        JournalEntry::create(['journal_no' => 'X-1', 'trx_date' => '2026-07-10', 'status' => JournalStatus::POSTED]);
+    }
+
+    public function test_draft_edits_and_deletes_are_audited(): void
+    {
+        $id = app(JournalService::class)->journalManual($this->payload(['post' => false]))->id;
+        app(JournalService::class)->updateDraft($id, $this->payload(['description' => 'Edited']));
+        app(JournalService::class)->deleteDraft($id);
+
+        $logs = \ESolution\LaravelAccounting\Models\AuditLog::where('auditable_id', $id)->orderBy('id')->get();
+        $this->assertSame(['updated', 'deleted'], $logs->pluck('event')->all());
+        $this->assertSame('Setoran modal', $logs[0]->before['description']);
+        $this->assertSame('Edited', $logs[0]->after['description']);
+        $this->assertCount(2, $logs[1]->before['details']);
+        $this->getJson('/api/accounting/audit-logs?auditable_id='.$id)->assertOk()->assertJsonPath('total', 2);
     }
 }
