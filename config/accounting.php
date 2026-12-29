@@ -107,14 +107,15 @@ return [
     | Year-end Closing
     |--------------------------------------------------------------------------
     |
-    | The year's profit or loss closes into the account mapped to the `saldo_laba` role. Without that mapping
-    | (legacy 4.x CoA) retained_earnings_account (an account code) is used. Either must be an active,
-    | postable equity account. use_income_summary: close revenue/expense through the `ikhtisar_laba_rugi`
+    | The year's profit or loss closes into the account mapped to the `saldo_laba` role. Only a pure 4.x chart
+    | (no template accounts) falls back to retained_earnings_account (an account code; null = the 4.x seed's
+    | 3101). On a 5.0 chart an unmapped saldo_laba role is an error, never a code fallback (3101 is share
+    | capital there). The account must be active, postable equity. use_income_summary: close revenue/expense through the `ikhtisar_laba_rugi`
     | role (Ikhtisar Laba Rugi) inside the same closing journal.
     |
     */
     'closing' => [
-        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT', '3101'),
+        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT'),
         'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
     ],
 

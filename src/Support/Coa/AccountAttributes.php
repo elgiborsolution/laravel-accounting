@@ -57,6 +57,32 @@ class AccountAttributes
         'OTHER_EXPENSE' => ['account_type' => 'other_expense', 'cash_flow_tag' => 'other_expense', 'expense_function' => 'other'],
     ];
 
+    /**
+     * 4.x seed accounts whose category alone misclassifies them, matched by code AND a seed name (id/en, incl. the
+     * pre-5.0 names) so customised accounts are never reclassified implicitly (left for accounting:coa:migrate).
+     */
+    public const LEGACY_SEED_ACCOUNTS = [
+        '1251' => [['Akumulasi Penyusutan Kendaraan', 'Accumulated Depreciation - Vehicle'], ['is_contra' => true, 'cash_flow_tag' => 'depreciation', 'cash_flow_activity' => 'operating']],
+        '1252' => [['Akumulasi Penyusutan Peralatan', 'Accumulated Depreciation - Equipment'], ['is_contra' => true, 'cash_flow_tag' => 'depreciation', 'cash_flow_activity' => 'operating']],
+        '1502' => [['Akumulasi Penyusutan', 'Accumulated Depreciation'], ['is_contra' => true, 'cash_flow_tag' => 'depreciation', 'cash_flow_activity' => 'operating']],
+        '1601' => [['PPN Masukan', 'Input VAT'], ['current_class' => 'lancar', 'cash_flow_tag' => 'vat', 'cash_flow_activity' => 'operating']],
+        '3020' => [['Prive', 'Owner Drawings'], ['is_contra' => true, 'cash_flow_tag' => 'dividends', 'cash_flow_activity' => 'financing']],
+        '3030' => [['Saldo Laba Tahun Berjalan', 'Current Year Earnings'], ['cash_flow_tag' => 'retained_earnings', 'cash_flow_activity' => 'financing']],
+        '3101' => [['Saldo Laba', 'Laba Ditahan', 'Retained Earnings'], ['cash_flow_tag' => 'retained_earnings', 'cash_flow_activity' => 'financing']],
+        '3201' => [['Cadangan Revaluasi', 'Revaluation Reserve'], ['cash_flow_tag' => 'oci', 'cash_flow_activity' => 'financing', 'oci_recycle' => false]],
+        '3301' => [['Ikhtisar Laba Rugi', 'Income Summary'], ['cash_flow_tag' => 'retained_earnings', 'cash_flow_activity' => 'financing']],
+        '5601' => [['Diskon Penjualan', 'Sales Discount'], ['account_type' => 'revenue', 'is_contra' => true, 'cash_flow_tag' => 'revenue']],
+        '5701' => [['Retur Penjualan', 'Sales Return'], ['account_type' => 'revenue', 'is_contra' => true, 'cash_flow_tag' => 'revenue']],
+    ];
+
+    /** Special-case attributes for an untouched 4.x seed account, or []. */
+    public static function legacySeedAttributes(string $code, string $name): array
+    {
+        [$names, $attributes] = self::LEGACY_SEED_ACCOUNTS[$code] ?? [[], []];
+
+        return in_array(trim($name), $names, true) ? $attributes : [];
+    }
+
     /** Attributes inherited from the parent account / category defaults when not given. */
     protected const INHERITED = ['current_class', 'cash_flow_tag', 'expense_function', 'expense_nature', 'fiscal_line', 'psak118_category', 'fiscal_treatment'];
 
@@ -113,6 +139,10 @@ class AccountAttributes
             $errors['account_type'][] = __('accounting::messages.account.type_category_mismatch', ['type' => $type->value, 'category' => strtolower((string) $category->type)]);
         }
 
+        // A new sub-account of a contra header (e.g. accumulated depreciation) is contra unless told otherwise.
+        if (! $account->exists && $account->is_contra === null && $parent) {
+            $account->is_contra = (bool) $parent->is_contra;
+        }
         $account->is_contra = (bool) $account->is_contra;
         $expected = $type->normalBalance()->value;
         if ($account->is_contra) {

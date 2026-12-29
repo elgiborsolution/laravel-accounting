@@ -1,5 +1,7 @@
 <?php
 
+use ESolution\LaravelAccounting\Enums\AccountType;
+use ESolution\LaravelAccounting\Enums\CashFlowTag;
 use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
 use ESolution\LaravelAccounting\Traits\HandlesMasterConnection;
 use Illuminate\Database\Migrations\Migration;
@@ -78,12 +80,16 @@ return new class extends Migration
         }
     }
 
-    /** 4.x rows: classify from the category lineage (4.x seed codes) and the 4.x cash_flow config defaults. */
+    /**
+     * 4.x rows: classify from the category lineage defaults (written just above for the 4.x seed categories), the
+     * 4.x cash_flow config, and the untouched 4.x seed accounts (code + seed name). Customised accounts are never
+     * reclassified by name; refine them with accounting:coa:migrate.
+     */
     private function backfill(string $accounts, string $categories): void
     {
         $db = $this->schema()->getConnection();
 
-        // 4.x seed categories get defaults for accounts created after the upgrade.
+        // 4.x seed categories get defaults (also used for accounts created after the upgrade).
         foreach (AccountAttributes::LEGACY_CATEGORY_DEFAULTS as $code => $defaults) {
             $db->table($categories)->where('category_code', $code)->whereNull('account_defaults')->update(['account_defaults' => json_encode($defaults)]);
         }
@@ -98,62 +104,67 @@ return new class extends Migration
         $db->table($accounts)->whereNull('account_type')->orderBy('id')->chunk(500, function ($rows) use ($db, $accounts, $cats, $cashCategories, $currentAssets, $currentLiabilities, $noncash) {
             foreach ($rows as $row) {
                 $lineage = [];
+                $defaults = [];
                 $category = $cats->get($row->category_id);
-                for ($current = $category; $current && ! in_array($current->category_code, $lineage, true); $current = $current->parent_id ? $cats->get($current->parent_id) : null) {
-                    $lineage[] = $current->category_code;
+                for ($current = $category; $current && ! isset($lineage[$current->category_code]); $current = $current->parent_id ? $cats->get($current->parent_id) : null) {
+                    $lineage[$current->category_code] = true;
+                    $defaults += (array) json_decode((string) ($current->account_defaults ?? ''), true);
                 }
+                $lineage = array_keys($lineage);
                 $element = strtolower((string) ($category->type ?? 'asset'));
                 $in = fn (array $codes) => array_intersect($lineage, $codes) !== [];
-                // 4.x seed: Diskon/Retur Penjualan (5601/5701) sat in OTHER_REVENUE but are contra revenue.
-                $legacyContra = $element === 'revenue' && preg_match('/(diskon|retur|potongan|discount|return)/i', (string) $row->name) === 1;
+                $special = AccountAttributes::legacySeedAttributes((string) $row->code, (string) $row->name);
+                $configNoncash = $element === 'asset' && in_array((string) $row->code, $noncash, true);
 
-                $type = match (true) {
-                    $element === 'revenue' && $in(['OTHER_REVENUE']) && ! $legacyContra => 'other_income',
+                $type = $special['account_type'] ?? null;
+                $default = AccountType::tryFrom((string) ($defaults['account_type'] ?? ''));
+                $type ??= $default && $default->element() === $element ? $default->value : match (true) {
+                    $element === 'revenue' && $in(['OTHER_REVENUE']) => 'other_income',
                     $element === 'revenue' => 'revenue',
                     $element === 'expense' && $in(['COST_OF_GOODS_SOLD']) => 'cost_of_revenue',
                     $element === 'expense' && $in(['OTHER_EXPENSE']) => 'other_expense',
                     $element === 'expense' => 'operating_expense',
                     default => $element,
                 };
-                $isDebit = in_array($element, ['asset', 'expense'], true);
-                $isContra = $legacyContra || ($element === 'asset' && in_array($row->code, $noncash, true));
+                $isContra = (bool) ($special['is_contra'] ?? $configNoncash);
 
-                [$activity, $tag] = match (true) {
-                    $element === 'asset' && $in($cashCategories) => [null, 'cash'],
-                    in_array($row->code, $noncash, true) => ['operating', 'depreciation'],
-                    $element === 'asset' && preg_match('/ppn|vat/i', (string) $row->name) === 1 => ['operating', 'vat'],
-                    $element === 'asset' && $in($currentAssets) => ['operating', 'other_current_assets'],
-                    $element === 'liability' && $in($currentLiabilities) => ['operating', 'other_current_liabilities'],
-                    $element === 'asset' => ['investing', 'other_investing'],
-                    $element === 'liability' || $element === 'equity' => ['financing', 'other_financing'],
-                    default => ['operating', match ($type) {
+                $tag = $special['cash_flow_tag'] ?? match (true) {
+                    $element === 'asset' && $in($cashCategories) => 'cash',
+                    $configNoncash => 'depreciation',
+                    isset($defaults['cash_flow_tag']) => $defaults['cash_flow_tag'],
+                    $element === 'asset' && $in($currentAssets) => 'other_current_assets',
+                    $element === 'liability' && $in($currentLiabilities) => 'other_current_liabilities',
+                    $element === 'asset' => 'other_investing',
+                    $element === 'liability' || $element === 'equity' => 'other_financing',
+                    default => match ($type) {
                         'revenue' => 'revenue',
                         'cost_of_revenue' => 'cost_of_revenue',
                         'other_income' => 'other_income',
                         'other_expense' => 'other_expense',
                         default => 'operating_expense',
-                    }],
+                    },
                 };
+                $activity = $special['cash_flow_activity'] ?? ($tag === 'cash' ? null : ($configNoncash ? 'operating' : CashFlowTag::tryFrom($tag)?->defaultActivity()));
 
-                $currentClass = match (true) {
-                    $element === 'asset' => ($in($currentAssets) || $in($cashCategories) || $tag === 'vat') ? 'lancar' : 'tidak_lancar',
-                    $element === 'liability' => $in($currentLiabilities) ? 'lancar' : 'tidak_lancar',
+                $currentClass = match ($element) {
+                    'asset' => $special['current_class'] ?? ($in($cashCategories) || $in($currentAssets) ? 'lancar' : ($defaults['current_class'] ?? 'tidak_lancar')),
+                    'liability' => $in($currentLiabilities) ? 'lancar' : ($defaults['current_class'] ?? 'tidak_lancar'),
                     default => null,
                 };
 
                 $db->table($accounts)->where('id', $row->id)->update([
                     'account_type' => $type,
-                    'normal_balance' => ($isDebit xor $isContra) ? 'debit' : 'credit',
+                    'normal_balance' => (in_array($element, ['asset', 'expense'], true) xor $isContra) ? 'debit' : 'credit',
                     'is_contra' => $isContra,
                     'current_class' => $currentClass,
                     'cash_flow_activity' => $activity,
                     'cash_flow_tag' => $tag,
-                    'expense_function' => match ($type) {
+                    'oci_recycle' => $special['oci_recycle'] ?? null,
+                    'expense_function' => $element === 'expense' ? ($defaults['expense_function'] ?? match ($type) {
                         'cost_of_revenue' => 'cost_of_sales',
-                        'operating_expense' => 'general_admin',
                         'other_expense' => 'other',
-                        default => null,
-                    },
+                        default => 'general_admin',
+                    }) : null,
                     'fiscal_treatment' => match ($element) {
                         'revenue' => 'taxable',
                         'expense' => 'deductible',

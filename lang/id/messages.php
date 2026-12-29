@@ -19,10 +19,12 @@ return [
     'roles' => [
         'unknown' => 'Peran akun ":role" tidak dikenal.',
         'unmapped' => 'Peran akun ":role" belum dipetakan ke akun (Pemetaan Akun).',
+        'required_unmap' => 'Peran akun ":role" wajib; petakan ke akun lain alih-alih menghapus pemetaannya.',
         'account_invalid' => 'Akun untuk peran ":role" harus aktif, dapat diposting, dan berunsur :type.',
         'scope_invalid' => 'Cakupan pemetaan harus salah satu dari: entity, branch, counterparty, product.',
     ],
     'template' => [
+        'required_role_unmapped' => 'Peran akun wajib ":role" tidak dapat dipetakan (akun templatenya dilewati); petakan melalui PUT account-roles/:role sebelum memposting atau menutup buku.',
         'invalid_option' => 'Pilihan templat :option ":value" tidak valid. Pilihan: :allowed.',
         'legacy_coa' => 'Bagan akun yang ada bukan dari templat 5.0 (bagan akun lama). Templat tidak dipasang agar akun yang ada tidak tercampur; petakan dengan accounting:coa:migrate atau jalankan dengan opsi allow_legacy.',
         'code_conflict' => 'Kode akun :code sudah dipakai oleh akun lain (":name"); templat tidak menimpanya. Gunakan accounting:coa:migrate.',

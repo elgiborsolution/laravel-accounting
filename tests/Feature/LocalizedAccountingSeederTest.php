@@ -104,4 +104,23 @@ class LocalizedAccountingSeederTest extends TestCase
         $this->expectException(AccountingConfigurationException::class);
         $this->install();
     }
+
+    public function test_reports_a_required_role_it_cannot_map(): void
+    {
+        $this->install();
+        Account::where('code', '3104')->update(['template_key' => null]);
+        AccountRole::where('role_key', 'saldo_laba')->delete();
+
+        $report = $this->install(['allow_legacy' => true]);
+
+        $this->assertContains('saldo_laba', array_column($report['conflicts'], 'role'));
+    }
+
+    public function test_koperasi_statements_caption_the_result_sisa_hasil_usaha(): void
+    {
+        $this->install(['industry' => 'jasa', 'entity' => 'koperasi']);
+
+        $pl = app(\ESolution\LaravelAccounting\Services\StatementService::class)->profitOrLoss('2026-01-01', '2026-12-31');
+        $this->assertSame('Sisa Hasil Usaha Tahun Berjalan', collect($pl['rows'])->firstWhere('key', 'laba_tahun_berjalan')['label']);
+    }
 }

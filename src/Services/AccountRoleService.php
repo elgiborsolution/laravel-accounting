@@ -55,12 +55,13 @@ class AccountRoleService
     }
 
     /**
-     * Account of a service mapping line: a scoped role override for the context, else the line's own
-     * account_id (the seeded default or an app's explicit choice), else the role's default mapping.
+     * Account of a service mapping line: a scoped role override for the context (only while the line is on the
+     * role default or empty), else the line's own account_id, else the role's default mapping.
      */
     public function accountForMapping(ServiceAccount $mapping, array $context = []): ?string
     {
-        if ($mapping->role_key) {
+        // An app's explicit line account (not the role default) is never overridden by a scoped role mapping.
+        if ($mapping->role_key && ($mapping->account_id === null || (string) $mapping->account_id === $this->resolver->resolve($mapping->role_key))) {
             $override = $this->resolver->resolve($mapping->role_key, $context, true);
             if ($override !== null) {
                 return $override;
@@ -88,6 +89,10 @@ class AccountRoleService
             throw ValidationException::withMessages(['scope_type' => [__('accounting::messages.roles.scope_invalid')]]);
         }
         $scopeId = $scopeType === '' ? '' : (string) $scopeId;
+
+        if ($accountId === null && $scopeType === '' && $catalog[$role]['required']) {
+            throw ValidationException::withMessages(['account_id' => [__('accounting::messages.roles.required_unmap', ['role' => $role])]]);
+        }
 
         if ($accountId !== null) {
             $account = Account::query()->find($accountId);

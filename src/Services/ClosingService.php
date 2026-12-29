@@ -424,12 +424,21 @@ class ClosingService
         }
     }
 
-    /** The saldo_laba account role first; accounting.closing.retained_earnings_account (code) for 4.x CoAs without roles. */
+    /**
+     * The saldo_laba role. Only a pure 4.x chart (no template accounts) falls back to the configured code (default
+     * the 4.x seed's 3101); on a 5.0 chart 3101 is share capital, so an unmapped role fails instead.
+     */
     protected function retainedEarningsAccount(): Account
     {
         $roleAccount = app(AccountRoleService::class)->resolve('saldo_laba');
-        $code = (string) config('accounting.closing.retained_earnings_account', '');
-        $account = $roleAccount !== null ? Account::find($roleAccount) : ($code !== '' ? Account::where('code', $code)->first() : null);
+        if ($roleAccount !== null) {
+            $account = Account::find($roleAccount);
+        } elseif (Account::query()->whereNotNull('template_key')->exists()) {
+            throw new AccountingConfigurationException(__('accounting::messages.roles.unmapped', ['role' => 'saldo_laba']));
+        } else {
+            $code = (string) (config('accounting.closing.retained_earnings_account') ?? '3101');
+            $account = $code !== '' ? Account::where('code', $code)->first() : null;
+        }
         $type = $account ? strtoupper((string) $this->categories->findById($account->category_id)?->type) : null;
 
         if (! $account || $type !== 'EQUITY' || ! $account->status || ! $account->is_postable) {

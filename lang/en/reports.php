@@ -31,6 +31,19 @@ return [
         'movement_credit' => 'Credit Movement',
         'closing_debit' => 'Closing Debit',
         'closing_credit' => 'Closing Credit',
+        'name' => 'Account Name',
+        'account_type' => 'Account Type',
+        'normal_balance' => 'Normal Balance',
+        'type' => 'Row Type',
+        'key' => 'Row Key',
+        'level' => 'Level',
+        'account_id' => 'Account ID',
+        'is_header' => 'Header Account',
+        'journal_entry_id' => 'Journal ID',
+        'source_type' => 'Source',
+        'status' => 'Status',
+        'line' => 'Line',
+        'amounts' => '',
         'total' => 'Total',
     ],
     'financial_position' => [
@@ -171,6 +184,10 @@ return [
             'dividends' => 'Dividends / drawings paid',
             'other_financing' => 'Other financing cash flows',
         ],
+    ],
+    // Koperasi (SAK EP/ETAP for cooperatives): the year's result is Sisa Hasil Usaha.
+    'koperasi' => [
+        'laba_tahun_berjalan' => 'Residual Income (SHU) for the Year',
     ],
     'general_ledger' => [
         'saldo_awal' => 'Opening Balance',

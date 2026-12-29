@@ -13,7 +13,8 @@ See [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - Config `cash_flow` removed: cash flow classification comes from account `cash_flow_tag` / `cash_flow_activity`.
 - `ServiceAccountTemplateRegistry` removed; `MONTH_END_CLOSING` no longer seeded; VAT service names without rate.
 - 4.x seed names use SAK terms (Liabilitas, Utang, Beban Pokok Penjualan, Saldo Laba).
-- Year-end close posts into the `saldo_laba` role (config code is the fallback).
+- Year-end close posts into the `saldo_laba` role; `closing.retained_earnings_account` defaults to null and is only used on a pure 4.x chart (null = `3101`); required roles cannot be unmapped.
+- `PUT services/{id}` only updates that service's mappings; `mappings.*.role_key` accepted (null opts a line out of roles).
 
 ### Added
 - Explicit account classification columns (`account_type`, `normal_balance`, `is_contra`, `current_class`,

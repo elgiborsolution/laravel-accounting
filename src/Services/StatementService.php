@@ -575,7 +575,10 @@ class StatementService
 
     protected function hasColumn(string $table, string $column): bool
     {
-        return $this->columnCache[$table.'.'.$column] ??= Schema::connection($this->connection())->hasColumn($this->col($table), $column);
+        // Keyed by database: the service is a singleton and tenants switch databases.
+        $key = DB::connection($this->connection())->getDatabaseName().'|'.$table.'.'.$column;
+
+        return $this->columnCache[$key] ??= Schema::connection($this->connection())->hasColumn($this->col($table), $column);
     }
 
     /**
@@ -782,8 +785,19 @@ class StatementService
 
     protected function label(string $key, array $replace = []): string
     {
+        // Koperasi: the year's result is Sisa Hasil Usaha, not laba.
+        if (str_ends_with($key, '.laba_tahun_berjalan') && $this->isKoperasi()) {
+            $key = 'koperasi.laba_tahun_berjalan';
+        }
+
         // Captions follow accounting.default_language (Indonesian SAK terms by default), not the request locale.
         return (string) __('accounting::reports.'.$key, $replace, (string) config('accounting.default_language', 'id'));
+    }
+
+    protected function isKoperasi(): bool
+    {
+        // Not memoised: the service is a singleton and the chart differs per tenant.
+        return Account::query()->where('template_key', 'shu_belum_dibagi')->exists();
     }
 
     protected function col(string $table): string

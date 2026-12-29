@@ -166,8 +166,10 @@ Required roles (checked by `missingRequired()`, input for a future doctor comman
 
 Seeded service lines carry a `role_key`. `journalByMapping()` picks the account of a line as follows: a dynamic
 line uses the caller's `account_id`; otherwise a scoped role override for the journal (`entity_id`, `branch_id` on
-the payload, `counterparty_id`, `product_id` on the item or payload) wins, then the line's own `account_id`, then
-the role's default mapping. Existing 4.x calls keep working unchanged.
+the payload, `counterparty_id`, `product_id` on the item or payload) applies while the line's `account_id` is empty
+or equals the role default; a line pointed at another account keeps it. Then the line's own `account_id`, then the
+role's default mapping. Clear a line's `role_key` through the services API (`mappings.*.role_key: null`) to opt it
+out of roles. Existing 4.x calls keep working unchanged.
 
 Changes against the 4.x seed: cash and bank are separate roles; sales returns and discounts are contra revenue under
 Pendapatan; PPN Masukan is a current asset; `PURCHASE_CASH_VAT` and `PURCHASE_CREDIT_VAT` added; `STOCK_TRANSFER`
@@ -247,8 +249,8 @@ touch cash, grouped by the counterpart's tag. `checks.is_reconciled` compares op
 cash accounts' closing balance. Non-cash entries between two non-cash balance-sheet accounts (for example an asset
 revaluation) still show in the indirect method as an investing outflow and a financing inflow that net to zero.
 
-Year-end close posts into the `saldo_laba` role (falls back to `accounting.closing.retained_earnings_account` for
-charts without roles). With `accounting.closing.use_income_summary` the closing journal also passes through the
+Year-end close posts into the `saldo_laba` role. An unmapped role is an error on a 5.0 chart; only a pure 4.x chart
+(no template accounts) falls back to `accounting.closing.retained_earnings_account` (null = 4.x seed code `3101`). With `accounting.closing.use_income_summary` the closing journal also passes through the
 `ikhtisar_laba_rugi` role.
 
 ## Migrating a 4.x chart (`accounting:coa:migrate`)
@@ -263,8 +265,16 @@ separated), and optional explicit attribute columns (`account_type`, `normal_bal
 `fiscal_treatment`, `fiscal_line`, `psak118_category`). Codes and names are not changed. All rows are validated
 first (unknown accounts, template codes or roles, attribute rules), then applied in one transaction.
 
-The upgrade migration already classifies 4.x accounts from their category (and the old `accounting.cash_flow`
-lists when still present); `coa:migrate` refines that and maps the roles.
+The upgrade migration already classifies 4.x accounts from their category lineage defaults (and the old
+`accounting.cash_flow` lists when still present). Untouched 4.x seed accounts that the category gets wrong are
+special-cased by code **and** seed name (accumulated depreciation 1251/1252/1502 contra, PPN Masukan 1601 current,
+Saldo Laba 3101 / 3030 / Ikhtisar 3301 retained earnings, Prive 3020 contra drawings, Cadangan Revaluasi 3201 OCI,
+Diskon/Retur Penjualan 5601/5701 contra revenue). Renamed or custom accounts are never reclassified by name;
+`coa:migrate` refines them and maps the roles.
+
+The shipped maps target the **dagang** template for PT/CV/UD: `legacy-4x-map.csv` (SAK Indonesia / SAK EP) and
+`legacy-4x-map-emkm.csv` (SAK EMKM: no OCI, so Cadangan Revaluasi 3201 is left as backfilled). For other industries
+or koperasi copy and edit one (`--dry-run` lists every row that does not resolve).
 
 ## Template accounts
 
@@ -376,12 +386,12 @@ Rows without "Only for" are in every template. Accounts with children become non
 | 3102 | `tambahan_modal_disetor` | Tambahan Modal Disetor | Additional Paid-in Capital |  | pt |
 | 3103 | `saldo_laba_dicadangkan` | Saldo Laba - Dicadangkan | Retained Earnings - Appropriated |  | pt |
 | 3104 | `saldo_laba_belum_dicadangkan` | Saldo Laba - Belum Dicadangkan | Retained Earnings - Unappropriated |  | pt |
-| 3107 | `dividen` | Dividen | Dividends |  | pt |
+| 3107 | `dividen` | Dividen | Dividends | (contra) | pt |
 | 3101 | `modal_sekutu_komplementer` | Modal Sekutu Komplementer | General Partners' Capital |  | cv |
 | 3102 | `modal_sekutu_komanditer` | Modal Sekutu Komanditer | Limited Partners' Capital |  | cv |
-| 3107 | `prive_sekutu` | Prive Sekutu | Partners' Drawings |  | cv |
+| 3107 | `prive_sekutu` | Prive Sekutu | Partners' Drawings | (contra) | cv |
 | 3101 | `modal_pemilik` | Modal Pemilik | Owner's Capital |  | ud |
-| 3107 | `prive` | Prive | Owner's Drawings |  | ud |
+| 3107 | `prive` | Prive | Owner's Drawings | (contra) | ud |
 | 3104 | `saldo_laba` | Saldo Laba | Retained Earnings |  | cv/ud |
 | 3101 | `simpanan_pokok` | Simpanan Pokok | Members' Principal Savings |  | koperasi |
 | 3102 | `simpanan_wajib` | Simpanan Wajib | Members' Mandatory Savings |  | koperasi |

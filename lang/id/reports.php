@@ -31,6 +31,19 @@ return [
         'movement_credit' => 'Mutasi Kredit',
         'closing_debit' => 'Saldo Akhir Debit',
         'closing_credit' => 'Saldo Akhir Kredit',
+        'name' => 'Nama Akun',
+        'account_type' => 'Jenis Akun',
+        'normal_balance' => 'Saldo Normal',
+        'type' => 'Jenis Baris',
+        'key' => 'Kunci Baris',
+        'level' => 'Tingkat',
+        'account_id' => 'ID Akun',
+        'is_header' => 'Akun Induk',
+        'journal_entry_id' => 'ID Jurnal',
+        'source_type' => 'Sumber',
+        'status' => 'Status',
+        'line' => 'Baris',
+        'amounts' => '',
         'total' => 'Jumlah',
     ],
     'financial_position' => [
@@ -171,6 +184,10 @@ return [
             'dividends' => 'Pembayaran dividen / prive',
             'other_financing' => 'Arus kas pendanaan lainnya',
         ],
+    ],
+    // Koperasi (SAK EP/ETAP for cooperatives): the year's result is Sisa Hasil Usaha.
+    'koperasi' => [
+        'laba_tahun_berjalan' => 'Sisa Hasil Usaha Tahun Berjalan',
     ],
     'general_ledger' => [
         'saldo_awal' => 'Saldo Awal',

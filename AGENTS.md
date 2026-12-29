@@ -84,7 +84,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `master_data`: `use_shared_database` + `connection` for master tables (accounts, categories, services).
 - `journal`: `auto_post` for `journalByMapping`, `number_format` (`JV/{YEAR}/{MONTH}/{SEQ}`).
 - `fiscal`: `start_month`.
-- `closing`: `retained_earnings_account` (fallback equity account code when the `saldo_laba` role is unmapped),
+- `closing`: `retained_earnings_account` (equity account code, pure 4.x charts only; null = 4.x seed `3101`),
   `use_income_summary` (close through the `ikhtisar_laba_rugi` role).
 - `coa`: default template `industry`, `entity`, `tier`; `roles.extra`: app roles; `statements.max_per_page`.
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
@@ -139,7 +139,8 @@ see `tests/Support/FakeTenancy`) and the `elgibor.tenant-access` Gate.
   $reason)`; direct reads of `<table_prefix>journal_entries` columns `id`, `source_type`, `source_id`
   (string(64)), `is_reversal`, `reversal_of_id`; `services.service_code`; and `service_accounts` fields
   (`service_id`, `mapping_key`, `is_dynamic`, `account_id`). Dynamic mapping keys take the payload `account_id`, others use the mapped
-  account unless a scoped role override (entity/branch/counterparty/product) applies to the payload. Renaming these signatures, columns or semantics breaks inventory.
+  account; only a line still on the role default (or empty) takes a scoped role override (entity/branch/counterparty/product)
+  for the payload. Renaming these signatures, columns or semantics breaks inventory.
 - Account classification is explicit (`account_type`, `normal_balance`, `current_class`, `cash_flow_tag`, ...), never
   derived from the code's first digit or the category name; `AccountAttributes::apply()` validates every save.
   User-visible names are Indonesian SAK terms by default (lang/id, lang/en); no "Hutang", "Kewajiban", "Harga Pokok",

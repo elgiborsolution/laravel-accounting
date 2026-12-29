@@ -54,4 +54,29 @@ class CoaMigrateTest extends TestCase
         $this->assertNotNull(Account::where('template_key', 'shu_belum_dibagi')->first());
         $this->artisan('accounting:coa:seed', ['--industry' => 'nope'])->assertFailed();
     }
+
+    public function test_legacy_seeders_classify_seed_special_cases_and_sub_accounts_inherit_contra(): void
+    {
+        $this->seedLegacy();
+
+        $depreciation = Account::where('code', '1251')->first();
+        $this->assertSame([true, 'credit', 'depreciation'], [$depreciation->is_contra, $depreciation->normal_balance, $depreciation->cash_flow_tag]);
+        $this->assertSame(['lancar', 'vat'], [Account::where('code', '1601')->value('current_class'), Account::where('code', '1601')->value('cash_flow_tag')]);
+        $this->assertSame('retained_earnings', Account::where('code', '3101')->value('cash_flow_tag'));
+
+        $header = Account::where('code', '1502')->first();
+        $header->update(['is_postable' => false]);
+        $child = Account::create(['category_id' => $header->category_id, 'parent_id' => $header->id, 'code' => '150201', 'name' => 'Akumulasi Penyusutan Gedung', 'is_postable' => true, 'status' => true]);
+        $this->assertSame([true, 'credit', 'depreciation'], [$child->is_contra, $child->normal_balance, $child->cash_flow_tag]);
+    }
+
+    public function test_emkm_variant_of_the_legacy_map_validates_against_the_emkm_template(): void
+    {
+        $this->seedLegacy();
+        $dir = dirname(__DIR__, 2).'/database/seeders/data/coa/';
+
+        $this->artisan('accounting:coa:migrate', ['--map' => $dir.'legacy-4x-map.csv', '--tier' => 'sak_emkm', '--dry-run' => true])->assertFailed();
+        $this->artisan('accounting:coa:migrate', ['--map' => $dir.'legacy-4x-map-emkm.csv', '--tier' => 'sak_emkm'])->assertSuccessful();
+        $this->assertSame([], app(AccountRoleService::class)->missingRequired());
+    }
 }

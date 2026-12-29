@@ -136,6 +136,9 @@ class CoaInstaller
             }
 
             $result[$role] = $mapping->account_id === null ? null : (string) $mapping->account_id;
+            if ($result[$role] === null && $definition['required']) {
+                $this->report['conflicts'][] = ['role' => $role, 'message' => __('accounting::messages.template.required_role_unmapped', ['role' => $role])];
+            }
         }
 
         return $result;

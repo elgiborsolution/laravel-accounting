@@ -180,7 +180,7 @@ class StatementController extends BaseController
         return response()->streamDownload(function () use ($columns, $lines) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM: spreadsheet apps read UTF-8 correctly
-            fputcsv($out, $columns, escape: '');
+            fputcsv($out, array_map(fn (string $column) => $this->caption($column), $columns), escape: '');
             foreach ($lines as $line) {
                 fputcsv($out, array_map(fn (string $column) => $this->cell($line[$column] ?? ''), $columns), escape: '');
             }
@@ -188,11 +188,34 @@ class StatementController extends BaseController
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /** Neutralise spreadsheet formula injection in text cells (amounts are plain decimals). */
+    /** Header caption of a flattened key (amounts.current -> "Periode Berjalan"), in accounting.default_language. */
+    protected function caption(string $column): string
+    {
+        $locale = (string) config('accounting.default_language', 'id');
+        $parts = [];
+        foreach (explode('.', $column) as $segment) {
+            foreach (['columns', 'changes_in_equity'] as $group) {
+                $key = "accounting::reports.{$group}.{$segment}";
+                if (($label = __($key, [], $locale)) !== $key) {
+                    break;
+                }
+                $label = $segment;
+            }
+            if ($label !== '') {
+                $parts[] = $label;
+            }
+        }
+
+        return implode(' - ', $parts);
+    }
+
+    /** Neutralise spreadsheet formula injection in text cells, also behind leading whitespace (amounts are plain decimals). */
     protected function cell(mixed $value): string
     {
         $value = is_array($value) ? '' : (is_bool($value) ? ($value ? '1' : '0') : (string) $value);
+        $first = ltrim($value, " \t\r\n")[0] ?? '';
+        $risky = in_array($first, ['=', '+', '@'], true) || ($first === '-' && ! is_numeric($value)) || ($value !== '' && in_array($value[0], ["\t", "\r"], true));
 
-        return $value !== '' && in_array($value[0], ['=', '+', '@', "\t", "\r"], true) || ($value !== '' && $value[0] === '-' && ! is_numeric($value)) ? "'".$value : $value;
+        return $risky ? "'".$value : $value;
     }
 }

@@ -97,6 +97,8 @@ class StatementsTest extends TestCase
         $this->assertSame('heading', $this->row($pl, 'beban_penjualan')['type']);
         $this->assertSame('3000.00', $this->row($pl, '6101')['amounts']['current']);
         $this->assertSame('Laba Kotor', $this->row($pl, 'laba_kotor')['label']);
+        $this->assertSame('Laba (Rugi) Tahun Berjalan', $this->row($pl, 'laba_tahun_berjalan')['label']);
+        $this->assertSame(['debit', true], [Account::where('code', '3107')->value('normal_balance'), Account::where('code', '3107')->first()->is_contra]); // dividen
 
         $emkm = app(StatementService::class)->profitOrLoss('2026-01-01', '2026-12-31', tier: 'sak_emkm');
         $this->assertSame('Laporan Laba Rugi', $emkm['title']);
@@ -200,12 +202,17 @@ class StatementsTest extends TestCase
             ->assertJsonCount(2, 'data.rows')
             ->assertJsonPath('data.rows.0.lines.0.code', '110101');
 
+        Account::where('code', '110103')->update(['name' => ' =HYPERLINK("x")']);
         $csv = $this->get('/api/accounting/statements/trial-balance?start_date=2026-01-01&end_date=2026-12-31&format=csv');
         $csv->assertOk();
         $this->assertStringContainsString('text/csv', $csv->headers->get('Content-Type'));
         $body = $csv->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $body);
         $this->assertStringContainsString('110103', $body);
+        $this->assertStringContainsString('Kode Akun', strtok($body, "\n"));
+        $this->assertStringContainsString('Saldo Awal Debit', strtok($body, "\n"));
+        $this->assertStringNotContainsString('opening_debit', $body);
+        $this->assertStringContainsString("' =HYPERLINK", $body);
 
         // dimension column not in the journal schema yet: rejected, never silently ignored
         $this->getJson('/api/accounting/statements/profit-or-loss?start_date=2026-01-01&end_date=2026-12-31&project_id=p1')

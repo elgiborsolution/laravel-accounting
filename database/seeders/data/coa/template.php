@@ -137,14 +137,14 @@ return [
         ['code' => '3102', 'key' => 'tambahan_modal_disetor', 'parent' => '3', 'entities' => ['pt']],
         ['code' => '3103', 'key' => 'saldo_laba_dicadangkan', 'parent' => '3', 'tag' => 'retained_earnings', 'entities' => ['pt']],
         ['code' => '3104', 'key' => 'saldo_laba_belum_dicadangkan', 'parent' => '3', 'tag' => 'retained_earnings', 'entities' => ['pt']],
-        ['code' => '3107', 'key' => 'dividen', 'parent' => '3', 'tag' => 'dividends', 'entities' => ['pt']],
+        ['code' => '3107', 'key' => 'dividen', 'parent' => '3', 'tag' => 'dividends', 'contra' => true, 'entities' => ['pt']],
 
         ['code' => '3101', 'key' => 'modal_sekutu_komplementer', 'parent' => '3', 'entities' => ['cv']],
         ['code' => '3102', 'key' => 'modal_sekutu_komanditer', 'parent' => '3', 'entities' => ['cv']],
-        ['code' => '3107', 'key' => 'prive_sekutu', 'parent' => '3', 'tag' => 'dividends', 'entities' => ['cv']],
+        ['code' => '3107', 'key' => 'prive_sekutu', 'parent' => '3', 'tag' => 'dividends', 'contra' => true, 'entities' => ['cv']],
 
         ['code' => '3101', 'key' => 'modal_pemilik', 'parent' => '3', 'entities' => ['ud']],
-        ['code' => '3107', 'key' => 'prive', 'parent' => '3', 'tag' => 'dividends', 'entities' => ['ud']],
+        ['code' => '3107', 'key' => 'prive', 'parent' => '3', 'tag' => 'dividends', 'contra' => true, 'entities' => ['ud']],
 
         ['code' => '3104', 'key' => 'saldo_laba', 'parent' => '3', 'tag' => 'retained_earnings', 'entities' => ['cv', 'ud']],
 

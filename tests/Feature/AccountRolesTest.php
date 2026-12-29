@@ -3,6 +3,10 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
+use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
+use ESolution\LaravelAccounting\Models\AccountRole;
+use ESolution\LaravelAccounting\Models\JournalEntry;
+use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
@@ -129,5 +133,62 @@ class AccountRolesTest extends TestCase
         $summary = $lines->where('account_id', $this->roles->resolve('ikhtisar_laba_rugi'));
         $this->assertCount(2, $summary);
         $this->assertSame(0, bccomp((string) $summary->sum('debit'), (string) $summary->sum('credit'), 2));
+    }
+
+    public function test_scoped_override_does_not_replace_an_explicit_line_account(): void
+    {
+        ServiceAccount::where('mapping_key', 'sales_cash_sales_k')->update(['account_id' => $this->id('7105')]);
+        $this->roles->assign('pendapatan_penjualan', $this->id('4102'), 'branch', 'B1');
+
+        $this->assertSame($this->id('7105'), $this->sale(['branch_id' => 'B1']));
+    }
+
+    public function test_services_api_can_clear_role_key_and_only_updates_its_own_mappings(): void
+    {
+        $service = Service::where('service_code', 'SALES_CASH')->first();
+        $mappings = ServiceAccount::where('service_id', $service->id)->get();
+        $payload = fn (array $lines) => ['mappings' => $lines];
+        $line = fn (ServiceAccount $m, array $extra = []) => ['id' => $m->id, 'mapping_key' => $m->mapping_key, 'mapping_name' => $m->mapping_name, 'position' => $m->position, 'account_id' => $m->account_id] + $extra;
+
+        $foreign = ServiceAccount::where('mapping_key', 'sales_credit_sales_k')->first();
+        $this->putJson("/api/accounting/services/{$service->id}", $payload([$line($foreign, ['mapping_name' => 'hijacked'])]))->assertNotFound();
+        $this->assertNotSame('hijacked', $foreign->fresh()->mapping_name);
+        $this->assertSame($mappings->count(), ServiceAccount::where('service_id', $service->id)->count());
+
+        $lines = $mappings->map(fn (ServiceAccount $m) => $line($m, $m->mapping_key === 'sales_cash_sales_k' ? ['role_key' => null] : []))->all();
+        $this->putJson("/api/accounting/services/{$service->id}", $payload($lines))->assertOk();
+        $this->assertNull(ServiceAccount::where('mapping_key', 'sales_cash_sales_k')->value('role_key'));
+        $this->putJson("/api/accounting/services/{$service->id}", $payload([$line($mappings->first(), ['role_key' => 'no_such_role'])]))->assertStatus(422);
+    }
+
+    public function test_required_role_cannot_be_unmapped(): void
+    {
+        $this->putJson('/api/accounting/account-roles/saldo_laba', ['account_id' => null])->assertStatus(422);
+        $this->assertNotNull($this->roles->resolve('saldo_laba'));
+        // optional roles and scoped overrides can still be removed
+        $this->roles->assign('saldo_laba', $this->id('3103'), 'branch', 'B1');
+        $this->assertNull($this->roles->assign('saldo_laba', null, 'branch', 'B1'));
+    }
+
+    public function test_close_refuses_instead_of_closing_into_share_capital_when_saldo_laba_is_unmapped(): void
+    {
+        AccountRole::where('role_key', 'saldo_laba')->delete();
+        $post = fn (string $d, string $c, int $amount) => app(JournalService::class)->journalManual(['trx_date' => '2025-06-01', 'details' => [
+            ['account_id' => $this->id($d), 'type' => 'D', 'amount' => $amount],
+            ['account_id' => $this->id($c), 'type' => 'K', 'amount' => $amount],
+        ]]);
+        $post('110103', '4102', 300);
+
+        $closing = app(ClosingService::class);
+        for ($m = 1; $m <= 12; $m++) {
+            $closing->closeMonth(2025, $m);
+        }
+
+        try {
+            $closing->closeYear(2025);
+            $this->fail('closed without a saldo_laba mapping');
+        } catch (AccountingConfigurationException) {
+            $this->assertSame(0, JournalEntry::where('source_type', ClosingService::CLOSING_SOURCE_TYPE)->count());
+        }
     }
 }

@@ -16,7 +16,16 @@ Then review the classification and map the account roles:
 ```bash
 php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv --dry-run   # 4.x seed chart
 php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv
+# SAK EMKM: --tier=sak_emkm --map=database/seeders/data/coa/legacy-4x-map-emkm.csv
 ```
+
+The backfill uses the category defaults plus the untouched 4.x seed accounts (matched by code and seed name);
+renamed or custom accounts (e.g. a custom "Pendapatan Potongan ..." revenue) are not reclassified by name, so
+check contra revenue and accumulated depreciation accounts in the `--dry-run` table.
+
+`MONTH_END_CLOSING` from the 4.x seed stays in `acc_services` (the migration does not touch services). Month
+closing posts no journal, so deactivate it (`PATCH services/{id}/toggle-status`) unless you post through it
+yourself; journals already posted with it are unaffected.
 
 For a customised chart copy the CSV and edit it (columns in [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)).
 Check `GET account-roles` -> `missing_required` is empty.
@@ -39,10 +48,14 @@ Breaking:
   `Beban Pokok Penjualan`, `Laba Ditahan` -> `Saldo Laba`, `Hutang` -> `Utang`, `Dibayar Dimuka` -> `Dibayar di Muka`.
   Only fresh seeds are affected; existing rows are not renamed.
 - New JSON keys on accounts (the attribute columns) and categories (`account_defaults`).
-- Year-end close posts into the account mapped to the `saldo_laba` role; `accounting.closing.retained_earnings_account`
-  is only the fallback when the role is unmapped.
-- `journalByMapping()`: a non-dynamic line resolves a scoped role override for the payload's `entity_id`,
-  `branch_id`, `counterparty_id`, `product_id` before its own `account_id`. Without overrides nothing changes.
+- Year-end close posts into the account mapped to the `saldo_laba` role. `accounting.closing.retained_earnings_account`
+  now defaults to null and is only used while the chart has no template accounts (null = the 4.x seed code `3101`);
+  once any template account exists, an unmapped `saldo_laba` role makes the close fail (500 `ACCOUNTING_MISCONFIGURED`).
+  Required roles cannot be unmapped through `assign()` / `PUT account-roles`.
+- `journalByMapping()`: a non-dynamic line still on its role default takes a scoped role override for the payload's
+  `entity_id`, `branch_id`, `counterparty_id`, `product_id`; a line pointed at another account keeps it. Without
+  overrides nothing changes. `mappings.*.role_key` (nullable) is accepted by the services API.
+- `PUT services/{id}` only updates mappings of that service (a mapping id of another service is 404).
 
 Not breaking: the 4.x `reports/*` endpoints keep their responses and are deprecated in favour of `statements/*`
 (new permission `Accounting.Reports.Export` for CSV, `Accounting.Roles.View` / `Accounting.Roles.Edit` for

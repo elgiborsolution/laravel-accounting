@@ -19,10 +19,12 @@ return [
     'roles' => [
         'unknown' => 'Unknown account role ":role".',
         'unmapped' => 'Account role ":role" is not mapped to an account.',
+        'required_unmap' => 'Account role ":role" is a required role; map it to another account instead of removing the mapping.',
         'account_invalid' => 'The account for role ":role" must be active, postable and of element :type.',
         'scope_invalid' => 'The mapping scope must be one of: entity, branch, counterparty, product.',
     ],
     'template' => [
+        'required_role_unmapped' => 'Required account role ":role" could not be mapped (its template account was skipped); map it with PUT account-roles/:role before posting or closing.',
         'invalid_option' => 'Invalid template :option ":value". Choose one of: :allowed.',
         'legacy_coa' => 'The existing chart of accounts was not created from a 5.0 template (legacy CoA). The template was not installed so the accounts do not mix; map them with accounting:coa:migrate or run with the allow_legacy option.',
         'code_conflict' => 'Account code :code is already used by another account (":name"); the template does not overwrite it. Use accounting:coa:migrate.',

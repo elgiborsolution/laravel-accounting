@@ -178,7 +178,7 @@ return [
     ],
     'roles' => ['extra' => []], // app-defined account roles
     'closing' => [
-        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT', '3101'), // fallback when the saldo_laba role is unmapped
+        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT'), // pure 4.x charts only (null = 3101)
         'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
     ],
     'statements' => ['max_per_page' => 500],
@@ -198,7 +198,7 @@ return [
 - Tenancy is configured once for all Elgibor packages in `config/elgibor.php` (laravel-support): `elgibor.tenancy.gate` (default Gate `elgibor.tenant-access`) and `elgibor.tenancy.user_attribute` (`ELGIBOR_TENANT_USER_ATTRIBUTE`, default `tenant_id`). See [Security](#security).
 - `money.scale` is the number of decimals used for bcmath money math; keep it equal to the `decimal(18,2)` columns.
 - `coa.*` selects the chart-of-accounts template (see [Chart of accounts](#chart-of-accounts-roles-and-statements-50)); `roles.extra` adds app roles (`['my_role' => ['type' => 'asset', 'label' => '...']]`).
-- `closing.retained_earnings_account` is only used when the `saldo_laba` role is unmapped (4.x charts); `closing.use_income_summary` routes the year-end close through the `ikhtisar_laba_rugi` role.
+- `closing.retained_earnings_account` is only used on a pure 4.x chart (no template accounts; null = the 4.x seed code `3101`); a 5.0 chart with an unmapped `saldo_laba` role refuses to close; `closing.use_income_summary` routes the year-end close through the `ikhtisar_laba_rugi` role.
 - `statements.max_per_page` caps `per_page` on the Buku Besar and Jurnal Umum statements.
 - The 4.x `cash_flow` config block is removed: the cash flow statement reads each account's `cash_flow_tag`.
 - `journal.number_format` must contain `{SEQ}`; `{YEAR}` and `{MONTH}` are optional. One counter is kept per resolved prefix in `acc_journal_sequences`.
@@ -411,8 +411,9 @@ fiscal year starts in (`fiscal.start_month`).
   (409 `FISCAL_YEAR_NOT_CLOSABLE`). Later months may already be closed; their snapshots are adjusted. Concurrent closes
   of the same year return 409 `FISCAL_YEAR_CLOSED`.
 - Posts one `YEAR_END_CLOSING` journal dated on the fiscal year's last day that zeroes every revenue/expense balance
-  into `closing.retained_earnings_account` (default code `3101`; must be an active, postable EQUITY account, else
-  500 `ACCOUNTING_MISCONFIGURED`). The closed month's (and later months') snapshots are updated with it.
+  into the account mapped to the `saldo_laba` role (must be an active, postable EQUITY account, else
+  500 `ACCOUNTING_MISCONFIGURED`). Only a pure 4.x chart without template accounts falls back to
+  `closing.retained_earnings_account` (default: the 4.x seed code `3101`). The closed month's (and later months') snapshots are updated with it.
 - Closing twice returns 409 `FISCAL_YEAR_CLOSED`; months of a closed year cannot be reopened until the year is reopened.
 - `reopenYear` posts a reversal of the closing journal (same date) and keeps the months closed.
 - P&L and cash flow ignore `YEAR_END_CLOSING` journals, so period performance is unchanged by the close.

@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property bool $status
  * @property string|null $account_type
  * @property string|null $normal_balance
- * @property bool $is_contra
+ * @property bool|null $is_contra null until first save (then false/true)
  * @property string|null $current_class
  * @property string|null $cash_flow_activity
  * @property string|null $cash_flow_tag

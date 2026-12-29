@@ -49,7 +49,7 @@ return [
     ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2210', 'name' => 'Utang Leasing', 'is_postable' => true],
     ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2220', 'name' => 'Utang Jangka Panjang', 'is_postable' => true],
 
-    ['category_code' => 'EQUITY', 'code' => '3000', 'name' => 'Modal Pemilik', 'is_postable' => true],
+    ['category_code' => 'EQUITY', 'code' => '3000', 'name' => 'Modal', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3001', 'name' => 'Ekuitas Saldo Awal', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3020', 'name' => 'Prive', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3030', 'name' => 'Saldo Laba Tahun Berjalan', 'is_postable' => true],
