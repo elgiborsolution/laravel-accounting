@@ -85,7 +85,8 @@ final class TaxLineData
             'masa' => TaxIdentity::masaError($masa),
             'credit_masa' => TaxIdentity::masaError($creditMasa),
             // Codes seeded without an object code (e.g. PPH23_JASA_LAIN) need the caller's: the bupot cannot be filed without it.
-            'coretax_object_code' => ! in_array($code->tax_type, ['ppn', 'ppnbm', 'pph25', 'pph_badan'], true) && $code->coretax_object_code === null
+            // Payments evidenced by SSP/billing (e.g. import PPh 22 collected by customs) have no bupot and no object code.
+            'coretax_object_code' => ! in_array($code->tax_type, ['ppn', 'ppnbm', 'pph25', 'pph_badan'], true) && ! in_array($docType, ['ssp', 'billing'], true) && $code->coretax_object_code === null
                 && empty($data['coretax_object_code']) ? __('accounting::tax.validation.object_code_required', ['code' => $code->code]) : null,
         ];
         foreach ($checks as $field => $message) {

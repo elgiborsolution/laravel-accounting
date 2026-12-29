@@ -61,7 +61,8 @@ class TaxService
         $ppnbm = $ppnbmRate === null ? '0.00' : $this->round($this->percent($dpp, $ppnbmRate)); // PPnBM on the full DPP
 
         $kode = $options['kode_transaksi'] ?? TaxLineData::defaultKode($tax);
-        $notCollected = in_array($tax->scheme, ['dibebaskan', 'tidak_dipungut', 'dtp'], true);
+        // Kode 07/08 means no PPN is charged, whatever the code's scheme (e.g. a PPN_MEWAH sale under a facility).
+        $notCollected = in_array($tax->scheme, ['dibebaskan', 'tidak_dipungut', 'dtp'], true) || in_array($kode, TaxLineData::NOT_COLLECTED_KODE, true);
         $collected = $notCollected ? '0.00' : $ppn;
 
         return [

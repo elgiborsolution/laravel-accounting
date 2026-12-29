@@ -466,4 +466,22 @@ class TaxPostingTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->post->ppnNetting('2026-03', ['entity_id' => 'E1']);
     }
+
+    public function test_import_pph22_paid_through_customs_needs_no_object_code(): void
+    {
+        foreach (['PPH22_IMPOR_API', 'PPH22_IMPOR_NON_API'] as $code) {
+            $line = TaxLineData::normalize(['tax_code' => $code, 'direction' => 'input', 'dpp' => 10000000, 'amount' => 250000], Carbon::parse('2026-03-10'));
+            $this->assertSame(['ssp', null], [$line['document_type'], $line['coretax_object_code']]);
+        }
+    }
+
+    public function test_kode_07_override_on_a_collecting_scheme_posts_no_ppn(): void
+    {
+        $ppn = Accounting::tax()->ppn('1000000', 'PPN_MEWAH', '2026-03-10', ['kode_transaksi' => '07']);
+        $this->assertSame(['0.00', '1000000.00'], [$ppn['ppn_collected'], $ppn['total']]);
+
+        $journal = $this->post->purchaseWithPpn(['trx_date' => '2026-03-12', 'price' => 1000000, 'tax_code' => 'PPN_MEWAH', 'kode_transaksi' => '07']);
+        $this->assertSame(['0.00', '0.00'], [$this->balance('110701'), Accounting::taxReports()->ppnSummary('2026-03')['masukan_net']]);
+        $this->assertArrayNotHasKey('110701', $this->lines($journal));
+    }
 }

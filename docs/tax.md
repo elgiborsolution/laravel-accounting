@@ -30,7 +30,9 @@ contiguous (no gap, no overlap) and keep the same tax type.*
 **Pembalikan / reversal.** `JournalService::reverse($id, $alasan, $options)` mencerminkan baris pajak pada jurnal balik
 di masa pembalikan (masa yang sudah dilaporkan tidak berubah): default salinan negatif sebagai pembatalan
 (`cancels_tax_line_id`, `reference_document_number` = nomor asli); dengan `tax_document` `{type: nota_retur, number,
-date}` baris PPN/PPnBM faktur menjadi nota retur. Pembalikan dalam masa yang sama saling meniadakan. HTTP:
+date}` baris PPN/PPnBM faktur menjadi nota retur. Pembalikan dalam masa yang sama saling meniadakan. Membatalkan faktur yang sudah dilaporkan tetap memerlukan pembatalan
+faktur di Coretax dan pembetulan SPT Masa PPN untuk masa aslinya; paket tidak membuat pembetulan itu. *Cancelling an
+already-reported faktur still needs the cancellation in Coretax and an amended (pembetulan) SPT for the original masa.* HTTP:
 `POST journals/{id}/reverse` menerima `tax_document`. *A reversal mirrors the tax lines in its own masa; a filed masa is
 never restated.*
 
