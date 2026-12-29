@@ -91,7 +91,7 @@ class TaxPostingTest extends TestCase
         $journal = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'tax_code' => 'PPN_MEWAH', 'ppnbm_rate' => 20]);
 
         $this->assertSame(['110201' => ['1320000.00', '0.00'], '210501' => ['0.00', '120000.00'], '210503' => ['0.00', '200000.00'], '4101' => ['0.00', '1000000.00']], $this->lines($journal));
-        $this->assertSame(['PPNBM' => '200000.00', 'PPN_MEWAH' => '120000.00'], JournalTaxLine::query()->orderBy('tax_code')->pluck('amount', 'tax_code')->map(fn ($a) => (string) $a)->all());
+        $this->assertSame(['PPNBM' => '200000.00', 'PPN_MEWAH' => '120000.00'], JournalTaxLine::query()->pluck('amount', 'tax_code')->map(fn ($a) => (string) $a)->sortKeys()->all());
     }
 
     public function test_purchase_with_pph23_matches_the_compliance_example(): void

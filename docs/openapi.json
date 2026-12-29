@@ -6715,7 +6715,7 @@
                         "in": "query",
                         "name": "code",
                         "schema": {
-                            "maxLength": 40,
+                            "maxLength": 60,
                             "type": [
                                 "string",
                                 "null"
@@ -6794,7 +6794,7 @@
                                         "type": "number"
                                     },
                                     "code": {
-                                        "pattern": "^[A-Z0-9_]{2,40}$",
+                                        "pattern": "^[A-Z0-9_]{2,60}$",
                                         "type": "string"
                                     },
                                     "coretax_object_code": {
@@ -14251,7 +14251,7 @@
                         "in": "query",
                         "name": "code",
                         "schema": {
-                            "maxLength": 40,
+                            "maxLength": 60,
                             "type": [
                                 "string",
                                 "null"
@@ -14340,7 +14340,7 @@
                                         "type": "number"
                                     },
                                     "code": {
-                                        "pattern": "^[A-Z0-9_]{2,40}$",
+                                        "pattern": "^[A-Z0-9_]{2,60}$",
                                         "type": "string"
                                     },
                                     "coretax_object_code": {
