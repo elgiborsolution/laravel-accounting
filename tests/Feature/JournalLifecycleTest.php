@@ -231,7 +231,7 @@ class JournalLifecycleTest extends TestCase
         // X5: a mapping id from another service must not be moved or changed.
         $sale = $this->seedSaleService();
         $other = \ESolution\LaravelAccounting\Models\Service::create(['service_code' => 'OTHER', 'service_name' => 'Other', 'module_name' => 'TEST', 'description' => null, 'is_active' => true]);
-        $foreign = $sale->accounts()->first();
+        $foreign = $sale->accounts()->where('mapping_key', 'sale_cash_d')->first();
 
         $this->putJson("/api/accounting/services/{$other->id}", [
             'service_code' => 'OTHER',

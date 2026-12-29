@@ -60,19 +60,26 @@ class JournalEntryDetail extends TransactionDataModel
             }
         };
 
-        static::creating($guard);
-        static::updating($guard);
-        static::deleting($guard);
-
         // Same rule as the database CHECK constraint (MySQL/PostgreSQL): no negatives, exactly one side > 0.
-        static::saving(function (self $detail) {
+        // Checked after the immutability guard, so a posted line always reports JournalImmutableException.
+        $sides = function (self $detail) {
             $debit = Money::of($detail->getAttributes()['debit'] ?? 0);
             $credit = Money::of($detail->getAttributes()['credit'] ?? 0);
 
             if (Money::cmp($debit, '0') < 0 || Money::cmp($credit, '0') < 0 || Money::isZero($debit) === Money::isZero($credit)) {
                 throw new InvalidJournalLineException(Trans::get('messages.line_amount_sides'));
             }
+        };
+
+        static::creating(function (self $detail) use ($guard, $sides) {
+            $guard($detail);
+            $sides($detail);
         });
+        static::updating(function (self $detail) use ($guard, $sides) {
+            $guard($detail);
+            $sides($detail);
+        });
+        static::deleting($guard);
     }
 
     public function header()
