@@ -276,6 +276,11 @@ class JournalController extends BaseController
     /** Tenant routes pass {tenantId} first. */
     protected function routeIds($tenantId, $id): array
     {
-        return $id === null ? [null, $tenantId] : [$tenantId, $id];
+        [$tenantId, $id] = $id === null ? [null, $tenantId] : [$tenantId, $id];
+
+        // Journal ids are UUIDs: anything else is not found (PostgreSQL would reject the uuid comparison with a 500).
+        abort_unless(\Illuminate\Support\Str::isUuid((string) $id), 404);
+
+        return [$tenantId, $id];
     }
 }
