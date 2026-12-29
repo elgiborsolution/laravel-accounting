@@ -27,7 +27,7 @@ return new class extends Migration
             $this->schema()->create($prefix.'tax_codes', function (Blueprint $table) use ($prefix) {
                 $table->uuid('id')->primary();
                 $table->string('tenant_id', 64)->default('');
-                $table->string('code', 40);
+                $table->string('code', 60);
                 $table->string('tax_type', 20);                  // ppn | ppnbm | pph21 | pph22 | pph23 | pph4_2 | pph15 | pph26 | pph25 | pph_badan
                 $table->string('scheme', 40)->nullable();        // PPN scheme or PPh calculation method
                 $table->string('name');
@@ -64,7 +64,7 @@ return new class extends Migration
                 $table->uuid('journal_entry_id');
                 $table->uuid('journal_entry_detail_id')->nullable();
                 $table->uuid('tax_code_id')->nullable();
-                $table->string('tax_code', 40);
+                $table->string('tax_code', 60);
                 $table->string('tax_type', 20);
                 $table->string('direction', 10);                 // output: we collect/withhold; input: PPN Masukan / withheld from us
                 $table->decimal('dpp', 18, 2);

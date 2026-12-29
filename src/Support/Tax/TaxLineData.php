@@ -25,7 +25,7 @@ final class TaxLineData
     public static function normalize(array $line, Carbon $trxDate, string $path = 'tax_lines.0'): array
     {
         $validator = Validator::make($line, [
-            'tax_code' => 'required|string|max:40',
+            'tax_code' => 'required|string|max:60',
             'direction' => ['required', Rule::in(JournalTaxLine::DIRECTIONS)],
             'dpp' => 'required|numeric|min:0',
             'dpp_nilai_lain' => 'nullable|numeric|min:0',
