@@ -27,6 +27,7 @@ return [
         'amounts_invalid' => 'Give amounts (12 monthly amounts) or annual with spread even / pattern (12 non-negative weights).',
         'amount_invalid' => 'The amount of month :period is invalid (digits without thousands separators, dot as decimal point).',
         'duplicate' => 'Account :code with the same project and cost centre is listed more than once.',
+        'overlap' => 'Account :code has dimension lines that overlap (e.g. project P1 with cost centre C1 and project P1 without a cost centre); actuals would be counted twice. Use disjoint combinations or one line without dimensions for the rest.',
         'period_invalid' => 'The period must be 1 to 12 (month of the fiscal year).',
         'adjust_invalid' => 'The adjustment percent must be a number of at least -100.',
         'conflict' => 'Another request created this budget version at the same time. Retry.',

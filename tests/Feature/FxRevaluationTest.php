@@ -254,6 +254,22 @@ class FxRevaluationTest extends TestCase
         $this->assertSame(['nothing', []], [$result['status'], $result['lines']]);
         $this->assertSame([['110201', 'USD', '-1000000.00']], array_map(fn ($r) => [$r['account_code'], $r['currency_code'], $r['booked']], $result['residuals']));
         $this->artisan('accounting:fx-revalue', ['--period' => '2026-01'])->expectsOutputToContain('110201')->assertSuccessful();
+
+        // Fix-up: the receivable line in USD with amount_foreign 0 and the base amount, against the realised role.
+        $post('2026-01-31', [
+            ['account_id' => $this->id('110201'), 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '0', 'amount' => '1000000'],
+            ['account_id' => $this->id('7110'), 'type' => 'K', 'amount' => '1000000'],
+        ]);
+        [$result] = Accounting::fx()->revalue('2026-01');
+        $this->assertSame(['nothing', [], []], [$result['status'], $result['lines'], $result['residuals']]);
+        $this->assertSame('0.00', $this->balance('110201', '2026-01-31'));
+
+        // amount_foreign 0 still needs an explicit base amount.
+        $this->expectException(ValidationException::class);
+        $post('2026-01-31', [
+            ['account_id' => $this->id('110201'), 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '0'],
+            ['account_id' => $this->id('7110'), 'type' => 'K', 'amount' => '1'],
+        ]);
     }
 
     public function test_realised_settlement_lines_post_balanced_through_role(): void

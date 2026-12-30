@@ -114,6 +114,25 @@ class BudgetTest extends TestCase
         $this->assertSame([[null, '0.00', '100000.00', true], ['P1', '50000.00', '40000.00', false]], array_map(fn ($r) => [$r['project_id'], $r['budget_period'], $r['actual_period'], $r['is_remainder']], $rows));
     }
 
+    public function test_overlapping_dimension_lines_on_one_account_are_refused(): void
+    {
+        $line = fn (?string $p, ?string $c, string $code = '6201') => ['account_code' => $code, 'project_id' => $p, 'cost_center_id' => $c, 'annual' => '120000'];
+        foreach ([[['P1', 'C1'], ['P1', null]], [['P1', null], [null, 'C1']], [[null, 'C1'], ['P2', 'C1']]] as [$a, $b]) {
+            try {
+                Accounting::budgets()->create(['fiscal_year' => 2026, 'name' => 'Overlap', 'lines' => [$line(...$a), $line(...$b)]]);
+                $this->fail('overlap accepted: '.json_encode([$a, $b]));
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('lines.1', $e->errors());
+            }
+        }
+
+        // Disjoint combinations, the plain line and the same combination on another account are fine.
+        $ok = Accounting::budgets()->create(['fiscal_year' => 2026, 'name' => 'Disjoint', 'lines' => [
+            $line(null, null), $line('P1', 'C1'), $line('P1', 'C2'), $line('P2', null), $line('P1', null, '6202'),
+        ]]);
+        $this->assertSame(5 * 12, $ok->lines()->count());
+    }
+
     public function test_versions_are_per_entity_and_branch(): void
     {
         $budgets = Accounting::budgets();
