@@ -1,5 +1,31 @@
 # Upgrade guide
 
+## From 5.1 to 5.2
+
+No breaking change to the PHP API or the routes. Steps:
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`.
+2. `php artisan migrate` (central) and, per tenant, `tenants:migrate` / `--tenant=`: `acc_period_reopen_histories` (per
+   tenant) and `acc_closing_runs` / `acc_closing_run_items` (central connection only; skipped while a stancl tenant is
+   initialized). Connection tenancy without stancl's `tenancy.database.central_connection`: set
+   `ACCOUNTING_CLOSING_RUNS_CONNECTION` before migrating. All rerun-safe. `reopenMonth()` writes the history table,
+   so run the tenant migrations before deploying code that reopens months.
+3. `php artisan accounting:install` (rerunnable) syncs the new permissions `Accounting.ClosingRuns.{View,Create,Retry}`.
+   A published `config/accounting.php` replaces the `permissions` block as a whole: copy the new
+   `permissions.closing_runs` keys or the closing-run routes deny (fail closed). The top-level `closing_runs` settings
+   block is merged from the package default when absent.
+4. Optional: queue settings `ACCOUNTING_CLOSING_RUNS_QUEUE_CONNECTION` / `ACCOUNTING_CLOSING_RUNS_QUEUE` for the
+   per-tenant jobs; a worker must run unless you use `--sync`.
+
+Behaviour notes:
+- `ClosingService::reopenMonth()` takes an optional fourth argument `?string $reason`. Subclasses overriding it must
+  add the parameter.
+- `JournalService` calls tagged `Contracts\JournalGuard`s; with none registered nothing changes.
+- The doctor reports one more finding (`closing_runs`), `ok` unless a closing run has failed tenants.
+- From the toko-bengkel fork (`dev-chore/package-stabilization`): `CloseTenantMonthJob` / closing runs ->
+  `ClosingRunService` + `accounting:close-run`; `BeforeApiHook` reconciliation lock on `journals.reverse` ->
+  a `JournalGuard` (`docs/closing-runs.md`); app reopen history -> `acc_period_reopen_histories` (per tenant).
+
 ## From 5.0 to 5.1
 
 No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=` / `tenants:migrate`):

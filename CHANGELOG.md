@@ -4,6 +4,32 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.2.0
+
+### Added
+- Tutup buku lintas tenant (closing runs, G7b, docs/closing-runs.md): `Services\ClosingRunService` (`create`, `start`,
+  `retryFailed`, `cancel`), tables `acc_closing_runs` / `acc_closing_run_items` on the central connection
+  (`closing_runs.connection`, else `tenancy.database.central_connection`; the shared database in column tenancy), one
+  queued `Jobs\CloseTenantMonthJob` per tenant calling `ClosingService::closeMonth()` (scope `month_and_year` also
+  `closeYear()`), item statuses pending/running/succeeded/failed/skipped with `attempts`, `last_error` and timings,
+  one active run per period (unique key, 409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), idempotent re-runs (already closed =
+  skipped), events `ClosingRunStarted`, `ClosingRunCompleted`, `ClosingRunItemFailed`. CLI `accounting:close-run
+  --period=YYYY-MM [--tenants=] [--retry-failed] [--close-year] [--cutoff=] [--sync]`; API `closing-runs` (central
+  only, every tenant must pass the tenant-access check); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
+  doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
+  `CloseTenantMonthJob` / closing runs.
+- `Contracts\TenantRunner` (`run(string $tenantKey, Closure $callback): mixed`) with `Support\DefaultTenantRunner`
+  (column: `TenantResolver::runAs`; connection: stancl tenant, previous tenant restored).
+- Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
+  `ClosingService::reopenMonth($year, $month, $userId = null, ?string $reason = null)`; `reason` on
+  `POST periods/{year}/{month}/reopen` and `accounting:close-month --reopen --reason=`; `GET periods/reopen-history`;
+  `ClosingService::reopenHistory()`.
+- `Contracts\JournalGuard`: app rules consulted inside the journal transaction before post (every posting), reverse,
+  update and delete of drafts; tag guards with `JournalGuard::TAG`; `JournalGuardException` renders 409
+  `ACCOUNTING_JOURNAL_GUARDED` with the guard's message. Replaces the fork's `BeforeApiHook` use for the
+  reconciliation lock (E-030); no generic API mutation hooks.
+- Strings in `lang/{id,en}/closing_runs.php` and `journal_guard.php`.
+
 ## [5.1.1] - 2026-12-30
 
 ### Fixed

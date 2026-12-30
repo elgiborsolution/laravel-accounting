@@ -130,7 +130,8 @@ Every route needs an authenticated user (`auth:api`) and the ability below (`can
 v2 they resolve through role permissions (`accounting:install` creates them); otherwise define Gates, e.g.
 `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
 
-Paths are under `api/accounting/` and each one also exists under `api/accounting/{tenantId}/`.
+Paths are under `api/accounting/` and each one also exists under `api/accounting/{tenantId}/`, except the central
+`closing-runs` routes (5.2).
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
@@ -156,7 +157,8 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `opening-balances` | `Accounting.OpeningBalances.Create` | Saldo awal (JSON `lines[]` or CSV `file`) |
 | GET | `periods` | `Accounting.Periods.View` | Month statuses of a fiscal year |
 | POST | `periods/{year}/{month}/close` | `Accounting.Periods.Close` | Tutup buku bulanan (`mode=soft` for a soft close) |
-| POST | `periods/{year}/{month}/reopen` | `Accounting.Periods.Reopen` | Reopen a month |
+| POST | `periods/{year}/{month}/reopen` | `Accounting.Periods.Reopen` | Reopen a month (`reason` kept in the reopen history) |
+| GET | `periods/reopen-history` | `Accounting.Periods.View` | Riwayat buka kembali periode (5.2) |
 | POST | `periods/{year}/close-year` | `Accounting.Periods.CloseYear` | Tutup buku tahunan |
 | POST | `periods/{year}/reopen-year` | `Accounting.Periods.ReopenYear` | Reverse the year-end close |
 | (none) | posting into a soft-closed month | `Accounting.Periods.PostSoftClosed` | Adjusting entries |
@@ -192,6 +194,9 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Kurs (5.1) |
 | POST / PUT/PATCH / DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
 | POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Revaluasi selisih kurs belum direalisasi |
+| GET | `closing-runs`, `closing-runs/{id}` | `Accounting.ClosingRuns.View` | Tutup buku lintas tenant (5.2, central only) |
+| POST | `closing-runs`, `closing-runs/{id}/cancel` | `Accounting.ClosingRuns.Create` | Start / cancel a closing run |
+| POST | `closing-runs/{id}/retry` | `Accounting.ClosingRuns.Retry` | Retry failed tenants |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -364,6 +369,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |
 | `closed_year_profit_loss` | No revenue/expense balance left after a closed fiscal year (fix: reopen that year with `reopen-year`, then close it again) |
 | `subledger_control` | AR/AP open items add up to each subledger control account (warning only; fix: `accounting:open-items:backfill`) |
+| `closing_runs` | No tenant left `failed` in a closing run (warning only; fix the cause, then `accounting:close-run --retry-failed`) |
 
 ### Tutup buku (closing)
 
@@ -374,6 +380,15 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
   12 months closed; posts one `YEAR_END_CLOSING` journal per entity (and per branch when the branch dimension is on),
   stamped with its `entity_id` / `branch_id`, moving that entity's revenue and expense to the `saldo_laba` account
   resolved for it (role override branch -> entity -> default), all in one transaction. Reopen reverses all of them.
+- Reopen history (5.2): every month reopen records who, when and why (`reason` on `POST .../reopen`,
+  `accounting:close-month ... --reopen --reason=`); `GET periods/reopen-history`.
+- Many tenants (5.2): `php artisan accounting:close-run --period=2026-12 [--tenants=a,b] [--close-year] [--sync]`,
+  `--retry-failed`, or `POST closing-runs`: one queued job per tenant, per-tenant status, retries, one active run per
+  period (409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), events `ClosingRunStarted` / `ClosingRunItemFailed` /
+  `ClosingRunCompleted`. Details: [docs/closing-runs.md](docs/closing-runs.md).
+- App rules on journal changes (5.2): implement `Contracts\JournalGuard` (post, reverse, update/delete draft; called
+  inside the transaction, throw `JournalGuardException` for 409) and tag it `JournalGuard::TAG`, e.g. a bank
+  reconciliation lock ([docs/closing-runs.md#journalguard](docs/closing-runs.md#journalguard)).
 
 ### Laporan keuangan (statements)
 
@@ -481,7 +496,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE` |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE`, `ACCOUNTING_CLOSING_RUN_CONFLICT`, `ACCOUNTING_JOURNAL_GUARDED` |
 | 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
 | 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
@@ -490,7 +505,8 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`, except
+`accounting:close-run` (5.2, runs across tenants: `--tenants=`).
 
 ## Events
 
@@ -504,6 +520,8 @@ Dispatched after the transaction commits (never on rollback), namespace `ESoluti
 | `PeriodReopened` | `period`, `previousStatus`, `userId`, `tenantId` |
 | `YearClosed` | `closing`, `tenantId` |
 | `YearReopened` | `fiscalYear`, `reversal`, `tenantId` |
+| `ClosingRunStarted`, `ClosingRunCompleted` | `run` (5.2, central) |
+| `ClosingRunItemFailed` | `item`, `error` (5.2, central) |
 
 No webhooks.
 

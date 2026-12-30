@@ -620,6 +620,78 @@
                 "title": "BudgetStatus",
                 "type": "string"
             },
+            "ClosingRun": {
+                "properties": {
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "cutoff_date": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "finished_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "period": {
+                        "type": "string"
+                    },
+                    "requested_by": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "scope": {
+                        "type": "string"
+                    },
+                    "started_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "tenant_count": {
+                        "type": "integer"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "period",
+                    "scope",
+                    "cutoff_date",
+                    "status",
+                    "tenant_count",
+                    "requested_by",
+                    "started_at",
+                    "finished_at",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "ClosingRun",
+                "type": "object"
+            },
             "ExchangeRate": {
                 "properties": {
                     "created_at": {
@@ -5815,6 +5887,488 @@
                 "x-permission": "Accounting.Categories.Edit"
             }
         },
+        "/api/accounting/closing-runs": {
+            "get": {
+                "description": "Requires permission: `Accounting.ClosingRuns.View`.",
+                "operationId": "closing-runs.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "maximum": 100,
+                            "minimum": 1,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "description": "Filter by month, YYYY-MM.",
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "current_page": {
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                },
+                                                "data": {
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ClosingRun"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "first_page_url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "from": {
+                                                    "minimum": 1,
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "last_page": {
+                                                    "minimum": 1,
+                                                    "type": "integer"
+                                                },
+                                                "last_page_url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "links": {
+                                                    "description": "Generated paginator links.",
+                                                    "items": {
+                                                        "properties": {
+                                                            "active": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            },
+                                                            "url": {
+                                                                "type": [
+                                                                    "string",
+                                                                    "null"
+                                                                ]
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "url",
+                                                            "label",
+                                                            "active"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "next_page_url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "path": {
+                                                    "description": "Base path for paginator generated URLs.",
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "per_page": {
+                                                    "description": "Number of items shown per page.",
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                },
+                                                "prev_page_url": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "to": {
+                                                    "description": "Number of the last item in the slice.",
+                                                    "minimum": 1,
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "total": {
+                                                    "description": "Total number of items being paginated.",
+                                                    "minimum": 0,
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "current_page",
+                                                "data",
+                                                "first_page_url",
+                                                "from",
+                                                "last_page_url",
+                                                "last_page",
+                                                "links",
+                                                "next_page_url",
+                                                "path",
+                                                "per_page",
+                                                "prev_page_url",
+                                                "to",
+                                                "total"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Closing runs, newest first",
+                "tags": [
+                    "ClosingRun"
+                ],
+                "x-permission": "Accounting.ClosingRuns.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.ClosingRuns.Create`.",
+                "operationId": "closing-runs.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "close_year": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "cutoff_date": {
+                                        "format": "date",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "period": {
+                                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                        "type": "string"
+                                    },
+                                    "tenants": {
+                                        "items": {
+                                            "maxLength": 64,
+                                            "type": "string"
+                                        },
+                                        "maxItems": 10000,
+                                        "minItems": 1,
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ],
+                                        "uniqueItems": true
+                                    }
+                                },
+                                "required": [
+                                    "period"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {},
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 201,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create and start a closing run (one queued job per tenant). `tenants` absent = every tenant. `close_year`: also\nclose the fiscal year (period must be its last month). 409 ACCOUNTING_CLOSING_RUN_CONFLICT when a run of the\nperiod is pending or running",
+                "tags": [
+                    "ClosingRun"
+                ],
+                "x-permission": "Accounting.ClosingRuns.Create"
+            }
+        },
+        "/api/accounting/closing-runs/{id}": {
+            "get": {
+                "description": "Requires permission: `Accounting.ClosingRuns.View`.",
+                "operationId": "closing-runs.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {},
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "A closing run with its per-tenant items and counts",
+                "tags": [
+                    "ClosingRun"
+                ],
+                "x-permission": "Accounting.ClosingRuns.View"
+            }
+        },
+        "/api/accounting/closing-runs/{id}/cancel": {
+            "post": {
+                "description": "Requires permission: `Accounting.ClosingRuns.Create`.",
+                "operationId": "closing-runs.cancel",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {},
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Cancel a pending or running run: tenants not started yet are skipped",
+                "tags": [
+                    "ClosingRun"
+                ],
+                "x-permission": "Accounting.ClosingRuns.Create"
+            }
+        },
+        "/api/accounting/closing-runs/{id}/retry": {
+            "post": {
+                "description": "Requires permission: `Accounting.ClosingRuns.Retry`.",
+                "operationId": "closing-runs.retry",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "tenants": {
+                                        "items": {
+                                            "maxLength": 64,
+                                            "type": "string"
+                                        },
+                                        "minItems": 1,
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {},
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Retry the failed tenants of a run (optionally only `tenants`). 409 when nothing failed or another run of the period is active",
+                "tags": [
+                    "ClosingRun"
+                ],
+                "x-permission": "Accounting.ClosingRuns.Retry"
+            }
+        },
         "/api/accounting/exchange-rates": {
             "get": {
                 "description": "Requires permission: `Accounting.ExchangeRates.View`.",
@@ -9493,6 +10047,73 @@
                 "x-permission": "Accounting.Periods.View"
             }
         },
+        "/api/accounting/periods/reopen-history": {
+            "get": {
+                "description": "Requires permission: `Accounting.Periods.View`.",
+                "operationId": "periods.reopen-history",
+                "parameters": [
+                    {
+                        "description": "Calendar year of the month.",
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Month 1-12 (with year).",
+                        "in": "query",
+                        "name": "month",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Reopen history (5.2): who reopened which month, when, why, and the close it undid. Newest first",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.View"
+            }
+        },
         "/api/accounting/periods/{year}/close-year": {
             "post": {
                 "description": "Requires permission: `Accounting.Periods.CloseYear`.",
@@ -9771,6 +10392,24 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "reason": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "content": {
@@ -9824,9 +10463,12 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first)",
+                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first). `reason` is stored in the\nreopen history (GET periods/reopen-history)",
                 "tags": [
                     "Period"
                 ],
@@ -15257,7 +15899,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_119",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_125",
                 "parameters": [
                     {
                         "in": "path",
@@ -18350,7 +18992,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_113",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_119",
                 "parameters": [
                     {
                         "in": "path",
@@ -22321,6 +22963,82 @@
                 "x-permission": "Accounting.Periods.View"
             }
         },
+        "/api/accounting/{tenantId}/periods/reopen-history": {
+            "get": {
+                "description": "Requires permission: `Accounting.Periods.View`.",
+                "operationId": "tenant.periods.reopen-history",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Calendar year of the month.",
+                        "in": "query",
+                        "name": "year",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Month 1-12 (with year).",
+                        "in": "query",
+                        "name": "month",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "string"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Reopen history (5.2): who reopened which month, when, why, and the close it undid. Newest first",
+                "tags": [
+                    "Period"
+                ],
+                "x-permission": "Accounting.Periods.View"
+            }
+        },
         "/api/accounting/{tenantId}/periods/{year}/close-year": {
             "post": {
                 "description": "Requires permission: `Accounting.Periods.CloseYear`.",
@@ -22635,6 +23353,24 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "reason": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "content": {
@@ -22688,9 +23424,12 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first)",
+                "summary": "Reopen a soft-closed or closed month (later closed months must be reopened first). `reason` is stored in the\nreopen history (GET periods/reopen-history)",
                 "tags": [
                     "Period"
                 ],
@@ -24208,7 +24947,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_125",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_131",
                 "parameters": [
                     {
                         "in": "path",

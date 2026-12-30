@@ -49,16 +49,38 @@ class PeriodController extends BaseController
     }
 
     /**
-     * Reopen a soft-closed or closed month (later closed months must be reopened first).
+     * Reopen a soft-closed or closed month (later closed months must be reopened first). `reason` is stored in the
+     * reopen history (GET periods/reopen-history).
      */
     public function reopen(Request $request, $tenantId = null, $year = null, $month = null)
     {
         [$tenantId, $year, $month] = $this->periodIds($tenantId, $year, $month);
         $this->initializeTenantIfNeeded($tenantId);
 
-        $period = app(ClosingService::class)->reopenMonth($year, $month, auth()->id());
+        $validated = $request->validate(['reason' => 'nullable|string|max:1000']);
+        $period = app(ClosingService::class)->reopenMonth($year, $month, auth()->id(), $validated['reason'] ?? null);
 
         return $this->successResponse(Trans::get('messages.period_reopened'), $this->periodData($period));
+    }
+
+    /**
+     * Reopen history (5.2): who reopened which month, when, why, and the close it undid. Newest first.
+     */
+    #[QueryParameter('year', 'Calendar year of the month.', type: 'int')]
+    #[QueryParameter('month', 'Month 1-12 (with year).', type: 'int')]
+    public function reopenHistory(Request $request, $tenantId = null)
+    {
+        $this->initializeTenantIfNeeded($tenantId);
+
+        $validated = $request->validate([
+            'year' => 'nullable|integer|min:1900|max:9999',
+            'month' => 'nullable|integer|min:1|max:12',
+        ]);
+
+        return $this->successResponse(
+            Trans::get('closing_runs.responses.reopen_history'),
+            app(ClosingService::class)->reopenHistory(isset($validated['year']) ? (int) $validated['year'] : null, isset($validated['month']) ? (int) $validated['month'] : null)
+        );
     }
 
     protected function periodData($period): array

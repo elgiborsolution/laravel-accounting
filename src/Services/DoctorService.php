@@ -77,6 +77,7 @@ class DoctorService
         $this->taxCodes();
         $this->taxServices();
         $this->subledgerControl();
+        $this->closingRuns();
 
         return $this->findings;
     }
@@ -468,6 +469,37 @@ class DoctorService
         $codes = Account::query()->whereIn('id', array_column($differences, 'account_id'))->pluck('code', 'id');
         $finding('warning', Trans::get('subledger.doctor.message', ['accounts' => collect($differences)->map(fn ($d) => $codes[$d['account_id']] ?? $d['account_id'])->take(10)->implode(', ')]),
             Trans::get('subledger.doctor.hint'), ['accounts' => $differences]);
+    }
+
+    /** 5.2: tenants whose month close failed in a closing run that was not retried successfully (warning only). */
+    protected function closingRuns(): void
+    {
+        $prefix = config('accounting.table_prefix', 'acc_');
+        $db = DB::connection(\ESolution\LaravelAccounting\Models\ClosingRun::connectionName());
+        try {
+            if (! $db->getSchemaBuilder()->hasTable($prefix.'closing_run_items')) {
+                return;
+            }
+            $failed = $db->table($prefix.'closing_run_items as i')
+                ->join($prefix.'closing_runs as r', 'r.id', '=', 'i.closing_run_id')
+                ->where('i.status', 'failed')->where('r.status', '<>', 'cancelled')
+                // Run for one tenant (column tenancy, or an initialized stancl tenant): only its items.
+                ->when(AccountingTenancy::current() !== null, fn ($q) => $q->where('i.tenant_key', AccountingTenancy::current()))
+                ->orderBy('r.period')->orderBy('i.tenant_key')
+                ->limit(100)->get(['r.id as run_id', 'r.period', 'i.tenant_key', 'i.attempts', 'i.last_error']);
+        } catch (Throwable) {
+            return;
+        }
+
+        $this->findings[] = [
+            'code' => 'closing_runs', 'severity' => $failed->isEmpty() ? 'ok' : 'warning', 'title' => Trans::get('closing_runs.doctor.title'),
+            'message' => $failed->isEmpty() ? Trans::get('integration.doctor.ok') : Trans::get('closing_runs.doctor.message', [
+                'count' => $failed->count(),
+                'list' => $failed->take(10)->map(fn ($f) => $f->period.' '.$f->tenant_key)->implode(', '),
+            ]),
+            'hint' => $failed->isEmpty() ? null : Trans::get('closing_runs.doctor.hint'),
+            'details' => ['failed' => $failed->map(fn ($f) => (array) $f)->all()],
+        ];
     }
 
     // ------------------------------------------------------------------ helpers
