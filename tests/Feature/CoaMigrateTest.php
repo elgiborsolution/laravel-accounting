@@ -35,7 +35,7 @@ class CoaMigrateTest extends TestCase
         ksort($codes);
         ksort($after); // PostgreSQL returns updated rows in another order
         $this->assertSame($codes, $after);
-        $this->assertSame(count($codes) + 17, Account::count());
+        $this->assertSame(count($codes) + 19, Account::count()); // 17 tax-role accounts + 2 FX-role accounts (5.1)
         $cash = Account::where('code', '1000')->first();
         $this->assertSame('cash', $cash->cash_flow_tag);
         $this->assertSame((string) $cash->id, app(AccountRoleService::class)->resolve('kas'));
