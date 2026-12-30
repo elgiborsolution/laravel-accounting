@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
+use ESolution\LaravelAccounting\Services\ChartImportService;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,8 @@ class MapRolesCommand extends Command
 
             return self::FAILURE;
         }
-        $header = array_map(fn ($column) => strtolower(trim((string) $column, " \t\n\r\0\x0B\xEF\xBB\xBF")), (array) fgetcsv($handle, escape: '\\'));
+        $delimiter = ChartImportService::csvDelimiter($handle);
+        $header = array_map(fn ($column) => strtolower(trim((string) $column, " \t\n\r\0\x0B\xEF\xBB\xBF")), (array) fgetcsv($handle, separator: $delimiter, escape: '\\'));
         if (array_diff(['role_key', 'account_code'], $header) !== []) {
             fclose($handle);
             $this->error(Trans::get('adoption.import.header_invalid', ['columns' => 'role_key, account_code']));
@@ -54,7 +56,7 @@ class MapRolesCommand extends Command
         $errors = [];
         $seen = [];
         $line = 1;
-        while (($values = fgetcsv($handle, escape: '\\')) !== false) {
+        while (($values = fgetcsv($handle, separator: $delimiter, escape: '\\')) !== false) {
             $line++;
             if ($values === [null]) {
                 continue;

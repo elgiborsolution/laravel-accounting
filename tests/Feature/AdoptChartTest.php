@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ElgiborSolution\Support\Tenancy\TenantResolver;
+use ESolution\LaravelAccounting\Console\RolesTemplateCommand;
 use ESolution\LaravelAccounting\Contracts\LegacyChartSource;
 use ESolution\LaravelAccounting\Facades\Accounting;
 use ESolution\LaravelAccounting\Models\Account;
@@ -283,6 +284,108 @@ CSV);
             $resolver->runAs('toko-b', fn () => app(AccountRoleService::class)->resolve('kas')),
         );
     }
+
+    private function postJournal(string $debitCode, string $creditCode, string $amount = '1000'): void
+    {
+        Accounting::journal()->journalManual(['trx_date' => now()->toDateString(), 'details' => [
+            ['account_id' => (string) Account::query()->where('code', $debitCode)->value('id'), 'type' => 'D', 'amount' => $amount, 'description' => 'x'],
+            ['account_id' => (string) Account::query()->where('code', $creditCode)->value('id'), 'type' => 'K', 'amount' => $amount, 'description' => 'x'],
+        ]]);
+    }
+
+    public function test_reparenting_a_posted_only_child_is_locked_and_the_rest_applies(): void
+    {
+        $this->installNone();
+        $this->artisan('accounting:coa:import', ['source' => $this->csv(<<<'CSV'
+code,name,account_type,parent_code,current_class,cash_flow_tag
+160,Investasi,aset,,tidak_lancar,
+160.001,Deposito,aset,160,,
+170,Aset Lain,aset,,tidak_lancar,
+300,Ekuitas,ekuitas,,,
+300.001,Modal,ekuitas,300,,
+CSV)])->assertSuccessful();
+        $this->postJournal('160.001', '300.001');
+
+        // 160.001 is 160's only child: moving it would turn 160 postable while it still has a child.
+        $this->artisan('accounting:coa:import', ['source' => $this->csv(<<<'CSV'
+code,name,account_type,parent_code
+160.001,Deposito Berjangka,aset,170
+170.001,Uang Jaminan,aset,170
+CSV), '--update' => true])
+            ->expectsOutputToContain('Akun 160.001 sudah punya transaksi: parent_id')
+            ->assertSuccessful();
+
+        $deposit = Account::query()->where('code', '160.001')->first();
+        $this->assertSame('Deposito Berjangka', $deposit->name);
+        $this->assertSame((string) Account::query()->where('code', '160')->value('id'), (string) $deposit->parent_id);
+        $this->assertFalse((bool) Account::query()->where('code', '160')->value('is_postable'));
+        $this->assertNotNull(Account::query()->where('code', '170.001')->first());
+        $this->assertFalse((bool) Account::query()->where('code', '170')->value('is_postable'));
+    }
+
+    public function test_posted_account_with_an_empty_structural_value_only_takes_its_category_default(): void
+    {
+        $this->installNone();
+        // Root asset category "1" has no cash-flow default, so this account keeps cash_flow_tag empty (like a 4.x one).
+        $this->artisan('accounting:coa:import', ['source' => $this->csv("code,name,account_type\n190,Aset Lain-lain,aset\n300,Modal,ekuitas\n")])->assertSuccessful();
+        $this->assertNull(Account::query()->where('code', '190')->value('cash_flow_tag'));
+        $this->postJournal('190', '300');
+
+        $this->artisan('accounting:coa:import', ['source' => $this->csv("code,name,account_type,cash_flow_tag\n190,Aset Lain,aset,cash\n"), '--update' => true])
+            ->expectsOutputToContain('Akun 190 sudah punya transaksi: cash_flow_tag')
+            ->assertSuccessful();
+        $account = Account::query()->where('code', '190')->first();
+        $this->assertSame('Aset Lain', $account->name);
+        $this->assertNull($account->cash_flow_tag);
+    }
+
+    public function test_insert_mode_promotes_an_unposted_leaf_to_header(): void
+    {
+        $this->installNone();
+        $this->artisan('accounting:coa:import', ['source' => $this->csv("code,name,account_type,current_class,cash_flow_tag\n110,Kas,aset,lancar,cash\n")])->assertSuccessful();
+        $this->artisan('accounting:coa:import', ['source' => $this->csv("code,name,account_type,parent_code\n110.01,Kas Toko,aset,110\n")])
+            ->expectsOutputToContain('Dibuat 1, diperbarui 1')
+            ->assertSuccessful();
+        $this->assertFalse((bool) Account::query()->where('code', '110')->value('is_postable'));
+        $this->assertTrue((bool) Account::query()->where('code', '110.01')->value('is_postable'));
+    }
+
+    public function test_semicolon_separated_csv_is_detected(): void
+    {
+        $this->installNone();
+        $chart = $this->csv(str_replace(',', ';', (string) file_get_contents(self::FIXTURES.'/chart.csv')));
+        $this->artisan('accounting:coa:import', ['source' => $chart])->expectsOutputToContain('Dibuat 21')->assertSuccessful();
+        $roles = $this->csv(str_replace(',', ';', (string) file_get_contents(self::FIXTURES.'/roles.csv')));
+        $this->artisan('accounting:roles:map', ['csv' => $roles])->expectsOutputToContain('Peran dipetakan: 10')->assertSuccessful();
+    }
+
+    public function test_the_adoption_doc_sample_imports(): void
+    {
+        $doc = (string) file_get_contents(__DIR__.'/../../docs/adoption.md');
+        $section = substr($doc, (int) strpos($doc, '## 1a.'));
+        $this->assertSame(1, preg_match('/```csv\n(.*?)```/s', $section, $m));
+
+        $this->installNone();
+        $this->artisan('accounting:coa:import', ['source' => $this->csv($m[1])])->assertSuccessful();
+        $this->assertTrue(Account::query()->where('code', '150.009')->first()->is_contra);
+        $this->assertSame('equity', Account::query()->where('code', '400.002')->value('account_type'));
+    }
+
+    public function test_source_rows_keyed_by_code_and_csv_cells_are_safe(): void
+    {
+        $this->installNone();
+        $this->app->bind(ArrayChartSource::class, fn () => new ArrayChartSource([
+            'A1' => ['code' => 'A1', 'name' => 'Aset', 'account_type' => 'aset'],
+            'A2' => ['code' => 'A2', 'name' => 'Kas', 'account_type' => 'aset', 'parent_code' => 'A1', 'cash_flow_tag' => 'cash'],
+        ]));
+        $this->artisan('accounting:coa:import', ['source' => ArrayChartSource::class])->assertSuccessful();
+
+        $this->assertSame("'=HYPERLINK(1)", RolesTemplateCommand::cell('=HYPERLINK(1)'));
+        $this->assertSame("'@SUM(A1)", RolesTemplateCommand::cell('@SUM(A1)'));
+        $this->assertSame("'-1+2", RolesTemplateCommand::cell('-1+2'));
+        $this->assertSame('Kas', RolesTemplateCommand::cell('Kas'));
+        $this->assertSame('', RolesTemplateCommand::cell(''));
+    }
 }
 
 class ArrayChartSource implements LegacyChartSource
@@ -291,6 +394,6 @@ class ArrayChartSource implements LegacyChartSource
 
     public function accounts(): iterable
     {
-        return $this->rows;
+        yield from $this->rows; // keeps string keys, like an app generator keyed by code
     }
 }

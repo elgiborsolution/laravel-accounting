@@ -24,6 +24,12 @@ class RolesTemplateCommand extends Command
 
     protected $description = 'Print a starter CSV of all account roles (expected class, required, description) for accounting:roles:map.';
 
+    /** Spreadsheet formula injection: a cell starting with = + - @ tab or CR is prefixed with ' (OWASP CSV injection). */
+    public static function cell(string $value): string
+    {
+        return $value !== '' && str_contains("=+-@\t\r", $value[0]) ? "'".$value : $value;
+    }
+
     public function handle(AccountRoleService $roles): int
     {
         return $this->forTenant($this->option('tenant'), function () use ($roles) {
@@ -37,10 +43,10 @@ class RolesTemplateCommand extends Command
             }
             fputcsv($handle, self::COLUMNS, escape: '\\');
             foreach ($roles->mappings() as $row) {
-                fputcsv($handle, [
+                fputcsv($handle, array_map(self::cell(...), [
                     $row['role'], $row['account_id'] === null ? '' : ($codes[(string) $row['account_id']] ?? ''), '', '',
                     $row['type'], $row['required'] ? '1' : '0', $roles->label($row['role'], 'id'), $roles->label($row['role'], 'en'),
-                ], escape: '\\');
+                ]), escape: '\\');
             }
             if (! $output) {
                 rewind($handle);

@@ -54,9 +54,13 @@ code,name,account_type,parent_code,normal_balance,cash_flow_tag,current_class
 100,Aset Lancar,aset,,,,lancar
 100.001,Kas,aset,100,,cash,
 100.003,Piutang Usaha,aset,100,,receivables,
+150,Aset Tetap,aset,,,,tidak_lancar
+150.001,Peralatan,aset,150,,fixed_assets,
 150.009,Akumulasi Penyusutan Peralatan,aset,150,kredit,depreciation,
 400,Modal,ekuitas,,,,
 400.002,Saldo Laba,ekuitas,400,,retained_earnings,
+500,Pendapatan,pendapatan,,,,
+500.001,Penjualan,pendapatan,500,,revenue,
 500.002,Retur Penjualan,pendapatan,500,debit,revenue,
 ```
 
@@ -65,17 +69,18 @@ Accounts that already have postings keep their structure on `--update` (reported
 Laba Ditahan, Aktiva, Dibayar Dimuka, ...) are warnings with a suggested SAK name; they are renamed only with
 `--rename-legacy-terms`. Full column reference and rules: [docs/coa.md](coa.md#bring-your-own-chart-accountingcoaimport-52).
 
-A `LegacyChartSource` reading the app's table (bind it, pass the class name as the source; column names illustrative):
+A `LegacyChartSource` reading the app's own table (bind it, pass the class name as the source). `legacy_accounts` and its
+columns are a generic example; read your real table and map its type column to `account_type`:
 
 ```php
-final class FinanciaChartSource implements \ESolution\LaravelAccounting\Contracts\LegacyChartSource
+final class AppChartSource implements \ESolution\LaravelAccounting\Contracts\LegacyChartSource
 {
     public function accounts(): iterable
     {
-        foreach (DB::connection('legacy')->table('es_gl_accounts')->whereNull('deleted_at')->orderBy('code')->cursor() as $row) {
+        foreach (DB::connection('legacy')->table('legacy_accounts')->orderBy('code')->cursor() as $row) {
             yield [
                 'code' => $row->code, 'name' => $row->name,
-                'account_type' => $this->type($row->gl_account_type_id),   // app map: type id -> aset/liabilitas/...
+                'account_type' => $row->account_type,   // aset | liabilitas | ekuitas | pendapatan | beban | ...
                 'parent_code' => $row->parent_code ?: null,
                 'active' => (bool) $row->is_active,
             ];

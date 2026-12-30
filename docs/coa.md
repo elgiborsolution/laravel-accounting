@@ -277,7 +277,7 @@ statements of the next year therefore open with no P&L balance. An unmapped role
 
 ## Bring your own chart (`accounting:coa:import`, 5.2)
 
-For an app that keeps its own chart and codes (Financia `es_gl_accounts`, toko-bengkel 4/5-digit codes, Elgibor's
+For an app that keeps its own chart and codes (Financia, toko-bengkel 4/5-digit codes, Elgibor's
 legacy numbering where 4xx is equity): install without the template, import the chart, map the roles.
 
 ```bash
@@ -296,8 +296,9 @@ empty the doctor reports `roles_required` as a **warning** that names the next t
 unmapped required roles are an error again.
 
 **`accounting:coa:import {source}`**: `source` is a CSV file (`--format=csv`, the only format) or the class name of
-an app binding of `Contracts\LegacyChartSource` (`accounts(): iterable` of rows with the same keys, e.g. Financia
-reading `es_gl_accounts`). Columns (header row, any order, case-insensitive):
+an app binding of `Contracts\LegacyChartSource` (`accounts(): iterable` of rows with the same keys, e.g. an app
+reading its own accounts table). Columns (header row, any order, case-insensitive; `,` or `;` separated, detected
+from the header line, as `accounting:roles:map`):
 
 | Column | Required | Values |
 |---|---|---|
@@ -324,11 +325,13 @@ element differs from its parent's, unknown or mismatching categories, an account
 header); then all rows are written in one transaction through Eloquent (AccountAttributes validation, `acc_audit_logs`
 entries). Any error rolls the whole import back and exits 1. `--dry-run` runs the same writes and rolls them back.
 
-Idempotent upsert keyed by code: without `--update` an existing code is left as is (insert-missing); with `--update`
+Idempotent upsert keyed by code: without `--update` an existing code is left as is (insert-missing; the only change
+is that an existing postable account without postings that receives sub-accounts becomes a header); with `--update`
 its name, active flag, `is_monetary`, parent and attributes follow the file. An account that already has postings
 never gets a structural field changed (`Account::STRUCTURAL_FIELDS`: type, normal balance, contra, parent, category,
-current class, cash-flow tag/activity): the difference is reported as `locked` and kept; other fields are updated. An
-unchanged re-run writes nothing (no audit rows).
+current class, cash-flow tag/activity): the difference is reported as `locked` and kept (a set value never changes,
+an empty 4.x value may only receive its category default, like the model lock); other fields and other rows are
+still applied. An unchanged re-run writes nothing (no audit rows).
 
 Naming: names with legacy terms (Hutang, Kewajiban, Harga Pokok, Laba Ditahan, Aktiva, Pasiva, Dibayar/Diterima
 Dimuka) are counted as warnings; `--suggest-names` lists each with the SAK name (Utang, Liabilitas, Beban Pokok, Saldo
@@ -336,7 +339,8 @@ Laba, Aset, ..., all-caps names stay all caps). Names are renamed only with `--r
 
 **`accounting:roles:template`** prints (or `--output=` writes) a CSV of every role: `role_key, account_code (current
 default mapping), entity, branch, expected_type, required, description_id, description_en`. Fill `account_code` and
-feed it back.
+feed it back. Cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed with `'` (spreadsheet
+formula injection).
 
 **`accounting:roles:map {csv}`**: columns `role_key, account_code` and optional `entity` or `branch` (one scope per
 row; both empty = the default mapping); other columns are ignored and rows with an empty `account_code` are skipped.

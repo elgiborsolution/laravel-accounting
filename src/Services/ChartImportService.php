@@ -4,9 +4,12 @@ namespace ESolution\LaravelAccounting\Services;
 
 use ESolution\LaravelAccounting\Contracts\LegacyChartSource;
 use ESolution\LaravelAccounting\Enums\AccountType;
+use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\StructureLockedException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
+use ESolution\LaravelAccounting\Models\JournalEntry;
+use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\Coa\LegacyTerms;
@@ -72,7 +75,8 @@ class ChartImportService
         if (! is_file($file) || ($handle = fopen($file, 'r')) === false) {
             throw new InvalidArgumentException(Trans::get('adoption.import.file_missing', ['file' => $file]));
         }
-        $header = array_map(fn ($column) => strtolower(trim((string) $column, " \t\n\r\0\x0B\xEF\xBB\xBF")), (array) fgetcsv($handle, escape: '\\'));
+        $delimiter = self::csvDelimiter($handle);
+        $header = array_map(fn ($column) => strtolower(trim((string) $column, " \t\n\r\0\x0B\xEF\xBB\xBF")), (array) fgetcsv($handle, separator: $delimiter, escape: '\\'));
         $missing = array_diff(self::REQUIRED_COLUMNS, $header);
         if ($missing !== []) {
             fclose($handle);
@@ -82,7 +86,7 @@ class ChartImportService
 
         $rows = [];
         $line = 1;
-        while (($values = fgetcsv($handle, escape: '\\')) !== false) {
+        while (($values = fgetcsv($handle, separator: $delimiter, escape: '\\')) !== false) {
             $line++;
             if ($values === [null]) {
                 continue;
@@ -94,12 +98,26 @@ class ChartImportService
         return $rows;
     }
 
+    /**
+     * ';' or ',' from the header line (spreadsheets in an Indonesian locale save CSV with ';'); the handle is rewound.
+     *
+     * @param  resource  $handle
+     */
+    public static function csvDelimiter($handle): string
+    {
+        $first = (string) fgets($handle);
+        rewind($handle);
+
+        return substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
+    }
+
     /** @return list<array<string, mixed>> */
     public function readSource(LegacyChartSource $source): array
     {
         $rows = [];
-        foreach ($source->accounts() as $i => $row) {
-            $rows[] = ['_line' => $i + 1] + (array) $row;
+        $line = 0;
+        foreach ($source->accounts() as $row) {
+            $rows[] = ['_line' => ++$line] + (array) $row;
         }
 
         return $rows;
@@ -136,9 +154,12 @@ class ChartImportService
             $parentOf[$code] = $account->parent_id ? ($codeById[(string) $account->parent_id] ?? null) : null;
             $typeOf[$code] = AccountType::tryFrom((string) $account->account_type);
         }
+        // Existing accounts with postings that the file would update: their parent and type stay (structure lock),
+        // so the tree is validated and the header flags are computed as it will really be.
+        $posted = $update ? $this->postedIds($db->filter(fn (Account $a, $code) => isset($rows[$code]))->map(fn (Account $a) => (string) $a->id)->values()->all()) : [];
         foreach ($rows as $row) {
             $code = $row['code'];
-            if ($replaces($code)) {
+            if ($replaces($code) && ! ($db->has($code) && isset($posted[(string) $db->get($code)->id]))) {
                 $parentOf[$code] = $row['parent_code'];
                 $typeOf[$code] = $row['type'];
             }
@@ -155,8 +176,16 @@ class ChartImportService
         try {
             $this->categoryIds = [];
             $ids = $db->map(fn (Account $a) => (string) $a->id)->all();
+            // Insert-missing: an existing postable account (without postings, checked above) that gets sub-accounts
+            // becomes a header; only is_postable changes (audited).
+            foreach ($db as $code => $account) {
+                if (isset($headers[$code]) && $account->is_postable && ! $replaces((string) $code)) {
+                    $account->update(['is_postable' => false]);
+                    $report['updated'][] = (string) $code;
+                }
+            }
             foreach ($this->depthOrder(array_keys($rows), $parentOf) as $code) {
-                $this->upsert($rows[$code], $db->get($code), $replaces($code), isset($headers[$code]), $ids, $report);
+                $this->upsert($rows[$code], $db->get($code), $replaces($code), isset($headers[$code]), $ids, $report, $posted);
             }
 
             if ($report['errors'] !== [] || ($options['dry_run'] ?? false)) {
@@ -333,7 +362,24 @@ class ChartImportService
         return array_map('strval', array_keys($depth));
     }
 
-    protected function upsert(array $row, ?Account $account, bool $write, bool $isHeader, array &$ids, array &$report): void
+    /** @return array<string, true> ids of these accounts that have posted (or reversed) journal lines */
+    protected function postedIds(array $accountIds): array
+    {
+        $lines = (new JournalEntryDetail)->getTable();
+        $headers = (new JournalEntry)->getTable();
+        $posted = [];
+        foreach (array_chunk($accountIds, 500) as $chunk) {
+            JournalEntryDetail::query()->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+                ->whereIn($lines.'.account_id', $chunk)->whereIn($headers.'.status', JournalStatus::ledgerValues())
+                ->distinct()->pluck($lines.'.account_id')->each(function ($id) use (&$posted) {
+                    $posted[(string) $id] = true;
+                });
+        }
+
+        return $posted;
+    }
+
+    protected function upsert(array $row, ?Account $account, bool $write, bool $isHeader, array &$ids, array &$report, array $posted = []): void
     {
         $code = $row['code'];
         $at = ['line' => $row['line'], 'code' => $code];
@@ -344,7 +390,13 @@ class ChartImportService
         }
 
         $parentId = null;
-        if ($row['parent_code'] !== null) {
+        $parentLocked = false;
+        if ($account && isset($posted[(string) $account->id])) {
+            // Structure lock: a posted account keeps its parent (the new parent may not even be created yet).
+            $parentId = $account->parent_id === null ? null : (string) $account->parent_id;
+            $wanted = $row['parent_code'] === null ? null : ($ids[$row['parent_code']] ?? '?');
+            $parentLocked = $wanted !== $parentId;
+        } elseif ($row['parent_code'] !== null) {
             $parentId = $ids[$row['parent_code']] ?? null;
             if ($parentId === null) {
                 $report['errors'][] = Trans::get('adoption.import.parent_failed', $at + ['parent' => $row['parent_code']]);
@@ -380,14 +432,22 @@ class ChartImportService
 
             $account->fill($values);
             $locked = [];
-            if ($account->isDirty(Account::STRUCTURAL_FIELDS) && Account::anyHasLedgerLines([(string) $account->id])) {
+            if (isset($posted[(string) $account->id]) && $account->isDirty(Account::STRUCTURAL_FIELDS)) {
+                // Same rule as the model's structure lock: a set value never changes; an empty (4.x) one may only
+                // receive its category default.
+                $category = $account->getOriginal('category_id') ? AccountCategory::query()->find($account->getOriginal('category_id')) : null;
+                $defaults = $category ? AccountAttributes::categoryDefaults($category) : [];
                 foreach (Account::STRUCTURAL_FIELDS as $field) {
-                    // An empty 4.x value may still be filled (the model allows it); a set one restates history.
-                    if ($account->isDirty($field) && $account->getRawOriginal($field) !== null) {
+                    $value = $account->getAttribute($field);
+                    if ($account->isDirty($field) && ($account->getRawOriginal($field) !== null
+                        || ($value !== null && (string) $value !== (string) ($defaults[$field] ?? '')))) {
                         $account->setAttribute($field, $account->getOriginal($field));
                         $locked[] = $field;
                     }
                 }
+            }
+            if ($parentLocked) {
+                $locked[] = 'parent_id';
             }
             if ($locked !== []) {
                 $report['locked'][] = ['code' => $code, 'fields' => $locked];

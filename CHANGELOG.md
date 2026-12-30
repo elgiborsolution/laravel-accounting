@@ -64,6 +64,8 @@ All notable changes to this project are documented here. The format is based on
     branch]`), divalidasi semua dulu (peran dikenal, akun aktif dan detail, kelas akun sesuai peran), lalu semuanya
     atau tidak sama sekali; mencetak peran wajib yang belum dipetakan. `accounting:roles:template [--output=]`: CSV
     awal semua peran dengan kelas yang diharapkan, wajib/tidak dan deskripsi id/en.
+  - CSV `,` atau `;` (Excel lokal Indonesia) dideteksi dari baris judul; sel CSV `roles:template` yang diawali `=`, `+`,
+    `-`, `@` diberi awalan `'` (injeksi formula).
   - English: `install --chart=none`, `accounting:coa:import`, `accounting:roles:map`, `accounting:roles:template`
     adopt an existing chart with its own codes; see docs/coa.md "Bring your own chart".
 
