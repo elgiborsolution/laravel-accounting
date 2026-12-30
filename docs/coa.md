@@ -265,7 +265,9 @@ touch cash, grouped by the counterpart's tag. `checks.is_reconciled` compares op
 cash accounts' closing balance. Non-cash entries between two non-cash balance-sheet accounts (for example an asset
 revaluation) still show in the indirect method as an investing outflow and a financing inflow that net to zero.
 
-Year-end close posts into the `saldo_laba` role. An unmapped role is an error on a 5.0 chart; only a pure 4.x chart
+Year-end close posts into the `saldo_laba` role, one closing journal per entity (and per branch when
+`accounting.dimensions.branch` is on), each resolving `saldo_laba` with its own entity / branch override; per-entity
+statements of the next year therefore open with no P&L balance. An unmapped role is an error on a 5.0 chart; only a pure 4.x chart
 (no template accounts) falls back to `accounting.closing.retained_earnings_account` (null = 4.x seed code `3101`). With `accounting.closing.use_income_summary` the closing journal also passes through the
 `ikhtisar_laba_rugi` role.
 
@@ -278,8 +280,20 @@ php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map
 The CSV has `account_code` plus `template_code` (copy that template account's attributes) and/or `roles` (`;` or `|`
 separated), and optional explicit attribute columns (`account_type`, `normal_balance`, `is_contra`,
 `current_class`, `cash_flow_activity`, `cash_flow_tag`, `expense_function`, `expense_nature`, `oci_recycle`,
-`fiscal_treatment`, `fiscal_line`, `psak118_category`). Codes and names are not changed. All rows are validated
-first (unknown accounts, template codes or roles, attribute rules), then applied in one transaction.
+`fiscal_treatment`, `fiscal_line`, `psak118_category`). Codes are never changed. An optional `name` column renames the
+account (audited; allowed on posted accounts, the name is not a structural field), only when the account's current
+name equals the optional `current_name` column (case-insensitive; empty = always), so customised or English names
+are kept. All rows are validated first (unknown accounts, template codes or roles, attribute rules), then applied in
+one transaction; `--dry-run` shows every rename as `old → new`.
+The 4.x seed categories still carrying a 4.x name 5.0 no longer uses (Kewajiban, Kewajiban Lancar, Kewajiban
+Jangka Panjang, Harga Pokok Penjualan, Beban Dibayar Dimuka) are renamed to the SAK terms in the same transaction
+(matched by category code and unchanged name; audited).
+
+Roles used by the template's `TAX_*` services that are still unmapped after the file (a 4.x chart has no PPh,
+PPN kurang/lebih bayar, PPnBM, BPJS or deferred-tax accounts) get their template account inserted with the template
+code and name, without `template_key` (the chart stays a 4.x chart), and are mapped. An existing account with that
+code or name is reused only when it is the same account (same name, active, postable, same element); a code used by
+any other account is left alone and the role is reported unmapped, so map it yourself with the `roles` column.
 
 The upgrade migration already classifies 4.x accounts from their category lineage defaults (and the old
 `accounting.cash_flow` lists when still present). Untouched 4.x seed accounts that the category gets wrong are
@@ -290,7 +304,9 @@ Diskon/Retur Penjualan 5601/5701 contra revenue). Renamed or custom accounts are
 
 The shipped maps target the **dagang** template for PT/CV/UD: `legacy-4x-map.csv` (SAK Indonesia / SAK EP) and
 `legacy-4x-map-emkm.csv` (SAK EMKM: no OCI, so Cadangan Revaluasi 3201 is left as backfilled). For other industries
-or koperasi copy and edit one (`--dry-run` lists every row that does not resolve).
+or koperasi copy and edit one (`--dry-run` lists every row that does not resolve). Both rename the 4.x seed names
+5.0 no longer uses (Hutang → Utang, Laba Ditahan → Saldo Laba, Harga Pokok Penjualan → Beban Pokok Penjualan,
+Modal Pemilik → Modal Disetor, Dibayar Dimuka → Dibayar di Muka); clear the `name` cell to keep a name.
 
 ## Template accounts
 

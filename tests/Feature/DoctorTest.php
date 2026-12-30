@@ -68,7 +68,7 @@ class DoctorTest extends TestCase
         $findings = app(DoctorService::class)->run(true);
         $notOk = array_filter($findings, fn ($f) => $f['severity'] !== 'ok');
         $this->assertSame([], array_values($notOk));
-        $this->assertCount(16, $findings);
+        $this->assertCount(17, $findings);
 
         $this->assertSame(0, Artisan::call('accounting:doctor', ['--json' => true]));
         $json = json_decode(Artisan::output(), true);
@@ -240,9 +240,15 @@ class DoctorTest extends TestCase
         app(FiscalPeriodService::class)->ensureForDate('2026-01-15');
         app(FiscalPeriodService::class)->ensureForDate('2026-04-15');
 
+        // Months without postings need no period row (release review m2).
+        $this->assertSame('ok', $this->finding('fiscal_periods')['severity']);
+
+        // A posted month whose period row is missing (import, manual deletion) is a gap.
+        $this->postSale('2026-03-10');
+        FiscalPeriod::query()->where('year', 2026)->where('month', 3)->delete();
         $finding = $this->finding('fiscal_periods');
         $this->assertSame('warning', $finding['severity']);
-        $this->assertSame(['2026-02', '2026-03'], $finding['details']['missing_months']);
+        $this->assertSame(['2026-03'], $finding['details']['missing_months']);
     }
 
     public function test_unbalanced_period(): void

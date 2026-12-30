@@ -71,6 +71,7 @@ class DoctorService
         $this->retainedEarningsFallback();
         $this->accountAttributes();
         $this->fiscalPeriods();
+        $this->closedYearProfitAndLoss();
         $this->unbalancedJournals($deep);
         $this->balanceDrift($deep);
         $this->taxCodes();
@@ -254,7 +255,32 @@ class DoctorService
             }
         }
 
+        // A month without postings needs no period row (periods are created on demand when posting).
+        $gaps = array_values(array_filter($gaps, function (string $month) {
+            $start = Carbon::parse($month.'-01');
+
+            return JournalEntry::query()->whereIn('status', JournalStatus::ledgerValues())->where('trx_date', '>=', $start->toDateString())->where('trx_date', '<', $start->copy()->addMonth()->toDateString())->exists();
+        }));
+
         $this->add('fiscal_periods', $gaps === [] ? 'ok' : 'warning', ['months' => implode(', ', array_slice($gaps, 0, 12))], ['missing_months' => $gaps]);
+    }
+
+    /** Every closed fiscal year: no revenue/expense balance left at its year end, per entity / branch closing group. */
+    protected function closedYearProfitAndLoss(): void
+    {
+        $closing = app(ClosingService::class);
+        $plIds = $closing->profitAndLossAccountIds();
+        $open = [];
+        foreach (\ESolution\LaravelAccounting\Models\FiscalYearClosing::query()->orderBy('fiscal_year')->pluck('fiscal_year') as $year) {
+            [, $end] = $closing->fiscalYearRange((int) $year);
+            foreach ($closing->profitAndLossBalances($plIds, $end) as $group) {
+                $open[] = ['fiscal_year' => (int) $year, 'entity_id' => $group['entity_id'], 'branch_id' => $group['branch_id'], 'accounts' => count($group['balances'])];
+            }
+        }
+
+        $this->add('closed_year_profit_loss', $open === [] ? 'ok' : 'error', [
+            'years' => collect($open)->map(fn ($o) => $o['fiscal_year'].($o['entity_id'] !== null ? ' ('.$o['entity_id'].($o['branch_id'] !== null ? '/'.$o['branch_id'] : '').')' : ''))->unique()->take(10)->implode(', '),
+        ], ['groups' => $open]);
     }
 
     /** Journals whose lines do not balance; hard-closed months are skipped unless $deep (they were checked when closed). */

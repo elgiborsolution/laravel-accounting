@@ -44,13 +44,17 @@ class CoaInstaller
     /**
      * Only the template services whose code starts with $prefix (e.g. "TAX_"), insert-missing, for a 4.x chart that
      * must not get template accounts. Lines carry their role; map the roles with accounting:coa:migrate or
-     * PUT account-roles. Existing services are never touched.
+     * PUT account-roles. Existing services are never touched, except that a template service which exists without
+     * any mapping line (4.x shipped STOCK_TRANSFER without lines) gets the template lines.
      */
     public function installServices(CoaTemplate $template, string $prefix): array
     {
         $this->report = ['template' => $template->id(), 'created' => [], 'updated' => [], 'conflicts' => []];
+        $existing = Service::query()->whereIn('service_code', array_keys($template->services()))->get(['id', 'service_code']);
+        $withLines = ServiceAccount::query()->whereIn('service_id', $existing->pluck('id'))->distinct()->pluck('service_id')->map(fn ($id) => (string) $id)->all();
         $services = array_filter($template->services(), fn ($code) => str_starts_with((string) $code, $prefix), ARRAY_FILTER_USE_KEY);
-        $services = array_diff_key($services, array_flip(Service::query()->whereIn('service_code', array_keys($services))->pluck('service_code')->all()));
+        $services = array_diff_key($services, array_flip($existing->pluck('service_code')->all()))
+            + array_intersect_key($template->services(), array_flip($existing->reject(fn ($s) => in_array((string) $s->id, $withLines, true))->pluck('service_code')->all()));
 
         DB::connection((new Account)->getConnectionName())->transaction(function () use ($template, $services) {
             $roleAccounts = AccountRole::query()->where('scope_type', '')->where('scope_id', '')->whereNotNull('account_id')

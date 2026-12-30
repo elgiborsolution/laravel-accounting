@@ -194,9 +194,9 @@ class StatementService
 
         foreach ($periods as $column => [$from, $to]) {
             $equity = $this->accounts()->filter(fn (Account $a) => $this->element($a) === 'equity');
-            $open = $this->positionColumn($from->copy()->subDay(), $filters);
+            $open = $this->positionColumn($from->copy()->subDay(), $filters, $to);
             $close = $this->positionColumn($to, $filters);
-            $movements = $this->totals($from, $to, $filters, true);
+            $movements = $this->totals($from, $to, $filters, true, null, false, true);
             $table = array_fill_keys(['saldo_awal', ...$movementRows, 'saldo_akhir'], array_fill_keys($components, '0.00'));
             $expectedClose = array_fill_keys($components, '0.00');
 
@@ -254,7 +254,7 @@ class StatementService
         $columns = [];
 
         foreach ($periods as $column => [$from, $to]) {
-            $openBalances = $this->totals(null, $from->copy()->subDay(), $filters);
+            $openBalances = $this->openingTotals($from, $to, $filters);
             $closeBalances = $this->totals(null, $to, $filters);
             $columns[$column] = [
                 'opening' => Money::sum(array_map(fn ($id) => $openBalances[$id] ?? '0', $cashIds)),
@@ -262,7 +262,7 @@ class StatementService
             ];
 
             if ($method === 'indirect') {
-                $movements = $this->totals($from, $to, $filters, true);
+                $movements = $this->totals($from, $to, $filters, true, null, false, true);
                 $columns[$column]['profit'] = $this->profitOf($movements);
                 foreach ($accounts as $account) {
                     $id = (string) $account->id;
@@ -276,7 +276,7 @@ class StatementService
                     $lines[$section][$group][$key][$column] = Money::add($lines[$section][$group][$key][$column] ?? '0', $this->signed($movements[$id], -1));
                 }
             } else {
-                $movements = $cashIds === [] ? [] : $this->totals($from, $to, $filters, true, $cashIds);
+                $movements = $cashIds === [] ? [] : $this->totals($from, $to, $filters, true, $cashIds, false, true);
                 foreach ($accounts as $account) {
                     $id = (string) $account->id;
                     if (in_array($id, $cashIds, true) || ! isset($movements[$id])) {
@@ -338,8 +338,8 @@ class StatementService
     {
         $start = Carbon::parse($start)->startOfDay();
         $end = Carbon::parse($end)->startOfDay();
-        $opening = $this->totals(null, $start->copy()->subDay(), $filters, false, null, true);
-        $movement = $this->totals($start, $end, $filters, false, null, true);
+        $opening = $this->openingTotals($start, $end, $filters, true);
+        $movement = $this->totals($start, $end, $filters, false, null, true, true);
         $sumKeys = ['opening_debit', 'opening_credit', 'movement_debit', 'movement_credit', 'closing_debit', 'closing_credit'];
         $sums = array_fill_keys($sumKeys, '0.00');
         $rows = [];
@@ -352,6 +352,9 @@ class StatementService
             $open = Money::sub($opening[$id]['debit'] ?? '0', $opening[$id]['credit'] ?? '0');
             $debit = Money::of($movement[$id]['debit'] ?? 0);
             $credit = Money::of($movement[$id]['credit'] ?? 0);
+            if (Money::isZero($open) && Money::isZero($debit) && Money::isZero($credit)) {
+                continue; // e.g. a P&L account closed in an earlier year: nothing to show
+            }
             $close = Money::add($open, Money::sub($debit, $credit));
             $row = [
                 'account_id' => $id, 'code' => $account->code, 'name' => $account->name, 'account_type' => $account->account_type,
@@ -395,8 +398,8 @@ class StatementService
         $debitNormal = $account->normal_balance !== 'credit';
         $toBalance = fn (string $debit, string $credit) => $debitNormal ? Money::sub($debit, $credit) : Money::sub($credit, $debit);
 
-        $openingTotals = $this->totals(null, $start->copy()->subDay(), $filters, false, null, true);
-        $rangeTotals = $this->totals($start, $end, $filters, false, null, true);
+        $openingTotals = $this->openingTotals($start, $end, $filters, true);
+        $rangeTotals = $this->totals($start, $end, $filters, false, null, true, true);
         $opening = $closing = Money::of(0);
         $rangeDebit = $rangeCredit = Money::of(0);
         foreach ($ids as $id) {
@@ -406,7 +409,7 @@ class StatementService
         }
         $closing = Money::add($opening, $toBalance($rangeDebit, $rangeCredit));
 
-        $base = fn () => $this->linesQuery($start, $end, $filters)->whereIn($this->col('journal_entry_details.account_id'), $ids);
+        $base = fn () => $this->excludeOpening($this->linesQuery($start, $end, $filters))->whereIn($this->col('journal_entry_details.account_id'), $ids);
         $total = $base()->count();
         $ordered = fn (Builder $q) => $q->orderBy($this->col('journal_entries.trx_date'))->orderBy($this->col('journal_entries.journal_no'))->orderBy($this->col('journal_entry_details.id'));
 
@@ -509,9 +512,15 @@ class StatementService
      * @param  bool  $excludeClosing  drop year-end closing journals (period performance)
      * @param  list<string>|null  $cashIds  only journals that touch one of these accounts (direct cash flow)
      * @param  bool  $sides  true: [account_id => [debit, credit]]; false: [account_id => debit - credit]
+     * @param  bool  $excludeOpening  drop OPENING_BALANCE journals (movement reports: they are saldo awal, see openingTotals())
      */
-    public function totals(?Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false, ?array $cashIds = null, bool $sides = false): array
+    public function totals(?Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false, ?array $cashIds = null, bool $sides = false, bool $excludeOpening = false): array
     {
+        if ($excludeOpening && $cashIds === null) {
+            // Daily rows carry no opening flag: subtract the (few) opening journals' lines from the totals.
+            return $this->combine($this->totals($from, $to, $filters, $excludeClosing, null, $sides), $this->openingLines($from, $to, $filters, $sides), $sides, -1);
+        }
+
         // Daily balance table when it can answer (no cash-journal subset, only tracked dimensions).
         $daily = $cashIds === null
             ? app(DailyBalanceService::class)->totals(null, $from ?? Carbon::create(1, 1, 1), $to, $this->appliedFilters($filters), $excludeClosing)
@@ -531,10 +540,57 @@ class StatementService
         if ($excludeClosing) {
             $query->where(fn ($q) => $q->whereNull($this->col('journal_entries.source_type'))->orWhere($this->col('journal_entries.source_type'), '!=', ClosingService::CLOSING_SOURCE_TYPE));
         }
+        if ($excludeOpening) {
+            $this->excludeOpening($query);
+        }
         if ($cashIds !== null) {
             $query->whereIn($this->col('journal_entries.id'), fn ($q) => $q->select('journal_entry_id')->from($this->col('journal_entry_details'))->whereIn('account_id', $cashIds));
         }
 
+        return $this->sumByAccount($query, $sides);
+    }
+
+    /**
+     * Balances at the start of [from, to]: everything before $from plus the OPENING_BALANCE journals dated inside
+     * the period. An opening balance is the position at the start of its cut-over date, never period activity,
+     * so a report whose period contains the cut-over date shows it as saldo awal (kas awal, Neraca Saldo opening
+     * columns, Perubahan Ekuitas saldo awal) and its movements exclude it (totals(..., excludeOpening: true)).
+     */
+    public function openingTotals(Carbon $from, Carbon $to, array $filters = [], bool $sides = false): array
+    {
+        return $this->combine($this->totals(null, $from->copy()->subDay(), $filters, false, null, $sides), $this->openingLines($from, $to, $filters, $sides), $sides, 1);
+    }
+
+    /** Totals of the OPENING_BALANCE journals dated in [from, to]. */
+    protected function openingLines(?Carbon $from, Carbon $to, array $filters, bool $sides): array
+    {
+        return $this->sumByAccount($this->linesQuery($from, $to, $filters)->where($this->col('journal_entries.source_type'), OpeningBalanceService::SOURCE_TYPE), $sides);
+    }
+
+    protected function excludeOpening(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->whereNull($this->col('journal_entries.source_type'))->orWhere($this->col('journal_entries.source_type'), '!=', OpeningBalanceService::SOURCE_TYPE));
+    }
+
+    /** $a + $sign * $b for two totals() maps of the same shape. */
+    protected function combine(array $a, array $b, bool $sides, int $sign): array
+    {
+        $op = fn (string $x, string $y) => $sign > 0 ? Money::add($x, $y) : Money::sub($x, $y);
+        foreach ($b as $id => $value) {
+            $base = $a[$id] ?? ($sides ? ['debit' => Money::of(0), 'credit' => Money::of(0)] : Money::of(0));
+            $a[$id] = $sides
+                ? ['debit' => $op($base['debit'], $value['debit']), 'credit' => $op($base['credit'], $value['credit'])]
+                : $op($base, $value);
+            if ($sign < 0 && ($sides ? Money::isZero($a[$id]['debit']) && Money::isZero($a[$id]['credit']) : Money::isZero($a[$id]))) {
+                unset($a[$id]);
+            }
+        }
+
+        return $a;
+    }
+
+    protected function sumByAccount(Builder $query, bool $sides): array
+    {
         $grammar = $query->getGrammar();
         $result = [];
         foreach ($query->groupBy($this->col('journal_entry_details.account_id'))
@@ -603,9 +659,10 @@ class StatementService
      * Balance-sheet column at the end of $asOf: balances (debit - credit) of every account, and the profit
      * not yet closed into equity: prior fiscal years (prior_earnings) and the current one (current_earnings).
      */
-    protected function positionColumn(Carbon $asOf, array $filters): array
+    protected function positionColumn(Carbon $asOf, array $filters, ?Carbon $openingUntil = null): array
     {
-        $balances = $this->totals(null, $asOf, $filters);
+        // $openingUntil: also count OPENING_BALANCE journals dated (asOf, openingUntil] (saldo awal of a period).
+        $balances = $openingUntil ? $this->openingTotals($asOf->copy()->addDay(), $openingUntil, $filters) : $this->totals(null, $asOf, $filters);
         $beforeYear = $this->totals(null, $this->fiscalYearStart($asOf)->subDay(), $filters);
         $total = $this->profitOf($balances);
         $prior = $this->profitOf($beforeYear);

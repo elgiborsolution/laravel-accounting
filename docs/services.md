@@ -59,7 +59,7 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ### `SALES_CASH_VAT`
 
 - Service code: `SALES_CASH_VAT`
-- Description: Cash sales transaction with 11% output VAT.
+- Description: Cash sales transaction with output VAT (PPN 12% on DPP Nilai Lain 11/12 of the price, i.e. an effective 11%; see docs/tax.md).
 - Business purpose: Record cash sales at net revenue, recognize output VAT liability, recognize cost of goods sold, and reduce inventory.
 - Default journal template:
   - Debit: Cash/Bank
@@ -94,7 +94,7 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ### `SALES_CREDIT_VAT`
 
 - Service code: `SALES_CREDIT_VAT`
-- Description: Credit sales transaction with 11% output VAT.
+- Description: Credit sales transaction with output VAT (PPN 12% on DPP Nilai Lain 11/12 of the price, i.e. an effective 11%; see docs/tax.md).
 - Business purpose: Record credit sales at net revenue, recognize accounts receivable at gross invoice value, book output VAT liability, and record inventory release.
 - Default journal template:
   - Debit: Accounts Receivable

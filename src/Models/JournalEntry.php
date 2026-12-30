@@ -123,6 +123,12 @@ class JournalEntry extends TransactionDataModel
         return $this->hasMany(JournalEntryDetail::class, 'journal_entry_id');
     }
 
+    /** Tax lines (acc_journal_tax_lines) of every line of this journal. */
+    public function taxLines()
+    {
+        return $this->hasMany(JournalTaxLine::class, 'journal_entry_id');
+    }
+
     public function reversalOf()
     {
         return $this->belongsTo(self::class, 'reversal_of_id');

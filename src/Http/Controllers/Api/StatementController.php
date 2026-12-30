@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
+use Closure;
 use Dedoc\Scramble\Attributes\Response;
 use ESolution\LaravelAccounting\Http\Concerns\StreamsCsv;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
@@ -105,7 +106,7 @@ class StatementController extends BaseController
             'per_page' => 'nullable|integer|min:1|max:'.(int) config('accounting.statements.max_per_page', 500),
         ]);
 
-        return $this->respond($request, $this->statements->generalLedger($data['account_id'], $data['start_date'], $data['end_date'], (int) ($data['page'] ?? 1), (int) ($data['per_page'] ?? 100), $data));
+        return $this->respondPaged($request, $data, 100, fn (int $page, int $perPage) => $this->statements->generalLedger($data['account_id'], $data['start_date'], $data['end_date'], $page, $perPage, $data));
     }
 
     /**
@@ -121,7 +122,7 @@ class StatementController extends BaseController
             'per_page' => 'nullable|integer|min:1|max:'.(int) config('accounting.statements.max_per_page', 500),
         ]);
 
-        return $this->respond($request, $this->statements->generalJournal($data['start_date'], $data['end_date'], (int) ($data['page'] ?? 1), (int) ($data['per_page'] ?? 50), $data));
+        return $this->respondPaged($request, $data, 50, fn (int $page, int $perPage) => $this->statements->generalJournal($data['start_date'], $data['end_date'], $page, $perPage, $data));
     }
 
     protected function periodRules(): array
@@ -148,7 +149,19 @@ class StatementController extends BaseController
         ]);
     }
 
-    protected function respond(Request $request, array $statement)
+    /** JSON: the requested page. CSV: every row, fetched page by page (max_per_page) while streaming. */
+    protected function respondPaged(Request $request, array $data, int $defaultPerPage, Closure $fetch)
+    {
+        if ($request->input('format') !== 'csv') {
+            return $this->respond($request, $fetch((int) ($data['page'] ?? 1), (int) ($data['per_page'] ?? $defaultPerPage)));
+        }
+
+        $perPage = (int) config('accounting.statements.max_per_page', 500);
+
+        return $this->respond($request, $fetch(1, $perPage), fn (int $page) => $fetch($page, $perPage));
+    }
+
+    protected function respond(Request $request, array $statement, ?Closure $nextPage = null)
     {
         if ($request->input('format') !== 'csv') {
             return $this->successResponse(($statement['title'] ?? 'Statement').' retrieved successfully', $statement);
@@ -159,14 +172,33 @@ class StatementController extends BaseController
             Gate::authorize(is_string($ability) && $ability !== '' ? $ability : 'accounting-unconfigured-permission');
         }
 
-        return $this->csv($statement);
+        return $this->csv($statement, $nextPage);
     }
 
-    /** One CSV line per row (journal lines expanded), columns = union of the flattened row keys. */
-    protected function csv(array $statement): StreamedResponse
+    /**
+     * One CSV line per row (journal lines expanded), columns = union of the flattened row keys of the first page.
+     * $nextPage(n) returns page n of a paginated statement; pages 2..last_page are fetched lazily while streaming.
+     */
+    protected function csv(array $statement, ?Closure $nextPage = null): StreamedResponse
+    {
+        $lines = $this->csvLines($statement['rows']);
+        $columns = array_values(array_unique(array_merge(...array_map('array_keys', $lines ?: [[]]))));
+        $filename = $statement['statement'].'-'.now()->format('Ymd-His').'.csv';
+        $all = function () use ($lines, $statement, $nextPage) {
+            yield from $lines;
+            for ($page = 2; $nextPage && $page <= ($statement['meta']['last_page'] ?? 1); $page++) {
+                yield from $this->csvLines($nextPage($page)['rows']);
+            }
+        };
+
+        return $this->streamCsv($filename, $columns, array_map(fn (string $column) => $this->caption($column), $columns), $all());
+    }
+
+    /** @return list<array<string, mixed>> */
+    protected function csvLines(array $rows): array
     {
         $lines = [];
-        foreach ($statement['rows'] as $row) {
+        foreach ($rows as $row) {
             if (isset($row['lines']) && is_array($row['lines'])) {
                 $header = Arr::except($row, ['lines']);
                 foreach ($row['lines'] as $line) {
@@ -177,10 +209,8 @@ class StatementController extends BaseController
             }
             $lines[] = Arr::dot($row);
         }
-        $columns = array_values(array_unique(array_merge(...array_map('array_keys', $lines ?: [[]]))));
-        $filename = $statement['statement'].'-'.now()->format('Ymd-His').'.csv';
 
-        return $this->streamCsv($filename, $columns, array_map(fn (string $column) => $this->caption($column), $columns), $lines);
+        return $lines;
     }
 
     /** Header caption of a flattened key (amounts.current -> "Periode Berjalan"), in accounting.default_language. */

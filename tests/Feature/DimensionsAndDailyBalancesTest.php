@@ -85,6 +85,25 @@ class DimensionsAndDailyBalancesTest extends TestCase
         }
     }
 
+    public function test_exponent_currency_values_get_the_localized_message(): void
+    {
+        // Release re-review: "1e1" passed is_numeric() and surfaced Money's / bcmath's English error (or a 500).
+        foreach ([
+            ['currency_code' => 'USD', 'exchange_rate' => '2', 'amount_foreign' => '1e1', 'amount' => null],
+            ['currency_code' => 'USD', 'exchange_rate' => '1e4', 'amount_foreign' => '10', 'amount' => null],
+            ['currency_code' => 'IDR', 'exchange_rate' => '1e0'],
+        ] as $bad) {
+            try {
+                $this->journal([], $bad);
+                $this->fail('Accepted '.json_encode($bad));
+            } catch (ValidationException $e) {
+                $message = collect($e->errors())->flatten()->implode(' ');
+                $this->assertStringNotContainsString('must be', $message);
+                $this->assertMatchesRegularExpression('/kurs|Kurs|Mata uang/u', $message, json_encode($bad));
+            }
+        }
+    }
+
     public function test_disabled_dimensions_are_ignored(): void
     {
         config(['accounting.dimensions.project' => false, 'accounting.dimensions.branch' => false]);

@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Http\Controllers;
 
 use ElgiborSolution\Support\Exceptions\LegacyConfigException;
+use ESolution\LaravelAccounting\Support\Trans;
 use ElgiborSolution\Support\Tenancy\DefaultTenantResolver;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
@@ -87,7 +88,7 @@ abstract class BaseController extends Controller
             : $key === (string) $request->attributes->get(DefaultTenantResolver::TRUSTED_ATTRIBUTE);
 
         if (! $allowed) {
-            throw new AuthorizationException('You do not have access to this tenant.');
+            throw new AuthorizationException(Trans::get('messages.tenant_access_denied'));
         }
 
         if (! tenancy()->initialized || tenancy()->tenant?->getKey() !== $tenant->getKey()) {
