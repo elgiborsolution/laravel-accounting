@@ -23,6 +23,13 @@ Kartu Utang (statement of account), built from posted journal lines. Gap invento
   (`acc_audit_logs`).
 - Posted journal lines are never touched. Items are written by a hook on the journal's draft -> posted transition, in
   the posting transaction (manual, mapped, tax, opening balance and legacy-import journals alike).
+  Deliberate: if writing the items fails, the posting fails and rolls back, so the subledger never misses a posted
+  line. A journal without lines on a subledger account costs one roles lookup and one query.
+- FX revaluation journals (`FX_REVALUATION`, `FX_REVALUATION_REVERSAL`, `OpenItemService::EXCLUDED_SOURCE_TYPES`)
+  never become open items: they restate a control account without a document or counterparty. Aging and Kartu
+  Piutang/Utang stay in historical rupiah; the GL control balance at a month end where a revaluation is posted =
+  subledger + the unrealised selisih kurs on that account (reversed on the first day of the next month). The doctor
+  check `subledger_control` leaves those journals out of the ledger side, so it still reconciles.
 
 ## Settlement
 
@@ -78,7 +85,10 @@ Accounting::openItems()->describe($invoice->id, ['due_date' => '2026-02-28']);
   net open amount must equal the account's posted balance. A difference means posted lines without items.
 - `php artisan accounting:open-items:backfill [--from= --to= --dry-run --json --tenant=]` creates the missing items
   (journals in date order, reversals last), settles them by document reference (heuristic) and lists what stays
-  open. Idempotent. Run it once after upgrading to 5.1 and after mapping a further account to a subledger role. A
+  open. Idempotent and resumable: a month at a time, one transaction per 200 journals, so memory stays flat on large
+  ledgers (about 7 ms per journal on SQLite). `--summary` prints the count line only. `accounting:install` runs it up
+  to `accounting.subledger.install_backfill_limit` pending journals (default 5000; `--skip-backfill` to skip). Run it
+  once after upgrading to 5.1 and after mapping a further account to a subledger role. A
   4.x/5.0 ledger without counterparties gets items without a counterparty (reported as one group); allocate those
   explicitly.
 

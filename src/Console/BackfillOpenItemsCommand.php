@@ -18,6 +18,7 @@ class BackfillOpenItemsCommand extends Command
         {--to= : Last journal date (YYYY-MM-DD)}
         {--dry-run : Report only, write nothing}
         {--json : Print the report as JSON}
+        {--summary : Print the summary line only (no unmatched table)}
         {--tenant= : Tenant id to run in (stancl/tenancy or column tenancy)}';
 
     protected $description = 'Create AR/AP open items for posted receivable/payable lines and match them by document reference.';
@@ -43,7 +44,7 @@ class BackfillOpenItemsCommand extends Command
                 'journals' => $report['journals'], 'items' => $report['items_created'], 'allocations' => $report['allocations_created'],
                 'unmatched' => $report['unmatched_count'],
             ]).($report['dry_run'] ? ' '.Trans::get('subledger.backfill.dry_run') : ''));
-            if ($report['unmatched'] !== []) {
+            if ($report['unmatched'] !== [] && ! $this->option('summary')) {
                 $this->table(['id', 'kind', 'counterparty_id', 'document_ref', 'trx_date', 'side', 'open_amount'], array_map(
                     fn ($row) => array_intersect_key($row, array_flip(['id', 'kind', 'counterparty_id', 'document_ref', 'trx_date', 'side', 'open_amount'])),
                     $report['unmatched']
