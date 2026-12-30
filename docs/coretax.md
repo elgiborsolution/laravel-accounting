@@ -44,7 +44,7 @@ kode objek pajak `NN-NNN-NN`; kode transaksi 01-10; `TD.005xx` / `TD.011xx` waji
 kode barang 6 digit; enumerasi (Jenis ID pembeli, fasilitas, jenis dokumen referensi, PTKP, opsi pembayaran IP);
 **rupiah penuh** (DPP, PPN, PPnBM, bruto bersen = galat, tidak dibulatkan di sini); DPP/bruto > 0; tanggal pemotongan
 tidak sebelum masa; teks UTF-8 tanpa karakter kontrol (karakter XML di-escape oleh XMLWriter). Urutan rekaman
-deterministik (tanggal dokumen, tanggal transaksi, nomor jurnal, baris jurnal, id): data yang sama = file yang sama.
+deterministik (tanggal dokumen, tanggal transaksi, nomor jurnal, lalu NPWP/NIK, kode objek, jenis pajak, DPP, id): data yang sama = file yang sama.
 
 ## Data di luar buku besar: `TaxExportDataProvider`
 

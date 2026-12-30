@@ -143,7 +143,10 @@ class CoretaxExportService
         };
 
         return $query->get()->sortBy(fn (JournalTaxLine $l) => [
-            ($l->document_date ?? $l->journal->trx_date)->format('Y-m-d'), $l->journal->trx_date->format('Y-m-d'), $l->journal->journal_no, (string) $l->journal_entry_detail_id, $l->id,
+            ($l->document_date ?? $l->journal->trx_date)->format('Y-m-d'), $l->journal->trx_date->format('Y-m-d'), $l->journal->journal_no,
+            // Within one journal: content keys (ids are random UUIDs, insertion order is not stored).
+            (string) ($l->counterparty_npwp ?? $l->counterparty_nik), (string) $l->coretax_object_code, $l->tax_type,
+            str_pad(Money::of($l->dpp), 24, '0', STR_PAD_LEFT), $l->id,
         ])->values();
     }
 
