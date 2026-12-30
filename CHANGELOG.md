@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.1.1] - 2026-12-30
+
+### Fixed
+- `accounting:install --skip-backfill` kini mencetak satu baris petunjuk cara menjalankan backfill pos terbuka nanti
+  (`subledger.backfill.install_skipped_option`, id/en). With `--skip-backfill` the installer prints how to run the
+  open-item backfill later.
+- Dokumentasi / docs: tabel doctor di README memuat 18 pemeriksaan (`subledger_control`); AGENTS.md mencantumkan
+  `exports.tenants.<tenant>` (identitas wajib pajak per tenant, gagal tertutup pada multi-tenant), opsi
+  `accounting:install --skip-backfill` dan pengecualian 5.1 `BudgetConflictException`, `BudgetNotEditableException`,
+  `FxRevaluationOutdatedException` (409), `ExchangeRateNotFoundException` (422); docs/exports.md menjelaskan sumber
+  identitas wajib pajak di kepala laporan/XML (`exports.taxpayer` hanya satu perusahaan, `exports.tenants.<tenant>`
+  pada multi-tenant, `entity_id` wajib bila `entities` diisi, disarankan mengikat `TaxExportDataProvider` sendiri);
+  docs/fixed-assets.md, docs/fx.md dan UPGRADE.md kini sepakat: pada instalasi 5.0 `accounting:install` atau
+  `accounting:coa:seed` menambah akun dan peran baru (insert-missing), pada bagan 4.x `accounting:coa:migrate`
+  menambah akun selisih kurs, sedangkan peran aset takberwujud dipetakan sendiri. Docblock `$chunked` di
+  `OpenItemService` dipindah ke `runBackfill()`.
+
 ## [5.1.0] - 2026-12-30
 
 ### Added

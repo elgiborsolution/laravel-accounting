@@ -20,10 +20,19 @@ php artisan accounting:export profit-or-loss --format=pdf --param=start_date=202
 - **Pustaka opsional** (`suggest` di composer.json): `composer require phpoffice/phpspreadsheet` (XLSX) dan
   `composer require dompdf/dompdf` (PDF). Tanpa pustaka: 501 `EXPORT_LIBRARY_MISSING` dengan pesan terlokalisasi
   berisi perintah pemasangannya.
-- **Kepala laporan:** judul laporan, nama dan NPWP wajib pajak (`TaxExportDataProvider::taxpayer()`, default
-  `accounting.exports.taxpayer`, per `entity_id` yang difilter), periode (`Per <tanggal>`, `Periode <awal> s.d. <akhir>`,
+- **Kepala laporan:** judul laporan, nama dan NPWP wajib pajak (`TaxExportDataProvider::taxpayer()`, sama dengan
+  kepala XML Coretax), periode (`Per <tanggal>`, `Periode <awal> s.d. <akhir>`,
   `Masa Pajak`, `Tahun`). PDF: nomor halaman "Halaman X dari Y", kepala kolom diulang tiap halaman, A4 (lanskap bila
   lebih dari 6 kolom). XLSX: baris kepala dibekukan dan diulang saat dicetak, nomor halaman di footer.
+- **Sumber identitas wajib pajak** (default `ConfigTaxExportDataProvider`, gagal tertutup):
+  - satu perusahaan: `accounting.exports.taxpayer` (env `ACCOUNTING_TAXPAYER_NAME`, `_NPWP`, `_NITKU`);
+  - multi-tenant (tenancy kolom, atau tenant stancl aktif): hanya `accounting.exports.tenants.<tenant>` (bentuk sama);
+    `taxpayer` global tidak pernah dipakai;
+  - bila `entities` diisi: hanya `entities.<entity_id>`, jadi `entity_id` wajib (tanpa itu kepala tanpa nama/NPWP,
+    XML Coretax 422 `taxpayer.npwp`).
+  **Disarankan:** ikat `Contracts\TaxExportDataProvider` sendiri yang membaca master perusahaan/entitas
+  ([coretax.md](coretax.md)). *Taxpayer: global config single-tenant only; multi-tenant reads `exports.tenants.<tenant>`;
+  with entities, entity_id is required; bind your own provider in production.*
 - **Angka:** XLSX menyimpan jumlah sebagai angka dengan format `#,##0.00;(#,##0.00)` (pemisah ribuan/desimal mengikuti
   locale pembaca: Excel berbahasa Indonesia menampilkan `1.234.567,50`, negatif dalam kurung). PDF mencetak notasi
   Indonesia `1.234.567,50` dan `(1.234.567,50)` untuk negatif (penyajian SAK). Teks ditulis sebagai teks eksplisit

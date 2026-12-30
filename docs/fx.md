@@ -103,8 +103,9 @@ select role overrides.
 
 Both roles are in every template (accounts 7110 / 7111 under Pendapatan Lain-lain, `cash_flow_tag` `fx`, type
 `other_income`; a loss shows as a negative other income, "Laba (Rugi)") and not required, so existing doctor runs stay
-green. Existing installs: `php artisan accounting:coa:seed` adds the accounts and roles (insert-missing). 4.x charts:
-`accounting:coa:migrate` inserts the two template accounts and maps the roles (like the `TAX_*` roles). Which role for which flow:
+green. Existing 5.0 installs: `php artisan accounting:install` (as in UPGRADE.md; also syncs permissions) or
+`accounting:coa:seed` adds the accounts and roles (both insert-missing). 4.x charts: `accounting:coa:migrate` inserts
+the two template accounts and maps the roles (like the `TAX_*` roles). Which role for which flow:
 
 | Flow | Role(s) |
 |---|---|
