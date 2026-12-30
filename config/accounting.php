@@ -241,8 +241,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | taxpayer: the reporting taxpayer (TIN of the Coretax XML, header of XLSX/PDF): name, npwp (16 digits),
-    | nitku (22 digits; default npwp + 000000); per legal entity under entities.<entity_id>. Read by the default
-    | Contracts\TaxExportDataProvider (bind your own to read them from your master data).
+    | nitku (22 digits; default npwp + 000000); per legal entity under entities.<entity_id> (then entity_id is
+    | required). Multi-tenant: tenants.<tenant key> only. Read by the default Contracts\TaxExportDataProvider;
+    | production apps should bind their own provider reading the company / entity master.
     | coretax.defaults.<form>: extra fields applied to every line of a form (keys in docs/coretax.md), e.g.
     | efaktur opt (A barang / B jasa) + unit (UM.xxxx); bppu / bp21 document (Jenis Dok. Referensi).
     | xlsx_max_rows / pdf_max_rows: refuse larger XLSX / PDF exports (422; CSV streams without a limit).
@@ -255,6 +256,9 @@ return [
             'nitku' => env('ACCOUNTING_TAXPAYER_NITKU'),
             'entities' => [],
         ],
+        // Multi-tenant apps (column tenancy or stancl): tenant key => same shape as taxpayer; the global taxpayer
+        // above is then never used (fail closed). Better: bind your own TaxExportDataProvider.
+        'tenants' => [],
         'coretax' => [
             'defaults' => [
                 'efaktur' => [],

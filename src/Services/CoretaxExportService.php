@@ -244,7 +244,10 @@ class CoretaxExportService
             'stlg' => $ppnbm->amount ?? '0', 'stlg_rate' => $ppnbm->rate ?? '0',
         ]];
         $rows = [];
-        $totals = ['tax_base' => '0.00', 'vat' => '0.00', 'stlg' => '0.00'];
+        $totals = ['tax_base' => '0.00', 'other_tax_base' => '0.00', 'vat' => '0.00', 'stlg' => '0.00'];
+        $provided = isset($details['items']);
+        // DPP Nilai Lain (e.g. 11/12): every provider item must carry its own OtherTaxBase, never the DPP.
+        $nilaiLain = $line->dpp_nilai_lain !== null;
         foreach ((array) $items as $item) {
             $item = (array) $item + $details;
             $row = [
@@ -256,19 +259,30 @@ class CoretaxExportService
                 'Qty' => $this->decimal($line, 'Qty', $item['qty'] ?? null),
                 'TotalDiscount' => $this->whole($line, 'TotalDiscount', $item['discount'] ?? '0'),
                 'TaxBase' => $this->whole($line, 'TaxBase', $item['tax_base'] ?? null),
-                'OtherTaxBase' => $this->whole($line, 'OtherTaxBase', $item['other_tax_base'] ?? (isset($details['items']) ? ($item['tax_base'] ?? null) : ($line->dpp_nilai_lain ?? $line->dpp))),
+                'OtherTaxBase' => $this->whole($line, 'OtherTaxBase', ! $provided ? ($line->dpp_nilai_lain ?? $line->dpp)
+                    : ($item['other_tax_base'] ?? ($nilaiLain ? null : ($item['tax_base'] ?? null)))),
                 'VATRate' => $this->rate($item['vat_rate'] ?? null) ?? $rate ?? $this->missing($line, 'VATRate'),
                 'VAT' => $this->whole($line, 'VAT', $item['vat'] ?? null),
                 'STLGRate' => $this->rate($item['stlg_rate'] ?? '0'),
                 'STLG' => $this->whole($line, 'STLG', $item['stlg'] ?? '0'),
             ];
-            foreach (['tax_base' => 'TaxBase', 'vat' => 'VAT', 'stlg' => 'STLG'] as $key => $field) {
+            // Each provider item's VAT must follow from its own base: OtherTaxBase x VATRate, within 1 rupiah (rounding).
+            if ($provided && is_numeric($row['OtherTaxBase']) && is_numeric($row['VAT']) && $row['VATRate'] !== null) {
+                $expected = bcdiv(bcmul($row['OtherTaxBase'], $row['VATRate'], 4), '100', 4);
+                $diff = bcsub($row['VAT'], $expected, 4);
+                if (bccomp(ltrim($diff, '-'), '1', 4) > 0) {
+                    $this->fail($line, Trans::get('exports.coretax.fields.item_vat', ['vat' => $row['VAT'], 'base' => $row['OtherTaxBase'], 'rate' => $row['VATRate']]));
+                }
+            }
+            foreach (['tax_base' => 'TaxBase', 'other_tax_base' => 'OtherTaxBase', 'vat' => 'VAT', 'stlg' => 'STLG'] as $key => $field) {
                 $totals[$key] = Money::add($totals[$key], is_numeric($row[$field]) ? $row[$field] : '0');
             }
             $rows[] = $row;
         }
-        if (isset($details['items'])) {
-            foreach (['tax_base' => [$line->dpp, 'TaxBase'], 'vat' => [$line->amount, 'VAT'], 'stlg' => [$ppnbm->amount ?? '0', 'STLG']] as $key => [$expected, $field]) {
+        if ($provided) {
+            $checks = ['tax_base' => [$line->dpp, 'TaxBase'], 'vat' => [$line->amount, 'VAT'], 'stlg' => [$ppnbm->amount ?? '0', 'STLG']]
+                + ($nilaiLain ? ['other_tax_base' => [$line->dpp_nilai_lain, 'OtherTaxBase']] : []);
+            foreach ($checks as $key => [$expected, $field]) {
                 if (Money::cmp($totals[$key], Money::of($expected)) !== 0) {
                     $this->fail($line, Trans::get('exports.coretax.fields.items_total', ['field' => $field, 'items' => $totals[$key], 'line' => Money::of($expected)]));
                 }
@@ -320,6 +334,15 @@ class CoretaxExportService
             'DocumentNumber' => $this->text($line, 'DocumentNumber', $details['document_number'] ?? $line->reference_document_number ?? $line->journal->reference_no, true),
             'DocumentDate' => $this->date($line, 'DocumentDate', $details['document_date'] ?? $line->journal->trx_date),
         ];
+
+        // DJP converter note (BPPU v.3 / BP21 v.4 DATA sheet): Document = TaxInvoice needs a valid faktur number and its
+        // date. Valid = 17 digits (Coretax: kode + status + NSFP) or 16 digits (pre-2025 e-Faktur, as in DJP's own sample).
+        if ($document['Document'] === 'TaxInvoice' && $document['DocumentNumber'] !== null) {
+            $number = (string) TaxIdentity::digits($document['DocumentNumber']);
+            if (! (strlen($number) === 16 && ctype_digit($number)) && TaxIdentity::fakturError($number) !== null) {
+                $this->fail($line, Trans::get('exports.coretax.fields.tax_invoice_number', ['value' => $document['DocumentNumber']]));
+            }
+        }
 
         if ($form === 'bppu') {
             $gov = $this->enum($line, 'GovTreasurerOpt', $details['gov_treasurer_opt'] ?? 'N/A', ['N/A', 'Imprest', 'Direct']);

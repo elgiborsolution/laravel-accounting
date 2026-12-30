@@ -15,7 +15,7 @@ return [
         'part' => 'Part :part does not exist (parts: :parts).',
         'line' => ':journal (:code): :message',
         'taxpayer' => [
-            'npwp' => 'The reporting taxpayer NPWP is not configured or not 16 digits (accounting.exports.taxpayer.npwp or TaxExportDataProvider).',
+            'npwp' => 'No 16-digit reporting taxpayer NPWP for this tenant/entity. Bind your own TaxExportDataProvider (company/entity master), or configure accounting.exports.taxpayer; multi-tenant: accounting.exports.tenants.<tenant>; with entities configured, send entity_id.',
             'nitku' => 'The reporting taxpayer NITKU is not 22 digits or does not start with its NPWP (accounting.exports.taxpayer.nitku).',
         ],
         'fields' => [
@@ -28,6 +28,8 @@ return [
             'mixed' => 'One journal is one invoice: buyer, transaction code and invoice date of all VAT lines must match.',
             'items_total' => 'The :field total of the goods/services items (:items) differs from the tax line (:line).',
             'ppnbm' => 'More than one PPnBM line on one journal line; supply items from the TaxExportDataProvider.',
+            'item_vat' => 'Item VAT :vat does not match other tax base :base x rate :rate% (difference above Rp1).',
+            'tax_invoice_number' => 'Document type TaxInvoice needs a valid faktur number (17 digits, or 16 digits for pre-2025 e-Faktur): :value.',
             'withholding_date' => 'Withholding date :date is before tax period :masa.',
         ],
         'labels' => [

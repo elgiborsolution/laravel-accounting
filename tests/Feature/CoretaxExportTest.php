@@ -4,11 +4,13 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use Closure;
 use DOMDocument;
+use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Contracts\TaxExportDataProvider;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Facades\Accounting;
 use ESolution\LaravelAccounting\Models\JournalTaxLine;
 use ESolution\LaravelAccounting\Services\CoretaxExportService;
+use ESolution\LaravelAccounting\Support\Exports\ConfigTaxExportDataProvider;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
@@ -295,5 +297,80 @@ class CoretaxExportTest extends TestCase
         $this->grantAllAbilities = false;
         Gate::define('Accounting.TaxReports.Export', fn () => false);
         $this->getJson('/api/accounting/tax/exports/coretax/efaktur?masa=2025-02')->assertForbidden();
+    }
+
+    public function test_config_provider_never_lends_the_global_npwp_to_a_tenant_or_entity(): void
+    {
+        $provider = new ConfigTaxExportDataProvider;
+        config(['accounting.exports.taxpayer' => ['name' => 'PT Induk', 'npwp' => '0012345678901234'],
+            'accounting.exports.tenants' => ['t1' => ['name' => 'PT Satu', 'npwp' => '0111111111111111']]]);
+        $this->assertSame('0012345678901234', $provider->taxpayer(null)['npwp']);
+
+        // Multi-tenant: only the tenant's own entry, never the global one.
+        config(['accounting.tenancy.mode' => 'column']);
+        $resolver = app(TenantResolver::class);
+        $this->assertSame('0111111111111111', $resolver->runAs('t1', fn () => $provider->taxpayer(null))['npwp']);
+        $this->assertSame([], $resolver->runAs('t2', fn () => $provider->taxpayer(null)));
+        config(['accounting.tenancy.mode' => 'connection']);
+
+        // Entities configured: entity_id required, no fallback to the top-level NPWP.
+        config(['accounting.exports.taxpayer.entities' => ['PT2' => ['name' => 'PT Dua', 'npwp' => '0222222222222222']]]);
+        $this->assertSame([], $provider->taxpayer(null));
+        $this->assertSame([], $provider->taxpayer('PT9'));
+        $this->assertSame('0222222222222222', $provider->taxpayer('PT2')['npwp']);
+
+        // Through the export: fail closed with the localized hint.
+        $this->app->instance(TaxExportDataProvider::class, $provider);
+        Accounting::journal()->journalByMapping(['service_code' => 'TAX_VENDOR_PAYMENT_WHT', 'trx_date' => '2026-03-15', 'entity_id' => 'PT2', 'reference_no' => 'INV-1', 'items' => [
+            ['mapping_key' => 'tax_vendor_payment_payable_d', 'amount' => '1000000'],
+            ['mapping_key' => 'tax_vendor_payment_cash_k', 'amount' => '980000'],
+            ['mapping_key' => 'tax_vendor_payment_withholding_k', 'amount' => '20000', 'tax_lines' => [['tax_code' => 'PPH23_JASA_TEKNIK', 'direction' => 'output', 'dpp' => '1000000', 'amount' => '20000', 'counterparty_npwp' => '0987654321098000']]],
+        ]]);
+        try {
+            app(CoretaxExportService::class)->export('bppu', '2026-03');
+            $this->fail('expected 422');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Ikat TaxExportDataProvider sendiri', $e->errors()['taxpayer.npwp'][0]);
+        }
+        $this->assertStringContainsString('<TIN>0222222222222222</TIN>', app(CoretaxExportService::class)->export('bppu', '2026-03', ['entity_id' => 'PT2'])['xml']);
+    }
+
+    public function test_items_on_a_dpp_nilai_lain_line_need_their_own_other_tax_base(): void
+    {
+        // PPN_UMUM 2026: DPP 2.000.000, DPP nilai lain 1.833.333, PPN 12% = 220.000.
+        Accounting::taxPosting()->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 2000000, 'counterparty' => ['npwp' => '0987654321098000']]);
+        $this->taxpayer = ['npwp' => '0012345678901234'];
+        $item = fn (array $over) => $over + ['opt' => 'A', 'name' => 'Barang', 'unit' => 'UM.0018', 'price' => '1000000', 'qty' => '1', 'vat_rate' => '12'];
+        $errors = function (array $items): string {
+            $this->details = fn () => ['items' => $items];
+            try {
+                $this->export('efaktur', '2026-03');
+
+                return '';
+            } catch (ValidationException $e) {
+                return implode("\n", collect($e->errors())->flatten()->all());
+            }
+        };
+
+        $this->assertStringContainsString('DPP nilai lain wajib diisi', $errors([$item(['tax_base' => '1000000', 'vat' => '110000']), $item(['tax_base' => '1000000', 'vat' => '110000'])]));
+        $this->assertStringContainsString('Jumlah OtherTaxBase', $errors([$item(['tax_base' => '1000000', 'other_tax_base' => '1000000', 'vat' => '120000']), $item(['tax_base' => '1000000', 'other_tax_base' => '800000', 'vat' => '96000'])]));
+        $this->assertStringContainsString('tidak sesuai DPP nilai lain', $errors([$item(['tax_base' => '1000000', 'other_tax_base' => '916667', 'vat' => '120000']), $item(['tax_base' => '1000000', 'other_tax_base' => '916666', 'vat' => '100000'])]));
+        $this->assertSame('', $errors([$item(['tax_base' => '1000000', 'other_tax_base' => '916667', 'vat' => '110000']), $item(['tax_base' => '1000000', 'other_tax_base' => '916666', 'vat' => '110000'])]));
+    }
+
+    public function test_tax_invoice_reference_needs_a_valid_faktur_number(): void
+    {
+        $this->withholding('2026-03-15', '1000000', '20000', ['tax_code' => 'PPH23_JASA_TEKNIK', 'counterparty_npwp' => '0987654321098000', 'reference_document_number' => 'INV-77']);
+        $this->taxpayer = ['npwp' => '0012345678901234'];
+        $this->details = fn () => ['document' => 'TaxInvoice'];
+
+        try {
+            $this->export('bppu', '2026-03');
+            $this->fail('expected 422');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('nomor faktur pajak yang valid', implode("\n", collect($e->errors())->flatten()->all()));
+        }
+        $this->details = fn () => ['document' => 'TaxInvoice', 'document_number' => '04002600000000001'];
+        $this->assertStringContainsString('<DocumentNumber>04002600000000001</DocumentNumber>', $this->export('bppu', '2026-03'));
     }
 }

@@ -20,7 +20,12 @@ All notable changes to this project are documented here. The format is based on
   phpoffice/phpspreadsheet dan dompdf/dompdf (501 `EXPORT_LIBRARY_MISSING` bila tidak ada); kepala nama/NPWP/periode,
   format angka Indonesia (kurung untuk negatif), nomor halaman PDF, batas baris `exports.xlsx_max_rows` /
   `exports.pdf_max_rows` (422). *XLSX/PDF statements and tax reports.*
-- Config `accounting.exports` (taxpayer, coretax defaults, row caps); `TaxService::bracketRate()` is now public.
+- Config `accounting.exports` (taxpayer, per-tenant `tenants`, coretax defaults, row caps); `TaxService::bracketRate()` is
+  now public.
+
+### Changed
+- `StatementController`: the tabular builder behind CSV is now `table()` (shared with XLSX/PDF); the protected
+  `csv()` stays as a deprecated wrapper for subclasses.
 
 ## [5.0.1] - 2026-12-30
 

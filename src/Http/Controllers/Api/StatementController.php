@@ -12,6 +12,7 @@ use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * SAK statements (5.0). Every endpoint accepts format=json|csv|xlsx|pdf (csv/xlsx/pdf need the reports.export
@@ -200,6 +201,16 @@ class StatementController extends BaseController
         };
 
         return [$columns, array_map(fn (string $column) => $this->caption($column), $columns), $all()];
+    }
+
+    /**
+     * @deprecated 5.1: use table() (shared by CSV, XLSX and PDF); kept for subclasses.
+     */
+    protected function csv(array $statement, ?Closure $nextPage = null): StreamedResponse
+    {
+        [$columns, $captions, $rows] = $this->table($statement, $nextPage);
+
+        return $this->streamCsv($statement['statement'].'-'.now()->format('Ymd-His').'.csv', $columns, $captions, $rows);
     }
 
     /** @return list<array<string, mixed>> */

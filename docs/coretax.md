@@ -41,7 +41,8 @@ Semua masalah semua baris dikumpulkan lalu dilempar sebagai satu 422 (`errors["l
 diawali nomor jurnal dan kode pajak); tidak ada file yang dibuat bila satu baris gagal. Diperiksa antara lain:
 NPWP pelapor (16 digit) dan NITKU pelapor (22 digit, diawali NPWP); NPWP/NIK lawan transaksi 16 digit, NITKU 22 digit;
 kode objek pajak `NN-NNN-NN`; kode transaksi 01-10; `TD.005xx` / `TD.011xx` wajib untuk kode 07/08; satuan `UM.xxxx`;
-kode barang 6 digit; enumerasi (Jenis ID pembeli, fasilitas, jenis dokumen referensi, PTKP, opsi pembayaran IP);
+kode barang 6 digit; `Document` = `TaxInvoice` memerlukan nomor faktur valid (17 digit Coretax, atau 16 digit
+e-Faktur lama seperti sampel resmi BPPU DJP; catatan lembar DATA konverter BPPU v.3/BP21 v.4); enumerasi (Jenis ID pembeli, fasilitas, jenis dokumen referensi, PTKP, opsi pembayaran IP);
 **rupiah penuh** (DPP, PPN, PPnBM, bruto bersen = galat, tidak dibulatkan di sini); DPP/bruto > 0; tanggal pemotongan
 tidak sebelum masa; teks UTF-8 tanpa karakter kontrol (karakter XML di-escape oleh XMLWriter). Urutan rekaman
 deterministik (tanggal dokumen, tanggal transaksi, nomor jurnal, lalu NPWP/NIK, kode objek, jenis pajak, DPP, id): data yang sama = file yang sama.
@@ -57,8 +58,13 @@ $this->app->singleton(\ESolution\LaravelAccounting\Contracts\TaxExportDataProvid
 ```
 
 - `taxpayer(?string $entityId)`: `name`, `npwp` (15 digit lama diberi awalan 0), `nitku` (default `npwp` + `000000`).
-  Default: `accounting.exports.taxpayer` (env `ACCOUNTING_TAXPAYER_NAME`, `_NPWP`, `_NITKU`), per entitas di
-  `entities.<entity_id>`.
+  **Disarankan:** ikat penyedia yang membaca master perusahaan/entitas aplikasi (NPWP salah = melapor atas nama
+  perusahaan lain). Default `ConfigTaxExportDataProvider` gagal tertutup:
+  - satu perusahaan: `accounting.exports.taxpayer` (env `ACCOUNTING_TAXPAYER_NAME`, `_NPWP`, `_NITKU`);
+  - multi-tenant (tenancy kolom, atau tenant stancl aktif): hanya `accounting.exports.tenants.<tenant>`; `taxpayer`
+    global tidak pernah dipakai;
+  - bila `entities` diisi: hanya `entities.<entity_id>` dan `entity_id` wajib (tidak pernah jatuh ke NPWP induk).
+  Tanpa identitas: 422 `taxpayer.npwp` (XML) dan kepala XLSX/PDF tanpa nama/NPWP.
 - `lineDetails(JournalTaxLine $line, string $form)`: kunci di bawah; nilai dari penyedia menang atas nilai turunan.
   Default: `accounting.exports.coretax.defaults.<form>` (sama untuk semua baris; bawaan `document` =
   `CommercialInvoice` untuk bppu/bp21, sebuah asumsi yang bisa diubah).
@@ -94,7 +100,9 @@ jurnal yang sama mengisi `STLGRate`/`STLG`. Semua baris PPN satu jurnal harus sa
 | `STLGRate`, `STLG` | baris PPnBM (else 0) |
 
 `items[]` (bila ada): `{opt, code?, name, unit, price, qty, discount?, tax_base, other_tax_base?, vat_rate?, vat,
-stlg_rate?, stlg?}`; jumlah `tax_base`, `vat`, `stlg` wajib sama dengan baris pajak (422 bila tidak).
+stlg_rate?, stlg?}`; jumlah `tax_base`, `vat`, `stlg` wajib sama dengan baris pajak (422 bila tidak). Bila baris
+punya `dpp_nilai_lain` (mis. 11/12), setiap item wajib `other_tax_base`, jumlahnya = `dpp_nilai_lain`, dan PPN tiap
+item = `other_tax_base` x `vat_rate` dengan selisih pembulatan maksimal Rp1 (total PPN tetap harus persis).
 
 ### e-Bupot BPPU / BP21 / BPMP: pemetaan
 
@@ -137,6 +145,12 @@ Lainnya: kode transaksi dan Jenis ID pembeli dari REF template Faktur v1.6.1 (vi
 knowledge-base); NSFP diterbitkan Coretax: PER-11/PJ/2025 Ps. 37 (referensi kepatuhan §4.3); batas 1.000 faktur per
 unggahan: DDTC (sekunder, referensi kepatuhan §4.1).
 
+## Memori (memory)
+
+Semua baris pajak satu masa (formulir dan filter yang diminta) dimuat sekaligus beserta jurnal, baris jurnal, dan
+kode pajaknya, lalu XML dibangun di memori. Untuk ribuan baris per masa ini cukup; e-Faktur juga dibagi per 1.000
+faktur (`part`). Masa yang sangat besar: ekspor per `entity_id`/`branch_id`.
+
 ## Uji (tests)
 
 `tests/Feature/CoretaxExportTest.php`: data diposting lewat buku besar lalu diekspor; hasilnya dibandingkan dengan
@@ -153,7 +167,8 @@ baris bernomor/dibatalkan dilewati, 422 per baris, sen ditolak, izin, API dan pe
 - **Jenis Dok. Referensi**: XSD tertanam BPPU v.3/BP21 v.4 hanya memuat 9 nilai (dengan ejaan `Announchment`,
   `DeedofEngangement`, `DeedofGeneralMeetingStakeholder`, plus `BankAccountNumber`), sedangkan lembar REF dan baris
   contoh DJP memakai 14 nilai (`Announcement`, `DeedOfEngagement`, `DeedOfGeneral`, `Other`, ...). Paket menerima
-  daftar REF (yang dipakai contoh DJP sendiri); nilai yang hanya ada di XSD ditolak. Nilai mana yang diterima Coretax
+  daftar REF, yang juga menjadi daftar pilihan (data validation `REF!$F$19:$F$32`, 14 nilai) kolom "Jenis Dok.
+  Referensi" lembar DATA konverter BPPU v.3 dan dipakai baris contoh BP21 v.4; nilai yang hanya ada di XSD ditolak. Nilai mana yang diterima Coretax
   saat impor belum diuji.
 - Sampel e-Faktur DJP memakai `BuyerCountry` `IND` (kode India di daftar negara DJP) untuk pembeli ber-NPWP
   Indonesia; paket memakai `counterparty_country` apa adanya dan default `IDN`.

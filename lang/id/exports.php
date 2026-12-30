@@ -15,7 +15,7 @@ return [
         'part' => 'Bagian :part tidak ada (jumlah bagian: :parts).',
         'line' => ':journal (:code): :message',
         'taxpayer' => [
-            'npwp' => 'NPWP pelapor belum diatur atau tidak 16 digit (accounting.exports.taxpayer.npwp atau TaxExportDataProvider).',
+            'npwp' => 'NPWP pelapor untuk tenant/entitas ini tidak ditemukan atau tidak 16 digit. Ikat TaxExportDataProvider sendiri (data perusahaan/entitas), atau atur accounting.exports.taxpayer; multi-tenant: accounting.exports.tenants.<tenant>; bila entities diisi, kirim entity_id.',
             'nitku' => 'NITKU pelapor tidak 22 digit atau tidak diawali NPWP pelapor (accounting.exports.taxpayer.nitku).',
         ],
         'fields' => [
@@ -28,6 +28,8 @@ return [
             'mixed' => 'Satu jurnal adalah satu faktur: pembeli, kode transaksi, dan tanggal faktur semua baris PPN harus sama.',
             'items_total' => 'Jumlah :field rincian barang/jasa (:items) tidak sama dengan baris pajak (:line).',
             'ppnbm' => 'Lebih dari satu baris PPnBM pada satu baris jurnal; kirim rincian items dari TaxExportDataProvider.',
+            'item_vat' => 'PPN rincian :vat tidak sesuai DPP nilai lain :base x tarif :rate% (selisih lebih dari Rp1).',
+            'tax_invoice_number' => 'Jenis dokumen TaxInvoice memerlukan nomor faktur pajak yang valid (17 digit, atau 16 digit e-Faktur lama): :value.',
             'withholding_date' => 'Tanggal pemotongan :date sebelum masa pajak :masa.',
         ],
         'labels' => [
