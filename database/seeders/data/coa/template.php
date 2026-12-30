@@ -207,6 +207,9 @@ return [
         ['code' => '7103', 'key' => 'laba_pelepasan_aset_tetap', 'parent' => '7', 'tag' => 'fixed_assets'],
         ['code' => '7104', 'key' => 'pendapatan_sewa', 'parent' => '7', 'fiscal' => 'final_income', 'psak118' => 'investing'],
         ['code' => '7105', 'key' => 'pendapatan_lain_lain', 'parent' => '7'],
+        // 5.1 FX: net gain (credit) or loss (debit) per account (PSAK 221)
+        ['code' => '7110', 'key' => 'laba_rugi_selisih_kurs_direalisasi', 'parent' => '7', 'tag' => 'fx'],
+        ['code' => '7111', 'key' => 'laba_rugi_selisih_kurs_belum_direalisasi', 'parent' => '7', 'tag' => 'fx'],
 
         // 8 Beban lain-lain (PPh final is presented here, outside income tax expense: compliance §3.9)
         ['code' => '8101', 'key' => 'beban_bunga', 'parent' => '8', 'function' => 'finance', 'nature' => 'finance_costs', 'tag' => 'interest_expense', 'psak118' => 'financing'],

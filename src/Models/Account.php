@@ -127,6 +127,8 @@ class Account extends MasterDataModel
         'psak118_category',
         'sak_tiers',
         'template_key',
+        // 5.1: PSAK 221 monetary item (FX revaluation); null = derived from cash_flow_tag (FxRevaluationService::isMonetary()).
+        'is_monetary',
     ];
 
     protected $casts = [
@@ -135,6 +137,7 @@ class Account extends MasterDataModel
         'is_contra' => 'boolean',
         'oci_recycle' => 'boolean',
         'sak_tiers' => 'array',
+        'is_monetary' => 'boolean',
     ];
 
     /**

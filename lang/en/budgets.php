@@ -1,0 +1,58 @@
+<?php
+
+return [
+    'title' => 'Budget vs Actual Report',
+    'status' => [
+        'draft' => 'Draft',
+        'approved' => 'Approved',
+        'locked' => 'Locked',
+    ],
+    'actions' => [
+        'edit' => 'edited',
+        'delete' => 'deleted',
+        'approve' => 'approved',
+        'lock' => 'locked',
+    ],
+    'elements' => [
+        'asset' => 'Assets',
+        'liability' => 'Liabilities',
+        'equity' => 'Equity',
+        'revenue' => 'Revenue',
+        'expense' => 'Expenses',
+    ],
+    'errors' => [
+        'status' => 'A budget with status :status cannot be :action. Only drafts are edited or deleted; a change after approval is a new version.',
+        'line_invalid' => 'A budget line must be an object.',
+        'account_invalid' => 'Account not found or a header account (not postable).',
+        'amounts_invalid' => 'Give amounts (12 monthly amounts) or annual with spread even / pattern (12 non-negative weights).',
+        'amount_invalid' => 'The amount of month :period is invalid (digits without thousands separators, dot as decimal point).',
+        'duplicate' => 'Account :code with the same project and cost centre is listed more than once.',
+        'period_invalid' => 'The period must be 1 to 12 (month of the fiscal year).',
+        'adjust_invalid' => 'The adjustment percent must be a number of at least -100.',
+    ],
+    'responses' => [
+        'listed' => 'Budgets retrieved successfully.',
+        'shown' => 'Budget retrieved successfully.',
+        'created' => 'Budget created successfully.',
+        'updated' => 'Budget updated successfully.',
+        'deleted' => 'Budget deleted successfully.',
+        'approved' => 'Budget approved successfully.',
+        'locked' => 'Budget locked successfully.',
+    ],
+    'columns' => [
+        'code' => 'Account Code',
+        'account' => 'Account Name',
+        'element' => 'Group',
+        'project_id' => 'Project',
+        'cost_center_id' => 'Cost Centre',
+        'budget_period' => 'Budget (Month)',
+        'actual_period' => 'Actual (Month)',
+        'variance_period' => 'Variance (Month)',
+        'variance_period_percent' => 'Variance (Month, %)',
+        'budget_ytd' => 'Budget (Year to Date)',
+        'actual_ytd' => 'Actual (Year to Date)',
+        'variance_ytd' => 'Variance (Year to Date)',
+        'variance_ytd_percent' => 'Variance (Year to Date, %)',
+        'budget_annual' => 'Annual Budget',
+    ],
+];

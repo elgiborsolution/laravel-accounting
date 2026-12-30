@@ -166,6 +166,8 @@ return [
         'pendapatan_lain_lain' => 'Other Income',
         'beban_bunga' => 'Interest Expense',
         'rugi_selisih_kurs' => 'Foreign Exchange Loss',
+        'laba_rugi_selisih_kurs_direalisasi' => 'Realised Foreign Exchange Gain (Loss)',
+        'laba_rugi_selisih_kurs_belum_direalisasi' => 'Unrealised Foreign Exchange Gain (Loss)',
         'beban_administrasi_bank' => 'Bank Charges',
         'rugi_pelepasan_aset_tetap' => 'Loss on Disposal of Fixed Assets',
         'beban_pph_final' => 'Final Income Tax Expense',

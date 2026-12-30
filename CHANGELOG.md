@@ -4,6 +4,27 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.1.0
+
+### Added
+- **Anggaran (budgets, G5c, gap S3)**: `acc_budgets` / `acc_budget_lines`, `Accounting::budgets()` (`BudgetService`):
+  draft -> approved -> locked with versions, monthly lines per account x optional project / cost centre (`amounts` or
+  `annual` spread evenly / by pattern), copy from a budget or prior-year actuals with % adjustment, CSV import/export,
+  Laporan Anggaran vs Realisasi (month + YTD, variance amount and %, JSON + CSV). Routes `budgets*`, permissions
+  `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`. docs/budgets.md.
+- **Kurs (exchange rates, G5c, C1)**: `acc_exchange_rates` (source `bi_jisdor`, `bi_kurs_transaksi`, `kmk_pajak`, `bank`,
+  `manual`), `Accounting::exchangeRates()->rateFor($currency, $date, $source)` (nearest earlier rate of the same source,
+  `accounting.fx.max_rate_age_days`), `convert()`, `taxBase()` (kurs pajak KMK, whole rupiah). Routes `exchange-rates*`,
+  permissions `Accounting.ExchangeRates.{View,Create,Edit,Delete}`.
+- **Selisih kurs (FX differences, G5c, C2)**: `accounting:fx-revalue --period= [--entity= --source= --dry-run --redo]` /
+  `POST fx/revaluations` (`Accounting.Fx.Revalue`): month-end revaluation of monetary accounts (new nullable
+  `acc_accounts.is_monetary`, else derived from `cash_flow_tag`) to the closing rate, one `FX_REVALUATION` journal per
+  entity through the new role `laba_rugi_selisih_kurs_belum_direalisasi`, auto-reversed on the first day of the next
+  month, idempotent per month x entity, refuses closed months; `Accounting::fx()->settlementLines()` for realised
+  differences through the new role `laba_rugi_selisih_kurs_direalisasi`. New template accounts 7110 / 7111 (all
+  templates; `accounting:coa:migrate` inserts them on 4.x charts). Reserved source types `FX_REVALUATION`,
+  `FX_REVALUATION_REVERSAL`. Per-currency scale (C3) deferred. docs/fx.md.
+
 ## [5.0.1] - 2026-12-30
 
 ### Fixed

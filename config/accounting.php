@@ -275,6 +275,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Foreign exchange (5.1, docs/fx.md)
+    |--------------------------------------------------------------------------
+    |
+    | revaluation_source: rate source of the month-end revaluation (PSAK 221 closing rate): bi_kurs_transaksi
+    | (default, BI kurs tengah), bi_jisdor, bank, manual. Tax lines always use kmk_pajak (kurs pajak).
+    | max_rate_age_days: a date without a rate takes the nearest earlier rate of the same source, at most this many
+    | days old (7 covers weekends and the weekly KMK rate); null = no limit.
+    |
+    */
+    'fx' => [
+        'revaluation_source' => env('ACCOUNTING_FX_REVALUATION_SOURCE', 'bi_kurs_transaksi'),
+        'max_rate_age_days' => 7,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Routes
     |--------------------------------------------------------------------------
     |
@@ -359,6 +375,23 @@ return [
         ],
         'opening_balances' => [
             'create' => 'Accounting.OpeningBalances.Create',
+        ],
+        // 5.1 budgets (Anggaran) and foreign exchange
+        'budgets' => [
+            'view' => 'Accounting.Budgets.View',
+            'create' => 'Accounting.Budgets.Create',
+            'edit' => 'Accounting.Budgets.Edit',
+            'approve' => 'Accounting.Budgets.Approve',
+            'delete' => 'Accounting.Budgets.Delete',
+        ],
+        'exchange_rates' => [
+            'view' => 'Accounting.ExchangeRates.View',
+            'create' => 'Accounting.ExchangeRates.Create',
+            'edit' => 'Accounting.ExchangeRates.Edit',
+            'delete' => 'Accounting.ExchangeRates.Delete',
+        ],
+        'fx' => [
+            'revalue' => 'Accounting.Fx.Revalue',
         ],
     ],
 

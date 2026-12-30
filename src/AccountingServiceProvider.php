@@ -196,6 +196,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\DoctorCommand::class,
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
+                Console\FxRevalueCommand::class,
             ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');

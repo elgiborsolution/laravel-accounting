@@ -169,6 +169,14 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code or new version |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Edit a code without tax lines |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for CSV) | Laporan pajak |
+| GET | `budgets`, `budgets/{id}`, `budgets/{id}/report`, `budgets/{id}/export` | `Accounting.Budgets.View` | Anggaran, Laporan Anggaran vs Realisasi (5.1) |
+| POST | `budgets`, `budgets/copy` | `Accounting.Budgets.Create` | New draft / copy from budget or actuals |
+| PUT/PATCH | `budgets/{id}`, PUT `budgets/{id}/lines`, POST `budgets/{id}/import` | `Accounting.Budgets.Edit` | Edit a draft |
+| POST | `budgets/{id}/approve`, `budgets/{id}/lock` | `Accounting.Budgets.Approve` | Setujui / kunci |
+| DELETE | `budgets/{id}` | `Accounting.Budgets.Delete` | Delete a draft |
+| GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Kurs (5.1) |
+| POST / PUT/PATCH / DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
+| POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Revaluasi selisih kurs belum direalisasi |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -394,6 +402,15 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 - Structural fields of accounts and categories in use are locked (409 `ACCOUNTING_STRUCTURE_LOCKED`).
 - Master data, roles, periods and year closings are written to `acc_audit_logs` (append-only).
 
+### Anggaran dan kurs (budgets and FX, 5.1)
+
+- [docs/budgets.md](docs/budgets.md): `Accounting::budgets()` — draft -> approved -> locked with versions, monthly lines
+  per account (x project / cost centre), copy from a budget or prior-year actuals, CSV, Laporan Anggaran vs Realisasi.
+- [docs/fx.md](docs/fx.md): `Accounting::exchangeRates()->rateFor($currency, $date, $source)` (tax lines: `kmk_pajak`),
+  `accounting:fx-revalue --period=YYYY-MM` (monetary accounts to the closing rate, role
+  `laba_rugi_selisih_kurs_belum_direalisasi`, reversed on the first day of the next month), `Accounting::fx()->settlementLines()`
+  (role `laba_rugi_selisih_kurs_direalisasi`).
+
 ### Chart of accounts and tax
 
 - [docs/coa.md](docs/coa.md): templates, account attributes, roles, service lines, statements, `accounting:coa:seed`,
@@ -408,15 +425,15 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED` |
-| 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`; validation errors keyed by field |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID` |
+| 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
 
 ### Commands
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:fx-revalue`. All take `--tenant=`.
 
 ## Events
 
