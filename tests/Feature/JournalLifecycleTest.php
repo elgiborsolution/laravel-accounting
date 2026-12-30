@@ -199,6 +199,25 @@ class JournalLifecycleTest extends TestCase
         ]]);
     }
 
+    public function test_zero_foreign_amount_is_accepted_only_on_manual_journals(): void
+    {
+        $journals = app(JournalService::class);
+        $this->seedSaleService();
+        $zero = ['currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '0'];
+        try {
+            $journals->journalByMapping(['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'items' => [
+                ['mapping_key' => 'sale_cash_d', 'amount' => 100] + $zero, ['mapping_key' => 'sale_revenue_k', 'amount' => 100],
+            ]]);
+            $this->fail('mapped amount_foreign 0 accepted');
+        } catch (InvalidJournalLineException|ValidationException) {
+        }
+        $this->assertSame(0, JournalEntry::query()->count());
+
+        $payload = $this->payload();
+        $payload['details'][0] += $zero;
+        $this->assertNotNull($journals->journalManual($payload)->id);
+    }
+
     public function test_manual_idempotency_ignores_spelled_out_defaults(): void
     {
         $journals = app(JournalService::class);

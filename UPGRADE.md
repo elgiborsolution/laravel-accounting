@@ -1,5 +1,44 @@
 # Upgrade guide
 
+## From 5.0 to 5.1
+
+No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=` / `tenants:migrate`):
+
+1. `composer require elgibor-solution/laravel-accounting:^5.1`. Optional, only for `format=xlsx|pdf` and
+   `accounting:export`: `composer require phpoffice/phpspreadsheet dompdf/dompdf` (without them those formats answer
+   501 `EXPORT_LIBRARY_MISSING`; CSV and JSON are unaffected).
+2. `php artisan migrate`: subledger tables (`acc_open_items`, `acc_open_item_allocations`, `acc_bank_reconciliations`,
+   `acc_bank_statement_lines`, `acc_bank_matches`, `acc_bank_match_lines`), fixed assets (`acc_fixed_asset_categories`,
+   `acc_fixed_assets`, `acc_fixed_asset_depreciations`), budgets (`acc_budgets`, `acc_budget_lines`),
+   `acc_exchange_rates` (master connection, like `acc_tax_codes`) and the nullable column `acc_accounts.is_monetary`
+   (null = derived from `cash_flow_tag`). All rerun-safe.
+3. `php artisan accounting:install` (rerunnable): inserts the new template accounts 7110 / 7111 (laba/rugi selisih
+   kurs direalisasi / belum direalisasi) and the new roles `laba_rugi_selisih_kurs_direalisasi`,
+   `laba_rugi_selisih_kurs_belum_direalisasi`, `aset_takberwujud`, `akumulasi_amortisasi` (insert-missing; edited
+   accounts are kept), syncs the new permissions, and backfills AR/AP open items (step 4). 4.x-numbered charts:
+   `accounting:coa:migrate --map=...` inserts 7110 / 7111 and maps the roles instead.
+4. Open-item backfill: every posted line on a `piutang_usaha` / `utang_usaha` account gets an open item, settled by
+   document reference. Cost: about 7 ms per journal on SQLite (a million journals is hours), so `accounting:install`
+   runs it only up to `accounting.subledger.install_backfill_limit` pending journals (default 5000) and otherwise
+   prints the command; `--skip-backfill` skips it. Run `php artisan accounting:open-items:backfill [--from= --to=
+   --dry-run]` off-hours: it works a month at a time with one transaction per 200 journals and is resumable (a rerun
+   only does what is missing). Until it ran, the doctor check `subledger_control` warns.
+
+Published `config/accounting.php`:
+
+- New blocks fall back to the package defaults when missing; copy them only to change them: `subledger`,
+  `bank_reconciliation`, `fixed_assets`, `fx`, `exports`.
+- `exports.taxpayer` (name, NPWP, NITKU) heads the Coretax XML and XLSX/PDF exports. Multi-tenant apps must set
+  `exports.tenants` (tenant key => taxpayer) or bind `Contracts\TaxExportDataProvider`: with tenancy on, the global
+  taxpayer is never used (fail closed), so one tenant's NPWP never lands on another's export.
+- The `permissions` block replaces the package's as a whole: add the keys `receivables`, `payables`, `open_items`,
+  `bank_reconciliations`, `fixed_assets`, `budgets`, `exchange_rates`, `fx` (copy them from the package config), else
+  those routes deny (fail closed). Then rerun `accounting:install` to sync them.
+
+Reserved source types: `FX_REVALUATION` and `FX_REVALUATION_REVERSAL` join `JournalService::RESERVED_SOURCE_TYPES`.
+A caller posting with either `source_type` is now refused (422 on `source_type`); only `FxRevaluationService` writes
+them. Rename such app source types before upgrading.
+
 ## From 4.x to 5.0
 
 One procedure for every 5.0 change (chart of accounts, ledger core, tax, integration). Requirements are unchanged:

@@ -10,7 +10,7 @@ journals, reversals, month and year-end closing, SAK statements, Indonesian tax,
 import and a permission-guarded JSON API. Money is bcmath decimal strings, never float.*
 
 Further reading: [docs/coa.md](docs/coa.md) (chart of accounts, roles, statements), [docs/tax.md](docs/tax.md) (tax),
-[docs/adoption.md](docs/adoption.md) (moving an existing app onto the package), [docs/reference.md](docs/reference.md)
+[docs/adoption.md](docs/adoption.md) (moving an existing app onto the package), [docs/fixed-assets.md](docs/fixed-assets.md) (aset tetap), [docs/reference.md](docs/reference.md)
 (PHP API and HTTP samples), [docs/openapi.json](docs/openapi.json) (every route), [AGENTS.md](AGENTS.md) (rules for
 coding agents), [UPGRADE.md](UPGRADE.md), [CHANGELOG.md](CHANGELOG.md).
 
@@ -111,6 +111,7 @@ Everything lives in [`config/accounting.php`](config/accounting.php); no env key
 | `tax.rounding`, `tax.ppn_umum_kode_transaksi` | `ACCOUNTING_TAX_ROUNDING`, `ACCOUNTING_TAX_PPN_KODE` | `half_up`, `04` | See [docs/tax.md](docs/tax.md) |
 | `opening_balance.difference_role` | `ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE` | null | Role absorbing an unbalanced opening balance (e.g. `ekuitas_saldo_awal`); null refuses it |
 | `legacy_sources` | | `[]` | Named database sources for `accounting:import-legacy` ([docs/adoption.md](docs/adoption.md)) |
+| `fixed_assets.commercial_convention` | `ACCOUNTING_FIXED_ASSETS_CONVENTION` | `full_month` | First month of commercial depreciation: `full_month`, `next_month`, `mid_month` ([docs/fixed-assets.md](docs/fixed-assets.md)) |
 | `statements.max_per_page` | `ACCOUNTING_STATEMENTS_MAX_PER_PAGE` | 500 | Cap for Buku Besar / Jurnal Umum |
 | `routes.enabled`, `.prefix`, `.middleware`, `.authorize` | `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE` | true, `api/accounting`, `['api', 'auth:api']`, true | API routes; `authorize` adds `can:<permission>` |
 | `permissions` | | see below | Ability name per route, renamable |
@@ -169,6 +170,28 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code or new version |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Edit a code without tax lines |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for CSV) | Laporan pajak |
+| GET | `receivables/{aging,statement,open-items}` | `Accounting.Receivables.View` (+ `Accounting.Reports.Export` for CSV) | Umur Piutang, Kartu Piutang, pos terbuka (5.1) |
+| GET | `payables/{aging,statement,open-items}` | `Accounting.Payables.View` (+ `Accounting.Reports.Export` for CSV) | Umur Utang, Kartu Utang, pos terbuka (5.1) |
+| POST, PATCH | `open-items/allocations`, `open-items/allocations/{id}/release`, PATCH `open-items/{id}` | `Accounting.OpenItems.Allocate` | Alokasi pelunasan, jatuh tempo / no. dokumen (5.1) |
+| GET | `bank-reconciliations`, `bank-reconciliations/{id}`, `.../{id}/report` | `Accounting.BankReconciliations.View` | Rekonsiliasi bank, Laporan Rekonsiliasi Bank (5.1) |
+| POST | `bank-reconciliations`, `.../{id}/statement-lines` | `Accounting.BankReconciliations.Create` | New session, import rekening koran (CSV profile or `lines[]`) |
+| POST, DELETE | `.../{id}/auto-match`, `.../{id}/matches`, DELETE `.../{id}/matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
+| POST | `.../{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Jurnal penyesuaian bank (through roles) |
+| POST | `.../{id}/close` | `Accounting.BankReconciliations.Close` | Close a reconciled session |
+| GET | `fixed-asset-categories`, `fixed-asset-categories/{id}`, `fixed-assets`, `fixed-assets/{id}` (Kartu Aset), `fixed-assets/register` (Daftar Aset Tetap) | `Accounting.FixedAssets.View` | Aset tetap (5.1) |
+| POST | `fixed-asset-categories`, `fixed-assets` | `Accounting.FixedAssets.Create` | Create |
+| PUT/PATCH | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Edit` | Update |
+| DELETE | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Delete` | Delete (unused only) |
+| POST | `fixed-assets/depreciate` | `Accounting.FixedAssets.Depreciate` | Penyusutan bulanan |
+| POST | `fixed-assets/{id}/dispose` | `Accounting.FixedAssets.Dispose` | Penjualan / penghapusan aset |
+| GET | `budgets`, `budgets/{id}`, `budgets/{id}/report`, `budgets/{id}/export` | `Accounting.Budgets.View` | Anggaran, Laporan Anggaran vs Realisasi (5.1) |
+| POST | `budgets`, `budgets/copy` | `Accounting.Budgets.Create` | New draft / copy from budget or actuals |
+| PUT/PATCH | `budgets/{id}`, PUT `budgets/{id}/lines`, POST `budgets/{id}/import` | `Accounting.Budgets.Edit` | Edit a draft |
+| POST | `budgets/{id}/approve`, `budgets/{id}/lock` | `Accounting.Budgets.Approve` | Setujui / kunci |
+| DELETE | `budgets/{id}` | `Accounting.Budgets.Delete` | Delete a draft |
+| GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Kurs (5.1) |
+| POST / PUT/PATCH / DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
+| POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Revaluasi selisih kurs belum direalisasi |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -364,8 +387,21 @@ $s->generalLedger($accountId, '2026-01-01', '2026-12-31', page: 1, perPage: 100)
 $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
 ```
 
-Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON or CSV over `GET statements/*`. Details:
-[docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.
+Details: [docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+
+### Ekspor XLSX, PDF dan XML Coretax (exports)
+
+- `?format=xlsx|pdf` on `GET statements/*` and `GET tax/reports/*` (same permission as CSV), or
+  `php artisan accounting:export profit-or-loss --format=pdf --param=start_date=2026-01-01 --param=end_date=2026-12-31`.
+  Optional libraries: `composer require phpoffice/phpspreadsheet` (XLSX), `composer require dompdf/dompdf` (PDF); without
+  them 501 `EXPORT_LIBRARY_MISSING`. Header with taxpayer name/NPWP (`accounting.exports.taxpayer`) and period,
+  Indonesian number format, page numbers, row caps (422): [docs/exports.md](docs/exports.md).
+- Coretax import XML of a masa from the tax lines: e-Faktur keluaran, e-Bupot BPPU, BP21, BPMP.
+  `php artisan accounting:coretax:export efaktur --masa=2026-03` or
+  `GET tax/exports/coretax/{efaktur|bppu|bp21|bpmp}?masa=2026-03` (`Accounting.TaxReports.Export`). Fail closed: 422
+  lists every problem per tax line. Data outside the ledger (goods lines, PTKP, buyer address) comes from
+  `Contracts\TaxExportDataProvider`: [docs/coretax.md](docs/coretax.md).
 
 ### Tenancy
 
@@ -394,12 +430,48 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 - Structural fields of accounts and categories in use are locked (409 `ACCOUNTING_STRUCTURE_LOCKED`).
 - Master data, roles, periods and year closings are written to `acc_audit_logs` (append-only).
 
+### Anggaran dan kurs (budgets and FX, 5.1)
+
+- [docs/budgets.md](docs/budgets.md): `Accounting::budgets()` — draft -> approved -> locked with versions, monthly lines
+  per account (x project / cost centre), copy from a budget or prior-year actuals, CSV, Laporan Anggaran vs Realisasi.
+- [docs/fx.md](docs/fx.md): `Accounting::exchangeRates()->rateFor($currency, $date, $source)` (tax lines: `kmk_pajak`),
+  `accounting:fx-revalue --period=YYYY-MM` (monetary accounts to the closing rate, role
+  `laba_rugi_selisih_kurs_belum_direalisasi`, reversed on the first day of the next month; one pair per month x entity x
+  branch, `source_id` `YYYY-MM|entity|branch`; `Accounting::fx()->revalue('YYYY-MM', ['entity_id'?, 'branch_id'?, 'source'?,
+  'dry_run'?, 'redo'?])`), `Accounting::fx()->settlementLines()`
+  (role `laba_rugi_selisih_kurs_direalisasi`).
+
 ### Chart of accounts and tax
 
 - [docs/coa.md](docs/coa.md): templates, account attributes, roles, service lines, statements, `accounting:coa:seed`,
   `accounting:coa:migrate` (4.x charts).
 - [docs/tax.md](docs/tax.md): tax codes, tax lines, calculator (`Accounting::tax()`), posting templates
   (`Accounting::taxPosting()`), PPN/PPh reports (`Accounting::taxReports()`).
+
+### Piutang, utang dan rekonsiliasi bank (5.1)
+
+- [docs/subledger.md](docs/subledger.md): every posted line on a `piutang_usaha` / `utang_usaha` account (config
+  `accounting.subledger.roles`) is an open item with counterparty, `document_ref` and due date; payments settle by
+  document reference or `Accounting::openItems()->allocate()`, reversals reopen what they settled. Umur Piutang /
+  Utang and Kartu Piutang / Utang via `Accounting::subledger()`. After upgrading run
+  `php artisan accounting:open-items:backfill`.
+- [docs/bank-reconciliation.md](docs/bank-reconciliation.md): `Accounting::bankReconciliation()` sessions, CSV import
+  profiles (Indonesian `1.234.567,89`), auto/manual matching, adjusting journals through roles, Laporan Rekonsiliasi
+  Bank, close.
+
+### Aset tetap (fixed assets)
+
+Since 5.1, `Accounting::fixedAssets()`: asset categories and register, commercial depreciation (garis lurus, saldo
+menurun) and fiscal depreciation per PMK 72/2023 groups, a monthly run posting through the account roles
+(`beban_penyusutan` / `akumulasi_penyusutan`, `beban_amortisasi` / `akumulasi_amortisasi`), idempotent per asset and
+period, disposal with laba/rugi pelepasan aset tetap, Daftar Aset Tetap, Kartu Aset and the commercial vs fiscal book
+value per asset (deferred-tax feed, beda waktu in the fiscal reconciliation).
+
+```bash
+php artisan accounting:depreciate --period=2026-03 --dry-run
+```
+
+Details: [docs/fixed-assets.md](docs/fixed-assets.md).
 
 ### Errors
 
@@ -408,15 +480,16 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED` |
-| 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`; validation errors keyed by field |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE` |
+| 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
+| 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
 
 ### Commands
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
 
 ## Events
 

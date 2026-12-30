@@ -108,7 +108,7 @@ class UpgradeScenarioTest extends TestCase
         // Tax roles: missing template accounts inserted without template_key (chart stays 4.x) and mapped.
         $pph21 = Account::find(app(AccountRoleService::class)->resolve('utang_pph21'));
         $this->assertSame(['210504', null, 'liability'], [$pph21?->code, $pph21?->template_key, $pph21?->account_type]);
-        $this->assertSame($accounts + 17, Account::count());
+        $this->assertSame($accounts + 19, Account::count()); // 17 tax-role + 2 FX-role accounts (5.1)
 
         // STOCK_TRANSFER (no lines in 4.x) gets the template lines on the mapped inventory account.
         $inventory = Account::where('code', '1201')->value('id');
@@ -120,6 +120,6 @@ class UpgradeScenarioTest extends TestCase
 
         // Re-running the map is a no-op for accounts.
         $this->artisan('accounting:coa:migrate', ['--map' => $map])->assertSuccessful();
-        $this->assertSame($accounts + 17, Account::count());
+        $this->assertSame($accounts + 19, Account::count()); // 17 tax-role + 2 FX-role accounts (5.1)
     }
 }

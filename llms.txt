@@ -24,7 +24,14 @@
 - [Reference](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/reference.md)
 - [Chart of accounts](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/coa.md)
 - [Tax](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/tax.md)
+- [Subledger](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/subledger.md): AR/AP open items, allocations, aging, Kartu Piutang/Utang (5.1)
+- [Bank reconciliation](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/bank-reconciliation.md): statement import profiles, matching, adjustments, report (5.1)
+- [Coretax XML](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/coretax.md): e-Faktur keluaran, e-Bupot BPPU/BP21/BPMP import XML from the tax lines (5.1)
+- [XLSX/PDF exports](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/exports.md): `format=xlsx|pdf` on statements and tax reports (5.1)
 - [Adoption](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/adoption.md): opening balances, legacy import, dual-write, cut-over
+- [Fixed assets](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/fixed-assets.md): aset tetap, PMK 72/2023 fiscal groups, monthly depreciation run, disposal, deferred-tax feed (5.1)
+- [Budgets](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/budgets.md): Anggaran, versions, copy, CSV, Laporan Anggaran vs Realisasi (5.1)
+- [Foreign exchange](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/fx.md): exchange rates (BI, KMK pajak), month-end revaluation, realised selisih kurs (5.1)
 
 ## Optional
 

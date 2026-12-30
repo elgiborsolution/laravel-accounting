@@ -4,6 +4,88 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.1.0] - 2026-12-30
+
+### Added
+- Subbuku besar piutang/utang (G5b, gap S1): `acc_open_items` + `acc_open_item_allocations`. Setiap baris terposting
+  pada akun peran `piutang_usaha` / `utang_usaha` (config `accounting.subledger.roles`) menjadi pos terbuka (mitra,
+  no. dokumen, jatuh tempo); pelunasan otomatis berdasarkan no. dokumen atau `Accounting::openItems()->allocate()`
+  (parsial, banyak-ke-banyak), jurnal balik membuka kembali pos yang dilunasi. Umur Piutang / Umur Utang (kelompok
+  umur dapat diatur, default Belum Jatuh Tempo, 1-30, 31-60, 61-90, > 90 hari) dan Kartu Piutang / Kartu Utang
+  (`Accounting::subledger()`, JSON + CSV), `accounting:open-items:backfill`, doctor `subledger_control` (warning).
+  AR/AP open items, settlement, aging and statements of account from posted lines; posted lines stay untouched.
+  Alokasi/pelepasan manual tidak pernah bertanggal di periode tertutup (digeser ke hari pertama yang terbuka); pos terbuka
+  menyimpan `currency_code` + `amount_foreign` baris valas.
+- Rekonsiliasi bank (G5b, gap S4): `acc_bank_reconciliations`, `acc_bank_statement_lines`, `acc_bank_matches`,
+  `acc_bank_match_lines`; impor rekening koran CSV dengan profil (`accounting.bank_reconciliation.profiles`, desimal
+  Indonesia `1.234.567,89`, debit/kredit atau jumlah bertanda, Windows-1252 dikonversi), dedupe hash (kemungkinan
+  duplikat dilaporkan, `allow_duplicates`), pencocokan otomatis (jumlah + rentang
+  tanggal + referensi) dan manual (1:1, 1:n, n:1), jurnal penyesuaian lewat peran (biaya administrasi bank,
+  pendapatan bunga, PPh final atas bunga), Laporan Rekonsiliasi Bank, tutup sesi (pencocokan terkunci).
+  `Accounting::bankReconciliation()`; docs/bank-reconciliation.md includes the toko-bengkel migration path.
+- Permissions `Accounting.Receivables.View`, `Accounting.Payables.View`, `Accounting.OpenItems.Allocate`,
+  `Accounting.BankReconciliations.{View,Create,Match,Close}`; error code `ACCOUNTING_SUBLEDGER_STATE` (409).
+- Aset tetap dan aset takberwujud (G5a, [docs/fixed-assets.md](docs/fixed-assets.md)): kategori dan daftar aset
+  (`acc_fixed_asset_categories`, `acc_fixed_assets`, diaudit), penyusutan komersial garis lurus / saldo menurun dan
+  fiskal per kelompok PMK 72/2023 (`Enums\FiscalGroup`, termasuk masa manfaat bangunan permanen yang lebih panjang),
+  dihitung dengan bcmath per bulan. Fixed assets with commercial and fiscal schedules.
+- `accounting:depreciate --period=YYYY-MM [--entity= --branch= --dry-run --tenant=]`, `Accounting::fixedAssets()->depreciate()`
+  and `POST fixed-assets/depreciate`: one journal per entity x branch through the roles, idempotent per asset x period
+  (`acc_fixed_asset_depreciations`), refused in a closed period; reversing the journal frees the period.
+- Pelepasan aset (`dispose()`, `POST fixed-assets/{id}/dispose`): sale / write-off with laba / rugi pelepasan aset tetap;
+  reversing the disposal journal reactivates the asset. Accounts are fixed at the first posting (stored per asset and
+  depreciation row); category account changes and depreciation reversals of disposed assets are refused (409).
+- Daftar Aset Tetap (`GET fixed-assets/register`), Kartu Aset (`GET fixed-assets/{id}`) and the deferred-tax feed
+  (commercial vs fiscal book value per asset; `annualDifferences()`); the fiscal reconciliation report adds
+  `beda_waktu_aset_tetap` when assets exist (its totals are unchanged).
+- Roles `aset_takberwujud`, `akumulasi_amortisasi` (optional, all templates); permissions
+  `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`; config `fixed_assets.commercial_convention`.
+  Run `php artisan migrate` and `php artisan accounting:install` (permissions, insert-missing role mappings).
+- **Anggaran (budgets, G5c, gap S3)**: `acc_budgets` / `acc_budget_lines`, `Accounting::budgets()` (`BudgetService`):
+  draft -> approved -> locked with versions, monthly lines per account x optional project / cost centre (`amounts` or
+  `annual` spread evenly / by pattern), copy from a budget or prior-year actuals with % adjustment, CSV import/export,
+  Laporan Anggaran vs Realisasi (month + YTD, variance amount and %, JSON + CSV). Routes `budgets*`, permissions
+  `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`. docs/budgets.md. Overlapping dimension lines on one account (e.g.
+  (P1, C1) and (P1, -)) are refused with 422 so the report never counts the same actuals twice.
+- **Kurs (exchange rates, G5c, C1)**: `acc_exchange_rates` (source `bi_jisdor`, `bi_kurs_transaksi`, `kmk_pajak`, `bank`,
+  `manual`), `Accounting::exchangeRates()->rateFor($currency, $date, $source)` (nearest earlier rate of the same source,
+  `accounting.fx.max_rate_age_days`), `convert()`, `taxBase()` (kurs pajak KMK, whole rupiah). Routes `exchange-rates*`,
+  permissions `Accounting.ExchangeRates.{View,Create,Edit,Delete}`.
+- **Selisih kurs (FX differences, G5c, C2)**: `accounting:fx-revalue --period= [--entity= --source= --dry-run --redo]` /
+  `POST fx/revaluations` (`Accounting.Fx.Revalue`): month-end revaluation of monetary accounts (new nullable
+  `acc_accounts.is_monetary`, else derived from `cash_flow_tag`) to the closing rate, one `FX_REVALUATION` journal per
+  entity (x branch) through the new role `laba_rugi_selisih_kurs_belum_direalisasi`, auto-reversed on the first day of the next
+  month, idempotent per month x entity x branch (`source_id` `YYYY-MM|entity|branch`), refuses closed months; `Accounting::fx()->settlementLines()` for realised
+  differences through the new role `laba_rugi_selisih_kurs_direalisasi`. New template accounts 7110 / 7111 (all
+  templates; `accounting:coa:migrate` inserts them on 4.x charts). Reserved source types `FX_REVALUATION`,
+  `FX_REVALUATION_REVERSAL`. Per-currency scale (C3) deferred. docs/fx.md. A zero-foreign residual is cleared with a journal line
+  in that currency with `amount_foreign` 0 and an explicit base `amount` (manual journals only, `journalManual` / API `details`
+  `amount_foreign` `gte:0`; mapped postings still refuse 0).
+- Ekspor XML Coretax (G5d, `docs/coretax.md`): e-Faktur Pajak Keluaran (`TaxInvoiceBulk`), e-Bupot Unifikasi BPPU
+  (`BpuBulk`, PPh 22/23/4(2)/15), BP21 (`Bp21Bulk`) dan BPMP (`MmPayrollBulk`) satu masa dari `acc_journal_tax_lines`,
+  mengikuti sampel dan XSD konverter DJP (dikutip dengan URL dan tanggal ambil; uji golden C14N + `schemaValidate`).
+  `accounting:coretax:export {form} --masa=`, `GET tax/exports/coretax/{form}` (`Accounting.TaxReports.Export`),
+  `Services\CoretaxExportService`. Fail closed: 422 berisi semua masalah per baris pajak; rupiah penuh; baris bernomor
+  dan dibatalkan dilewati; NSFP tidak pernah dibuat. Data di luar buku besar lewat kontrak baru
+  `Contracts\TaxExportDataProvider` (default membaca `accounting.exports`). BPNR (PPh 26) dan BPA1 ditunda.
+  *Coretax import XML for e-Faktur, BPPU, BP21 and BPMP from the tax lines.*
+- XLSX dan PDF laporan keuangan dan laporan pajak (G5d, `docs/exports.md`): `?format=xlsx|pdf` pada `statements/*` dan
+  `tax/reports/*` (izin sama dengan CSV) dan `accounting:export {report}`; pustaka opsional (`suggest`)
+  phpoffice/phpspreadsheet dan dompdf/dompdf (501 `EXPORT_LIBRARY_MISSING` bila tidak ada); kepala nama/NPWP/periode,
+  format angka Indonesia (kurung untuk negatif), nomor halaman PDF, batas baris `exports.xlsx_max_rows` /
+  `exports.pdf_max_rows` (422). *XLSX/PDF statements and tax reports.*
+- Config `accounting.exports` (taxpayer, per-tenant `tenants`, coretax defaults, row caps); `TaxService::bracketRate()` is
+  now public.
+
+### Changed
+- `StatementController`: the tabular builder behind CSV is now `table()` (shared with XLSX/PDF); the protected
+  `csv()` stays as a deprecated wrapper for subclasses.
+- `accounting:install` membuat pos terbuka hanya sampai `accounting.subledger.install_backfill_limit` jurnal (default
+  5000; `--skip-backfill`), di atasnya menampilkan perintah backfill; `accounting:open-items:backfill` berjalan per
+  bulan (memori tetap) dan punya `--summary`. Jurnal revaluasi kurs (`FX_REVALUATION`, `FX_REVALUATION_REVERSAL`)
+  tidak menjadi pos terbuka dan dikeluarkan dari cek `subledger_control`. Posting tanpa baris akun subbuku besar
+  hanya menambah satu kueri. UPGRADE.md 5.0 -> 5.1 lengkap (urutan migrate/install, config, source type cadangan).
+
 ## [5.0.1] - 2026-12-30
 
 ### Fixed

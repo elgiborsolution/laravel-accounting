@@ -237,6 +237,42 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Exports (5.1 G5d, docs/coretax.md, docs/exports.md)
+    |--------------------------------------------------------------------------
+    |
+    | taxpayer: the reporting taxpayer (TIN of the Coretax XML, header of XLSX/PDF): name, npwp (16 digits),
+    | nitku (22 digits; default npwp + 000000); per legal entity under entities.<entity_id> (then entity_id is
+    | required). Multi-tenant: tenants.<tenant key> only. Read by the default Contracts\TaxExportDataProvider;
+    | production apps should bind their own provider reading the company / entity master.
+    | coretax.defaults.<form>: extra fields applied to every line of a form (keys in docs/coretax.md), e.g.
+    | efaktur opt (A barang / B jasa) + unit (UM.xxxx); bppu / bp21 document (Jenis Dok. Referensi).
+    | xlsx_max_rows / pdf_max_rows: refuse larger XLSX / PDF exports (422; CSV streams without a limit).
+    |
+    */
+    'exports' => [
+        'taxpayer' => [
+            'name' => env('ACCOUNTING_TAXPAYER_NAME'),
+            'npwp' => env('ACCOUNTING_TAXPAYER_NPWP'),
+            'nitku' => env('ACCOUNTING_TAXPAYER_NITKU'),
+            'entities' => [],
+        ],
+        // Multi-tenant apps (column tenancy or stancl): tenant key => same shape as taxpayer; the global taxpayer
+        // above is then never used (fail closed). Better: bind your own TaxExportDataProvider.
+        'tenants' => [],
+        'coretax' => [
+            'defaults' => [
+                'efaktur' => [],
+                'bppu' => ['document' => 'CommercialInvoice'],
+                'bp21' => ['document' => 'CommercialInvoice'],
+                'bpmp' => [],
+            ],
+        ],
+        'xlsx_max_rows' => (int) env('ACCOUNTING_EXPORT_XLSX_MAX_ROWS', 20000),
+        'pdf_max_rows' => (int) env('ACCOUNTING_EXPORT_PDF_MAX_ROWS', 3000),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Opening balances and legacy ledger import (5.0 G4, docs/adoption.md)
     |--------------------------------------------------------------------------
     |
@@ -262,6 +298,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Fixed assets (5.1 G5a, docs/fixed-assets.md)
+    |--------------------------------------------------------------------------
+    |
+    | commercial_convention: first month of commercial depreciation. full_month (default, the month of acquisition,
+    | same as the fiscal rule of PMK 72/2023 Ps. 5), next_month, or mid_month (acquired on day 1-15: that month,
+    | else the next). Fiscal depreciation always starts in the month of acquisition. No depreciation in the month
+    | of disposal.
+    |
+    */
+    'fixed_assets' => [
+        'commercial_convention' => env('ACCOUNTING_FIXED_ASSETS_CONVENTION', 'full_month'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Statements
     |--------------------------------------------------------------------------
     |
@@ -271,6 +322,89 @@ return [
     */
     'statements' => [
         'max_per_page' => (int) env('ACCOUNTING_STATEMENTS_MAX_PER_PAGE', 500),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | AR/AP subledger (5.1 G5b, docs/subledger.md)
+    |--------------------------------------------------------------------------
+    |
+    | roles: account roles whose posted lines become open items, role => receivable|payable (every account
+    | mapped to the role, any scope). default_due_days: due date = journal date + N days until the app sets one
+    | (Accounting::openItems()->describe()). aging_buckets: upper bounds in days overdue (default Belum Jatuh
+    | Tempo, 1-30, 31-60, 61-90, > 90 hari). auto_allocate: settle an open item with opposite items of the same
+    | account, counterparty and document_ref (journal reference_no) when it is posted.
+    |
+    */
+    'subledger' => [
+        'roles' => [
+            'piutang_usaha' => 'receivable',
+            'utang_usaha' => 'payable',
+        ],
+        'default_due_days' => 30,
+        'aging_buckets' => [30, 60, 90],
+        'auto_allocate' => true,
+        // accounting:install backfills open items only up to this many pending journals; above it, run
+        // accounting:open-items:backfill yourself (about 7 ms per journal).
+        'install_backfill_limit' => 5000,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bank reconciliation (5.1 G5b, docs/bank-reconciliation.md)
+    |--------------------------------------------------------------------------
+    |
+    | roles: account roles that make an account reconcilable (any account with cash_flow_tag = cash is too).
+    | match_window_days: auto-match date window. adjustments: type => [role of the contra account, direction of
+    | the statement line (in | out)], posted through roles. profiles: CSV import profiles; columns are header
+    | names (case-insensitive) or 0-based indexes; decimal = comma (1.234.567,89) | dot (1,234,567.89);
+    | amount = debit_credit (two columns) | signed (one column; a trailing CR/DB or K/D marker sets the sign).
+    |
+    */
+    'bank_reconciliation' => [
+        'roles' => ['bank', 'kas', 'kas_kecil'],
+        'match_window_days' => 3,
+        'adjustments' => [
+            'bank_charge' => ['role' => 'beban_administrasi_bank', 'direction' => 'out'],
+            'interest_income' => ['role' => 'pendapatan_bunga', 'direction' => 'in'],
+            'interest_tax' => ['role' => 'beban_pph_final', 'direction' => 'out'],
+        ],
+        'profiles' => [
+            'default' => [
+                'delimiter' => ',',
+                'skip_rows' => 0,
+                'columns' => ['date' => 'tanggal', 'description' => 'keterangan', 'reference' => 'referensi', 'debit' => 'debit', 'credit' => 'kredit', 'balance' => 'saldo'],
+                'date_format' => 'd/m/Y',
+                'decimal' => 'comma',
+                'amount' => 'debit_credit',
+                // Bank statements: debit = money out of the account.
+                'debit_is_outflow' => true,
+            ],
+            'signed' => [
+                'delimiter' => ',',
+                'skip_rows' => 0,
+                'columns' => ['date' => 'date', 'description' => 'description', 'reference' => 'reference', 'amount' => 'amount', 'balance' => 'balance'],
+                'date_format' => 'Y-m-d',
+                'decimal' => 'dot',
+                'amount' => 'signed',
+            ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Foreign exchange (5.1, docs/fx.md)
+    |--------------------------------------------------------------------------
+    |
+    | revaluation_source: rate source of the month-end revaluation (PSAK 221 closing rate): bi_kurs_transaksi
+    | (default, BI kurs tengah), bi_jisdor, bank, manual. Tax lines always use kmk_pajak (kurs pajak).
+    | max_rate_age_days: a date without a rate takes the nearest earlier rate of the same source, at most this many
+    | days old (7 covers weekends and the weekly KMK rate); null = no limit.
+    |
+    */
+    'fx' => [
+        'revaluation_source' => env('ACCOUNTING_FX_REVALUATION_SOURCE', 'bi_kurs_transaksi'),
+        'max_rate_age_days' => 7,
     ],
 
     /*
@@ -359,6 +493,48 @@ return [
         ],
         'opening_balances' => [
             'create' => 'Accounting.OpeningBalances.Create',
+        ],
+        // 5.1 G5b subledger
+        'receivables' => [
+            'view' => 'Accounting.Receivables.View',
+        ],
+        'payables' => [
+            'view' => 'Accounting.Payables.View',
+        ],
+        'open_items' => [
+            'allocate' => 'Accounting.OpenItems.Allocate',
+        ],
+        'bank_reconciliations' => [
+            'view' => 'Accounting.BankReconciliations.View',
+            'create' => 'Accounting.BankReconciliations.Create',
+            'match' => 'Accounting.BankReconciliations.Match',
+            'close' => 'Accounting.BankReconciliations.Close',
+        ],
+        // 5.1 fixed assets (categories use the same abilities)
+        'fixed_assets' => [
+            'view' => 'Accounting.FixedAssets.View',
+            'create' => 'Accounting.FixedAssets.Create',
+            'edit' => 'Accounting.FixedAssets.Edit',
+            'delete' => 'Accounting.FixedAssets.Delete',
+            'depreciate' => 'Accounting.FixedAssets.Depreciate',
+            'dispose' => 'Accounting.FixedAssets.Dispose',
+        ],
+        // 5.1 budgets (Anggaran) and foreign exchange
+        'budgets' => [
+            'view' => 'Accounting.Budgets.View',
+            'create' => 'Accounting.Budgets.Create',
+            'edit' => 'Accounting.Budgets.Edit',
+            'approve' => 'Accounting.Budgets.Approve',
+            'delete' => 'Accounting.Budgets.Delete',
+        ],
+        'exchange_rates' => [
+            'view' => 'Accounting.ExchangeRates.View',
+            'create' => 'Accounting.ExchangeRates.Create',
+            'edit' => 'Accounting.ExchangeRates.Edit',
+            'delete' => 'Accounting.ExchangeRates.Delete',
+        ],
+        'fx' => [
+            'revalue' => 'Accounting.Fx.Revalue',
         ],
     ],
 

@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
+use ESolution\LaravelAccounting\Services\FxRevaluationService;
 use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use Illuminate\Console\Command;
@@ -232,7 +233,7 @@ class MigrateCoaCommand extends Command
     }
 
     /**
-     * Template accounts for the roles of the template's TAX_* services that stay unmapped after the file (a 4.x chart
+     * Template accounts for the roles of the template's TAX_* services (and the 5.1 FX roles) that stay unmapped after the file (a 4.x chart
      * has no PPh / deferred-tax accounts). An existing account with the template code or name is reused only when it
      * is the same account (same name, active, postable, right type); a code taken by another account is skipped.
      *
@@ -242,7 +243,10 @@ class MigrateCoaCommand extends Command
     {
         $plan = ['inserts' => [], 'skipped' => []];
         $taxRoles = collect($template->services())->filter(fn ($service, $code) => str_starts_with((string) $code, 'TAX_'))
-            ->flatMap(fn ($service) => array_column($service['lines'], 'role'))->unique()->sort();
+            ->flatMap(fn ($service) => array_column($service['lines'], 'role'))
+            // 5.1: the FX revaluation / settlement roles (a 4.x chart only has Kerugian Selisih Kurs).
+            ->merge([FxRevaluationService::ROLE_REALISED, FxRevaluationService::ROLE_UNREALISED])
+            ->filter(fn ($role) => isset($template->roles()[$role]))->unique()->sort();
 
         foreach ($taxRoles as $role) {
             if (in_array($role, $mapped, true) || $roles->resolve($role) !== null) {

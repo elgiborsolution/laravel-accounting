@@ -33,6 +33,14 @@ use Illuminate\Validation\ValidationException;
  * @property string|null $kode_transaksi
  * @property string|null $reference_document_number
  * @property string|null $cancels_tax_line_id
+ * @property string|null $counterparty_name
+ * @property string|null $counterparty_id_type
+ * @property string|null $counterparty_npwp
+ * @property string|null $counterparty_nik
+ * @property string|null $counterparty_nitku
+ * @property string|null $counterparty_country
+ * @property string|null $facility_code
+ * @property string|null $coretax_object_code
  */
 class JournalTaxLine extends TransactionDataModel
 {

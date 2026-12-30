@@ -2,6 +2,7 @@
 
 namespace ESolution\LaravelAccounting\Console;
 
+use ESolution\LaravelAccounting\Services\Subledger\OpenItemService;
 use ElgiborSolution\Support\Console\InstallsPackage;
 use ESolution\LaravelAccounting\Console\Concerns\RunsForTenant;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
@@ -33,6 +34,7 @@ class InstallCommand extends Command
         {--locale= : id | en (names of the seeded accounts; default accounting.default_language)}
         {--tenant= : Tenant to seed and check (column mode, or a stancl/tenancy tenant)}
         {--tenants : Database per tenant (stancl/tenancy): run tenants:migrate with the package migrations}
+        {--skip-backfill : Do not create AR/AP open items for already posted journals (run accounting:open-items:backfill later)}
         {--force : Overwrite already published files}';
 
     protected $description = 'Install laravel-accounting: config, migrations, CoA template, tax codes, permissions, doctor (idempotent).';
@@ -91,6 +93,18 @@ class InstallCommand extends Command
             $this->line('  php artisan accounting:install --tenant=<id> --no-interaction');
         } elseif ($this->forTenant($tenant, fn () => $this->seed($choices)) === self::FAILURE) {
             return self::FAILURE;
+        }
+        // 5.1: open items for receivable/payable lines posted before the subledger existed (idempotent).
+        // Large ledgers are skipped (about 7 ms per journal): the dedicated command runs in month chunks, resumable.
+        if ($seedHere && ! $this->option('skip-backfill')) {
+            $pending = (int) $this->forTenant($tenant, fn () => app(OpenItemService::class)->pendingBackfill());
+            $limit = (int) config('accounting.subledger.install_backfill_limit', 5000);
+            if ($pending > $limit) {
+                $this->warn(Trans::get('subledger.backfill.install_skipped', ['count' => $pending, 'limit' => $limit]));
+                $this->line('  php artisan accounting:open-items:backfill'.($tenant ? ' --tenant='.$tenant : ''));
+            } elseif ($pending > 0) {
+                $this->call('accounting:open-items:backfill', array_filter(['--tenant' => $tenant, '--summary' => true]));
+            }
         }
 
         $this->syncPermissions();

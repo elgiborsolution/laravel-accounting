@@ -75,6 +75,7 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(FiscalPeriodRepository::class, fn () => new FiscalPeriodRepository);
 
         // Account roles (Pemetaan Akun): bind your own AccountRoleResolver to change how roles resolve.
+        $this->app->singletonIf(\ESolution\LaravelAccounting\Contracts\TaxExportDataProvider::class, \ESolution\LaravelAccounting\Support\Exports\ConfigTaxExportDataProvider::class);
         $this->app->singletonIf(AccountRoleResolver::class, DatabaseAccountRoleResolver::class);
         $this->app->singleton(AccountRoleService::class, fn ($app) => new AccountRoleService($app->make(AccountRoleResolver::class)));
         $this->app->singleton(CoaInstaller::class, fn () => new CoaInstaller);
@@ -158,6 +159,11 @@ class AccountingServiceProvider extends ServiceProvider
         });
 
         $this->app['router']->aliasMiddleware('accounting.api.exceptions', HandleAccountingApiExceptions::class);
+
+        // 5.1 G5b subledger: AR/AP open items + bank reconciliation.
+        $this->app->singleton(Services\Subledger\OpenItemService::class);
+        $this->app->singleton(Services\Subledger\SubledgerReportService::class);
+        $this->app->singleton(Services\Subledger\BankReconciliationService::class);
     }
 
     public function boot()
@@ -178,6 +184,21 @@ class AccountingServiceProvider extends ServiceProvider
 
         $this->registerAccountingExceptionRendering();
 
+        // 5.1 G5b: posting a journal (draft -> posted) writes its AR/AP open items in the same transaction.
+        $this->app['events']->listen('eloquent.updated: '.Models\JournalEntry::class, function (Models\JournalEntry $journal) {
+            if ($journal->getRawOriginal('status') === Enums\JournalStatus::DRAFT->value && $journal->status === Enums\JournalStatus::POSTED) {
+                $this->app->make(Services\Subledger\OpenItemService::class)->syncJournal($journal);
+            }
+        });
+
+        // Fixed assets (5.1), inside the reversal transaction (a refusal cancels the reversal): a reversed depreciation
+        // journal frees its periods, a reversed disposal reactivates the asset.
+        Models\JournalEntry::updated(function (Models\JournalEntry $journal) {
+            if ($journal->getRawOriginal('status') === Enums\JournalStatus::POSTED->value && $journal->status === Enums\JournalStatus::REVERSED) {
+                $this->app->make(Services\FixedAssetService::class)->journalReversed($journal);
+            }
+        });
+
         // User-visible strings: Indonesian by default (lang/id), English in lang/en.
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'accounting');
 
@@ -196,6 +217,11 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\DoctorCommand::class,
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
+                Console\BackfillOpenItemsCommand::class,
+                Console\DepreciateCommand::class,
+                Console\FxRevalueCommand::class,
+                Console\CoretaxExportCommand::class,
+                Console\ExportReportCommand::class,
             ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');

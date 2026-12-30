@@ -24,7 +24,8 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
   `ACCOUNTING_BASE_CURRENCY`, `ACCOUNTING_DATABASE_GUARDS`, `ACCOUNTING_RETAINED_EARNINGS_ACCOUNT`,
   `ACCOUNTING_COA_INDUSTRY`, `ACCOUNTING_COA_ENTITY`, `ACCOUNTING_COA_TIER`, `ACCOUNTING_CLOSING_USE_INCOME_SUMMARY`,
   `ACCOUNTING_TAX_ROUNDING`, `ACCOUNTING_TAX_PPN_KODE`, `ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE`,
-  `ACCOUNTING_STATEMENTS_MAX_PER_PAGE`, `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE`. Shared
+  `ACCOUNTING_STATEMENTS_MAX_PER_PAGE`, `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE`, `ACCOUNTING_TAXPAYER_NAME`,
+  `ACCOUNTING_TAXPAYER_NPWP`, `ACCOUNTING_TAXPAYER_NITKU`, `ACCOUNTING_EXPORT_XLSX_MAX_ROWS`, `ACCOUNTING_EXPORT_PDF_MAX_ROWS`. Shared
   (laravel-support): `ELGIBOR_RESPONSE_ENVELOPE`, `ELGIBOR_TENANT_USER_ATTRIBUTE`.
 - Multi-tenant apps define the `elgibor.tenant-access` Gate (receives the tenant key string) or rely on the user's
   tenant attribute if they send `{tenantId}` / `X-Tenant` (see Invariants).
@@ -54,7 +55,7 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 
 Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingService` (container alias
 `laravel-accounting`): `journal()`, `coa()`, `mapping()`, `closing()`, `report()`, `roles()`, `statements()`, `tax()`,
-`taxPosting()`, `taxReports()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
+`taxPosting()`, `taxReports()`, `fixedAssets()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
 `Accounting::fake(array $template = []): Testing\AccountingFake` (see Testing in apps).
 
 | Class | Purpose / key methods |
@@ -66,8 +67,17 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\TaxService` (`tax()`) | Calculator, bcmath, whole-rupiah rounding (`accounting.tax.rounding`): `code($code, $date)`, `ppn($price, $code = 'PPN_UMUM', $date, $options)` (`ppnbm_rate`, `dpp_ratio`, `rate`, `kode_transaksi`), `withholding($code, $gross, $hasNpwp, $date, $options)` (`rate` needs `facility_code`), `pph21Monthly`, `pph21Daily`, `pph21Annual(array)`, `corporateIncomeTax($pkp, $turnover, $date, $apply31E)`, `pph25Installment`, `deferredTax`, `round`, `floorThousand` |
 | `Services\TaxPostingService` (`taxPosting()`) | Templates through `journalByMapping()` (`TAX_*` services, role lines): `salesWithPpn`, `salesReturn`, `purchaseWithPpn`, `purchaseReturn`, `ppnNetting($masa)` (idempotent per masa), `vendorPaymentWithholding`, `customerPaymentWithholding`, `payroll`, `pph25Installment`, `currentIncomeTax` (idempotent per year), `deferredTax`, `attachDocument($taxLineId, $number, $date)` |
 | `Services\TaxReportService` (`taxReports()`) | `ppnMasa($masa)`, `ppnSummary($masa)`, `pphMasa($masa, $direction)`, `bupotRegister($masa, $taxType)`, `fiscalReconciliation($year, $filters)`, `calendar($year)` |
+| `Services\FixedAssetService` (`fixedAssets()`, 5.1) | `saveCategory(array, ?FixedAssetCategory)`, `deleteCategory()`, `saveAsset(array, ?FixedAsset)` (financial fields locked after the first posting), `deleteAsset()`, `commercialSchedule(FixedAsset)`, `fiscalSchedule(FixedAsset)` (PMK 72/2023, `Enums\FiscalGroup`), `card(FixedAsset)`, `depreciate(string $period, ['entity_id','branch_id','dry_run'])` (one journal per entity x branch, idempotent per asset x period, `PeriodLockedException` on a closed month), `dispose(FixedAsset, ['disposed_at','type' sale\|write_off,'proceeds','proceeds_account_id'])`, `register($asOf, $filters)` (commercial vs fiscal book value), `annualDifferences(int $year)`; calculator `Support\FixedAssets\DepreciationCalculator::schedule()` (docs/fixed-assets.md) |
+| `Services\CoretaxExportService` (container, 5.1) | `export($form, $masa, $options)` (`efaktur`, `bppu`, `bp21`, `bpmp`; options `entity_id`, `branch_id`, `include_numbered`, `part`) -> `{xml, form, masa, filename, records, skipped, parts}`; ValidationException keyed `lines.<tax line id>` listing every problem; skips numbered (already issued) and cancelled lines; whole rupiah or error. Extra data via `Contracts\TaxExportDataProvider` (`taxpayer($entityId)`, `lineDetails($line, $form)`; default `Support\Exports\ConfigTaxExportDataProvider` = `accounting.exports`). Spec + DJP sources: `docs/coretax.md` |
+| `Support\Exports\DocumentExporter` (5.1) | XLSX (phpoffice/phpspreadsheet) / PDF (dompdf/dompdf) of a statement or tax report, `?format=xlsx\|pdf`; `idr($amount)` Indonesian notation; optional libraries (501 `ExportUnavailableException`); row caps `exports.{xlsx,pdf}_max_rows` (422). `docs/exports.md` |
 | `Services\OpeningBalanceService` | `linesFromCsv($path)`; `import(array $lines, string $date, array $options)` (`entity_id`, `branch_id`, `replace`, `dry_run`) -> `{status: created\|replaced\|unchanged\|dry_run, journal, total_debit, total_credit, difference, lines}`; errors keyed `lines.{n}`; `OpeningBalanceConflictException` (409) |
 | `Services\LegacyImportService`, `Contracts\LegacyJournalSource` | `loadMap($csv)`, `import(LegacyJournalSource, $map, $from, $to, $dryRun)` -> `{imported, existing, unbalanced, unmapped, failed, verification}`; sources `Support\Legacy\CsvLegacyJournalSource`, `QueryLegacyJournalSource` (config `legacy_sources`) |
+| `Services\Subledger\OpenItemService` (`openItems()`) | AR/AP open items (5.1, docs/subledger.md): `describe($journalId, ['due_date', 'document_ref'])`, `update($itemId, ...)`, `allocate($debitItemId, $creditItemId, $amount = null)`, `release($allocationId, $date = null)`, `backfill($from, $to, $dryRun)`, `accounts()`, `syncJournal(JournalEntry)` (posting hook) |
+| `Services\Subledger\SubledgerReportService` (`subledger()`) | `aging('receivable'\|'payable', $asOf, $filters, $buckets = null, $detail = false)`, `statementOfAccount($kind, $counterpartyId, $from, $to, $filters)`, `items($kind, $filters)`, `controlDifferences()` |
+| `Services\Subledger\BankReconciliationService` (`bankReconciliation()`) | Bank reconciliation (5.1, docs/bank-reconciliation.md): `create(array)`, `importFile($id, $path, $profile)`, `importLines($id, array)`, `autoMatch($id)`, `match($id, $statementLineIds, $detailIds)`, `unmatch($id, $matchId)`, `adjust($id, $lineId, $type, $options)`, `report($id)`, `close($id)`, `bookLines(...)`, `accounts()`; parser `Support\Subledger\BankStatementParser` |
+| `Services\BudgetService` (`budgets()`, 5.1) | `create(array)` (`fiscal_year`, `name`, `entity_id?`, `branch_id?`, `notes?`, `lines?`), `update($id, array)`, `replaceLines($id, array)` (line: `account_id`\|`account_code`, `project_id?`, `cost_center_id?`, `amounts` [12] or `annual` + `spread` even\|pattern + `pattern` [12]), `approve($id, $userId)`, `lock($id)`, `delete($id)` (drafts only, else `BudgetNotEditableException` 409), `copyFromBudget($id, array)`, `copyFromActuals($year, array)` (`adjust_percent`), `importCsv($id, $path)`, `exportRows($id)`, `report($id, $period = 12, $includeBalanceSheet = false)` (Laporan Anggaran vs Realisasi) |
+| `Services\ExchangeRateService` (`exchangeRates()`, 5.1) | `rateFor($currency, $date, $source)` (nearest earlier rate of that source within `fx.max_rate_age_days`; base = 1; `ExchangeRateNotFoundException` 422), `find()`, `convert($foreign, $currency, $date, $source)`, `taxBase($foreign, $currency, $date)` (kurs pajak `kmk_pajak`, whole rupiah); sources `Enums\ExchangeRateSource` |
+| `Services\FxRevaluationService` (`fx()`, 5.1) | `revalue('YYYY-MM', ['entity_id'?, 'branch_id'?, 'source'?, 'dry_run'?, 'redo'?])` -> per entity x branch `{status posted\|unchanged\|nothing\|dry_run, period, entity_id, branch_id, source, rate_date, net, lines, residuals, journal, reversal}` (`FxRevaluationOutdatedException` 409 without redo, `PeriodLockedException` 409 on a closed month or closed next month); `settlementLines([...])` -> `{difference, lines}` for journalManual; `isMonetary(Account)`; constants `ROLE_UNREALISED`, `ROLE_REALISED`, `SOURCE_TYPE`, `REVERSAL_SOURCE_TYPE` |
 | `Services\DoctorService` | `run(bool $deep = false)` -> findings `{code, severity error\|warning\|ok, title, message, hint, details}` |
 | `Services\ReportService` | 4.x reports, deprecated (same shape): `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow(...)` |
 | `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection` / `getExactBalances(` same `)` (decimal strings) |
@@ -79,11 +89,14 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
-`TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection).
+`TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection);
+5.1: `ExchangeRate` (master, audited), `Budget` (audited), `BudgetLine`, `FixedAssetCategory`, `FixedAsset` (audited), `FixedAssetDepreciation` (transaction connection).
+5.1 (transaction connection): `Subledger\OpenItem`, `Subledger\OpenItemAllocation`, `Subledger\BankReconciliation`,
+`Subledger\BankStatementLine`, `Subledger\BankMatch`, `Subledger\BankMatchLine`.
 
 Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--json --deep]`,
 `accounting:opening-balance {file} --date= [--entity= --branch= --dry-run --replace]`,
@@ -91,7 +104,11 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
-`accounting:rebuild-balances [--from= --to=]`.
+`accounting:rebuild-balances [--from= --to=]`, `accounting:open-items:backfill [--from= --to= --dry-run --json]`,
+`accounting:depreciate [--period= --entity= --branch= --dry-run]`,
+`accounting:coretax:export {efaktur|bppu|bp21|bpmp} --masa=YYYY-MM [--entity= --branch= --include-numbered --part= --output=]`,
+`accounting:export {report} [--format=xlsx|pdf|csv --param=key=value... --output=]`,
+`accounting:fx-revalue --period=YYYY-MM [--entity= --branch= --source= --dry-run --redo]`.
 
 Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
 `api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
@@ -116,7 +133,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST | `periods/{year}/{month}/close`, `.../reopen` | `Accounting.Periods.Close` / `Accounting.Periods.Reopen` | Hard close (`mode=soft` for soft close) / reopen |
 | GET | `audit-logs` | `Accounting.AuditLogs.View` | Audit trail (`auditable_type`, `auditable_id`, `event`) |
 | GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | 4.x reports (deprecated) |
-| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv`) | SAK statements |
+| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv\|xlsx\|pdf`) | SAK statements |
 | GET | `account-roles` | `Accounting.Roles.View` | Roles with mappings + `missing_required` |
 | PUT | `account-roles/{role}` | `Accounting.Roles.Edit` | Map a role (`account_id`, optional `scope_type` + `scope_id`) |
 | POST | `periods/{year}/close-year` | `Accounting.Periods.CloseYear` | Year-end close |
@@ -124,7 +141,25 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | GET | `tax-codes`, `tax-codes/{id}` | `Accounting.TaxCodes.View` | List (`tax_type`, `code`, `date` filters) / show (`is_used`) |
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code, or new version of a code (later `effective_from`; closes the previous one) |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Update a code without tax lines (409 otherwise) |
-| GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv`) | Tax reports |
+| GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv\|xlsx\|pdf`) | Tax reports |
+| GET | `tax/exports/coretax/{efaktur,bppu,bp21,bpmp}?masa=` | `Accounting.TaxReports.Export` | Coretax import XML (5.1, `docs/coretax.md`) |
+| GET | `receivables/{aging,statement,open-items}`, `payables/{aging,statement,open-items}` | `Accounting.Receivables.View` / `Accounting.Payables.View` (+ `Accounting.Reports.Export` for `format=csv`) | Umur Piutang/Utang, Kartu Piutang/Utang, open items (5.1) |
+| POST, PATCH | `open-items/allocations`, `open-items/allocations/{id}/release`, PATCH `open-items/{id}` | `Accounting.OpenItems.Allocate` | Allocate / release / due date + document_ref |
+| GET | `bank-reconciliations`, `bank-reconciliations/{id}`, `bank-reconciliations/{id}/report` | `Accounting.BankReconciliations.View` | Sessions, Laporan Rekonsiliasi Bank |
+| POST | `bank-reconciliations`, `bank-reconciliations/{id}/statement-lines` | `Accounting.BankReconciliations.Create` | Session, statement import |
+| POST, DELETE | `bank-reconciliations/{id}/{auto-match,matches}`, DELETE `.../matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
+| POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Adjusting journal through roles |
+| POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` | Close (difference 0) |
+| CRUD | `fixed-asset-categories[/{id}]`, `fixed-assets[/{id}]`; GET `fixed-assets/register` | `Accounting.FixedAssets.View/Create/Edit/Delete` | Fixed assets (5.1); `GET fixed-assets/{id}` = Kartu Aset |
+| POST | `fixed-assets/depreciate`, `fixed-assets/{id}/dispose` | `Accounting.FixedAssets.Depreciate` / `Accounting.FixedAssets.Dispose` | Monthly run (`period`, `dry_run`) / disposal |
+| GET | `budgets`, `budgets/{id}`, `budgets/{id}/report` (`period`, `include_balance_sheet`, `format`), `budgets/{id}/export` | `Accounting.Budgets.View` | Budgets (5.1) |
+| POST | `budgets`, `budgets/copy` | `Accounting.Budgets.Create` | Draft / copy (`source` budget\|actuals) |
+| PUT/PATCH | `budgets/{id}`; PUT `budgets/{id}/lines`; POST `budgets/{id}/import` | `Accounting.Budgets.Edit` | Edit a draft (409 otherwise) |
+| POST | `budgets/{id}/approve`, `budgets/{id}/lock` | `Accounting.Budgets.Approve` | Status |
+| DELETE | `budgets/{id}` | `Accounting.Budgets.Delete` | Delete a draft |
+| GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Rates / rate used on a date |
+| POST, PUT/PATCH, DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
+| POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Month-end FX revaluation |
 
 ## Config (`config/accounting.php`)
 
@@ -141,12 +176,18 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `tax`: `rounding` (`half_up` default, `half_down`, `down`, `up`), `ppn_umum_kode_transaksi` (`04` default or `01`).
 - `tenancy.mode` (`connection`/`column`), `dimensions`, `currency.base`, `daily_balances.dimensions`,
   `integrity.database_guards`, `seeding.sync`, `locale`.
+- `fx` (5.1): `revaluation_source` (default `bi_kurs_transaksi`), `max_rate_age_days` (7; null = unlimited).
 - `opening_balance.difference_role`: role absorbing an unbalanced opening balance (null = refuse);
   `legacy_sources`: named `QueryLegacyJournalSource` configs for `accounting:import-legacy`.
+- `subledger`: `roles` (role => receivable|payable), `default_due_days`, `aging_buckets`, `auto_allocate`;
+  `bank_reconciliation`: `roles`, `match_window_days`, `adjustments` (type => role + direction), `profiles` (CSV import).
+- `fixed_assets.commercial_convention` (5.1): `full_month` (default), `next_month`, `mid_month`.
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
 - `money`: `scale` for bcmath math (2, matches `decimal(18,2)` columns).
+- `exports` (5.1): `taxpayer` {name, npwp, nitku, entities.<id>} (Coretax TIN, XLSX/PDF header), `coretax.defaults.<form>`
+  (per-line extra fields), `xlsx_max_rows`, `pdf_max_rows`.
 - `removed_env`: names of removed env vars still set (read by `LegacyConfig`; do not edit).
 - Removed in 4.0: `route`, `tenancy` (customized values throw `LegacyConfigException`, see UPGRADE.md). Tenancy and the
   envelope switch live in `config/elgibor.php` (laravel-support).
@@ -158,7 +199,9 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 `Accounting.OpeningBalances.Create`, `Accounting.Reports.{View,Export}`, `Accounting.Roles.{View,Edit}`,
 `Accounting.Periods.{View,Close,Reopen,PostSoftClosed,CloseYear,ReopenYear}` (`PostSoftClosed` is not a route: posting
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
-`Accounting.TaxReports.{View,Export}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.TaxReports.{View,Export}`, 5.1: `Accounting.Receivables.View`, `Accounting.Payables.View`,
+`Accounting.OpenItems.Allocate`, `Accounting.BankReconciliations.{View,Create,Match,Close}`, `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`,
+`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events
@@ -254,6 +297,19 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
 - Responses: both envelope modes are supported and tested; off = byte-identical legacy (golden fixtures in
   `tests/Fixtures/legacy/responses.json`, re-record only on purpose). The legacy `AccountingExceptionResponder` and
   `Traits\ApiResponse` stay for off mode; with the envelope on they step aside on package routes.
+- Subledger (5.1): open items / allocations / bank reconciliation rows reference posted lines by id and never change
+  them. Open items are written by the JournalEntry draft -> posted hook in the posting transaction (skipped while the
+  tables are missing); allocations are released (`released_on`), never deleted; a closed bank reconciliation is
+  frozen (409 `ACCOUNTING_SUBLEDGER_STATE`). Compare dates half-open (`>= next day`), never `<=` on a date column.
+- FX (5.1): revaluation journals (`FX_REVALUATION` + `FX_REVALUATION_REVERSAL`, reserved) are written only by
+  `FxRevaluationService`, in the base currency, one pair per month x entity x branch (`source_id` `YYYY-MM|entity|branch`); the booked basis
+  of a revaluation is the lines in that currency, so revaluation lines never feed the next one. One pair per month x entity
+  x branch (branch while the dimension is on); zero-foreign residuals are reported, never revalued. Tax conversions use
+  `kmk_pajak` rates only; accounting uses `fx.revaluation_source`. Only monetary accounts (`is_monetary`, else
+  `FxRevaluationService::MONETARY_TAGS`) are revalued.
+- Budgets (5.1): amounts in the account's normal-balance direction; only drafts change; a change after approval is a new
+  version (unique tenant x year x entity x branch x name x version; '' = none). Report rows per account add up to the
+  ledger (dimensioned lines exact, the undimensioned line or an `is_remainder` row takes the rest).
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 

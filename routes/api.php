@@ -4,13 +4,21 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FixedAssetCategoryController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FixedAssetController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\SubledgerController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\TaxCodeController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\TaxReportController;
 use ElgiborSolution\Support\Http\PackageRoutes;
@@ -61,6 +69,21 @@ $defineRoutes = function (bool $tenant) use ($can) {
     // Opening balances (saldo awal, 5.0 G4)
     Route::post($prefix.'opening-balances', [OpeningBalanceController::class, 'store'])->name($name('opening-balances.store'))->middleware($can('opening_balances.create'));
 
+    // Fixed assets (5.1 G5a): categories, register, monthly depreciation run, disposal, Daftar Aset Tetap
+    Route::get($prefix.'fixed-asset-categories', [FixedAssetCategoryController::class, 'index'])->name($name('fixed-asset-categories.index'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-asset-categories', [FixedAssetCategoryController::class, 'store'])->name($name('fixed-asset-categories.store'))->middleware($can('fixed_assets.create'));
+    Route::get($prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'show'])->name($name('fixed-asset-categories.show'))->middleware($can('fixed_assets.view'));
+    Route::match(['put', 'patch'], $prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'update'])->name($name('fixed-asset-categories.update'))->middleware($can('fixed_assets.edit'));
+    Route::delete($prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'destroy'])->name($name('fixed-asset-categories.destroy'))->middleware($can('fixed_assets.delete'));
+    Route::get($prefix.'fixed-assets/register', [FixedAssetController::class, 'register'])->name($name('fixed-assets.register'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-assets/depreciate', [FixedAssetController::class, 'depreciate'])->name($name('fixed-assets.depreciate'))->middleware($can('fixed_assets.depreciate'));
+    Route::get($prefix.'fixed-assets', [FixedAssetController::class, 'index'])->name($name('fixed-assets.index'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-assets', [FixedAssetController::class, 'store'])->name($name('fixed-assets.store'))->middleware($can('fixed_assets.create'));
+    Route::get($prefix.'fixed-assets/{id}', [FixedAssetController::class, 'show'])->name($name('fixed-assets.show'))->middleware($can('fixed_assets.view'));
+    Route::match(['put', 'patch'], $prefix.'fixed-assets/{id}', [FixedAssetController::class, 'update'])->name($name('fixed-assets.update'))->middleware($can('fixed_assets.edit'));
+    Route::delete($prefix.'fixed-assets/{id}', [FixedAssetController::class, 'destroy'])->name($name('fixed-assets.destroy'))->middleware($can('fixed_assets.delete'));
+    Route::post($prefix.'fixed-assets/{id}/dispose', [FixedAssetController::class, 'dispose'])->name($name('fixed-assets.dispose'))->middleware($can('fixed_assets.dispose'));
+
     // Fiscal periods (months)
     Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));
     Route::post($prefix.'periods/{year}/{month}/close', [PeriodController::class, 'close'])->name($name('periods.close'))->middleware($can('periods.close'));
@@ -110,6 +133,53 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('fiscal-reconciliation', [TaxReportController::class, 'fiscalReconciliation'])->name($name('tax.reports.fiscal-reconciliation'));
         Route::get('calendar', [TaxReportController::class, 'calendar'])->name($name('tax.reports.calendar'));
     });
+
+    // AR/AP subledger (5.1 G5b): aging, Kartu Piutang/Utang, open items, allocations; format=csv also checks reports.export
+    Route::get($prefix.'receivables/aging', [SubledgerController::class, 'receivableAging'])->name($name('receivables.aging'))->middleware($can('receivables.view'));
+    Route::get($prefix.'receivables/statement', [SubledgerController::class, 'receivableStatement'])->name($name('receivables.statement'))->middleware($can('receivables.view'));
+    Route::get($prefix.'receivables/open-items', [SubledgerController::class, 'receivableItems'])->name($name('receivables.open-items'))->middleware($can('receivables.view'));
+    Route::get($prefix.'payables/aging', [SubledgerController::class, 'payableAging'])->name($name('payables.aging'))->middleware($can('payables.view'));
+    Route::get($prefix.'payables/statement', [SubledgerController::class, 'payableStatement'])->name($name('payables.statement'))->middleware($can('payables.view'));
+    Route::get($prefix.'payables/open-items', [SubledgerController::class, 'payableItems'])->name($name('payables.open-items'))->middleware($can('payables.view'));
+    Route::post($prefix.'open-items/allocations', [SubledgerController::class, 'allocate'])->name($name('open-items.allocate'))->middleware($can('open_items.allocate'));
+    Route::post($prefix.'open-items/allocations/{id}/release', [SubledgerController::class, 'release'])->name($name('open-items.release'))->middleware($can('open_items.allocate'));
+    Route::patch($prefix.'open-items/{id}', [SubledgerController::class, 'updateItem'])->name($name('open-items.update'))->middleware($can('open_items.allocate'));
+
+    // Bank reconciliation (5.1 G5b)
+    Route::get($prefix.'bank-reconciliations', [BankReconciliationController::class, 'index'])->name($name('bank-reconciliations.index'))->middleware($can('bank_reconciliations.view'));
+    Route::post($prefix.'bank-reconciliations', [BankReconciliationController::class, 'store'])->name($name('bank-reconciliations.store'))->middleware($can('bank_reconciliations.create'));
+    Route::get($prefix.'bank-reconciliations/{id}', [BankReconciliationController::class, 'show'])->name($name('bank-reconciliations.show'))->middleware($can('bank_reconciliations.view'));
+    Route::get($prefix.'bank-reconciliations/{id}/report', [BankReconciliationController::class, 'report'])->name($name('bank-reconciliations.report'))->middleware($can('bank_reconciliations.view'));
+    Route::post($prefix.'bank-reconciliations/{id}/statement-lines', [BankReconciliationController::class, 'import'])->name($name('bank-reconciliations.import'))->middleware($can('bank_reconciliations.create'));
+    Route::post($prefix.'bank-reconciliations/{id}/auto-match', [BankReconciliationController::class, 'autoMatch'])->name($name('bank-reconciliations.auto-match'))->middleware($can('bank_reconciliations.match'));
+    Route::post($prefix.'bank-reconciliations/{id}/matches', [BankReconciliationController::class, 'match'])->name($name('bank-reconciliations.match'))->middleware($can('bank_reconciliations.match'));
+    Route::delete($prefix.'bank-reconciliations/{id}/matches/{matchId}', [BankReconciliationController::class, 'unmatch'])->name($name('bank-reconciliations.unmatch'))->middleware($can('bank_reconciliations.match'));
+    Route::post($prefix.'bank-reconciliations/{id}/adjustments', [BankReconciliationController::class, 'adjust'])->name($name('bank-reconciliations.adjust'))->middleware([...$can('bank_reconciliations.match'), ...$can('journals.create')]);
+    Route::post($prefix.'bank-reconciliations/{id}/close', [BankReconciliationController::class, 'close'])->name($name('bank-reconciliations.close'))->middleware($can('bank_reconciliations.close'));
+    // Budgets (Anggaran, 5.1 G5c)
+    Route::get($prefix.'budgets', [BudgetController::class, 'index'])->name($name('budgets.index'))->middleware($can('budgets.view'));
+    Route::post($prefix.'budgets', [BudgetController::class, 'store'])->name($name('budgets.store'))->middleware($can('budgets.create'));
+    Route::post($prefix.'budgets/copy', [BudgetController::class, 'copy'])->name($name('budgets.copy'))->middleware($can('budgets.create'));
+    Route::get($prefix.'budgets/{id}', [BudgetController::class, 'show'])->name($name('budgets.show'))->middleware($can('budgets.view'));
+    Route::match(['put', 'patch'], $prefix.'budgets/{id}', [BudgetController::class, 'update'])->name($name('budgets.update'))->middleware($can('budgets.edit'));
+    Route::delete($prefix.'budgets/{id}', [BudgetController::class, 'destroy'])->name($name('budgets.destroy'))->middleware($can('budgets.delete'));
+    Route::put($prefix.'budgets/{id}/lines', [BudgetController::class, 'lines'])->name($name('budgets.lines'))->middleware($can('budgets.edit'));
+    Route::post($prefix.'budgets/{id}/import', [BudgetController::class, 'import'])->name($name('budgets.import'))->middleware($can('budgets.edit'));
+    Route::get($prefix.'budgets/{id}/export', [BudgetController::class, 'export'])->name($name('budgets.export'))->middleware($can('budgets.view'));
+    Route::post($prefix.'budgets/{id}/approve', [BudgetController::class, 'approve'])->name($name('budgets.approve'))->middleware($can('budgets.approve'));
+    Route::post($prefix.'budgets/{id}/lock', [BudgetController::class, 'lock'])->name($name('budgets.lock'))->middleware($can('budgets.approve'));
+    Route::get($prefix.'budgets/{id}/report', [BudgetController::class, 'report'])->name($name('budgets.report'))->middleware($can('budgets.view'));
+
+    // Exchange rates and FX revaluation (5.1 G5c)
+    Route::get($prefix.'exchange-rates', [ExchangeRateController::class, 'index'])->name($name('exchange-rates.index'))->middleware($can('exchange_rates.view'));
+    Route::get($prefix.'exchange-rates/lookup', [ExchangeRateController::class, 'lookup'])->name($name('exchange-rates.lookup'))->middleware($can('exchange_rates.view'));
+    Route::post($prefix.'exchange-rates', [ExchangeRateController::class, 'store'])->name($name('exchange-rates.store'))->middleware($can('exchange_rates.create'));
+    Route::match(['put', 'patch'], $prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'update'])->name($name('exchange-rates.update'))->middleware($can('exchange_rates.edit'));
+    Route::delete($prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'destroy'])->name($name('exchange-rates.destroy'))->middleware($can('exchange_rates.delete'));
+    Route::post($prefix.'fx/revaluations', [FxRevaluationController::class, 'store'])->name($name('fx.revaluations.store'))->middleware($can('fx.revalue'));
+    // Coretax import XML (5.1 G5d): e-Faktur keluaran, e-Bupot BPPU / BP21 / BPMP
+    Route::get($prefix.'tax/exports/coretax/{form}', [CoretaxExportController::class, 'show'])->name($name('tax.exports.coretax'))
+        ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.

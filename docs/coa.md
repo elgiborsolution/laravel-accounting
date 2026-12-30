@@ -22,6 +22,7 @@ Contents: [account attributes](#account-attributes), [templates](#templates), [i
 | `expense_function` | `cost_of_sales`, `selling`, `general_admin`, `finance`, `other`, `income_tax` | P&L accounts only. `finance` goes to Biaya Keuangan. |
 | `expense_nature` | `changes_in_inventories`, `raw_materials`, `employee_benefits`, `depreciation`, `amortisation`, `impairment`, `rent`, `utilities`, `marketing`, `professional_fees`, `taxes_levies`, `finance_costs`, `income_tax`, `other` | For a by-nature analysis (PSAK 1 / PSAK 201 disclosure). |
 | `oci_recycle` | `true`, `false`, null | Equity accounts only. Non-null marks an OCI (penghasilan komprehensif lain) reserve; `false` = not reclassified to profit or loss. |
+| `is_monetary` (5.1) | `true`, `false`, null | Asset and liability accounts only, not structural. PSAK 221 monetary item for the FX revaluation; null = derived from `cash_flow_tag` ([fx.md](fx.md)). |
 | `fiscal_treatment` | revenue: `taxable`, `final_income`, `non_taxable_income`; expense: `deductible`, `non_deductible`, `timing`, `partial` | P&L accounts only. |
 | `fiscal_line` | `peredaran_usaha`, `harga_pokok_penjualan`, `biaya_usaha_lainnya`, `penghasilan_dari_luar_usaha`, `biaya_dari_luar_usaha`, `penghasilan_final`, `pajak_penghasilan` | Line of the corporate income-tax return (SPT Tahunan PPh Badan) the account feeds. These keys are a working mapping and are not yet verified against the current DJP form; G3 (tax) owns the final list. |
 | `psak118_category` | `operating`, `investing`, `financing`, `income_tax`, `discontinued` | PSAK 118 (IFRS 18) P&L categories, carried for later use. |
@@ -154,6 +155,8 @@ Required roles (checked by `missingRequired()` and by `accounting:doctor` as `ro
 | `pendapatan_lain_lain` | Pendapatan Lain-lain | revenue |  | `pendapatan_lain_lain` |
 | `pendapatan_bunga` | Pendapatan Bunga | revenue |  | `pendapatan_bunga` |
 | `laba_selisih_kurs` | Laba Selisih Kurs | revenue |  | `laba_selisih_kurs` |
+| `laba_rugi_selisih_kurs_direalisasi` | Laba (Rugi) Selisih Kurs Direalisasi | revenue |  | `laba_rugi_selisih_kurs_direalisasi` |
+| `laba_rugi_selisih_kurs_belum_direalisasi` | Laba (Rugi) Selisih Kurs Belum Direalisasi | revenue |  | `laba_rugi_selisih_kurs_belum_direalisasi` |
 | `rugi_selisih_kurs` | Rugi Selisih Kurs | expense |  | `rugi_selisih_kurs` |
 | `laba_pelepasan_aset_tetap` | Laba Pelepasan Aset Tetap | revenue |  | `laba_pelepasan_aset_tetap` |
 | `rugi_pelepasan_aset_tetap` | Rugi Pelepasan Aset Tetap | expense |  | `rugi_pelepasan_aset_tetap` |
@@ -292,7 +295,7 @@ The 4.x seed categories still carrying a 4.x name 5.0 no longer uses (Kewajiban,
 Jangka Panjang, Harga Pokok Penjualan, Beban Dibayar Dimuka) are renamed to the SAK terms in the same transaction
 (matched by category code and unchanged name; audited).
 
-Roles used by the template's `TAX_*` services that are still unmapped after the file (a 4.x chart has no PPh,
+Roles used by the template's `TAX_*` services (and, since 5.1, the FX roles `laba_rugi_selisih_kurs_direalisasi` / `laba_rugi_selisih_kurs_belum_direalisasi`) that are still unmapped after the file (a 4.x chart has no PPh,
 PPN kurang/lebih bayar, PPnBM, BPJS or deferred-tax accounts) get their template account inserted with the template
 code and name, without `template_key` (the chart stays a 4.x chart), and are mapped. An existing account with that
 code or name is reused only when it is the same account (same name, active, postable, same element); a code used by
@@ -476,6 +479,8 @@ Rows without "Only for" are in every template. Accounts with children become non
 | 7103 | `laba_pelepasan_aset_tetap` | Laba Pelepasan Aset Tetap | Gain on Disposal of Fixed Assets |  |  |
 | 7104 | `pendapatan_sewa` | Pendapatan Sewa | Rental Income |  |  |
 | 7105 | `pendapatan_lain_lain` | Pendapatan Lain-lain | Other Income |  |  |
+| 7110 | `laba_rugi_selisih_kurs_direalisasi` | Laba (Rugi) Selisih Kurs Direalisasi | Realised Foreign Exchange Gain (Loss) |  |  |
+| 7111 | `laba_rugi_selisih_kurs_belum_direalisasi` | Laba (Rugi) Selisih Kurs Belum Direalisasi | Unrealised Foreign Exchange Gain (Loss) |  |  |
 | 8101 | `beban_bunga` | Beban Bunga | Interest Expense |  |  |
 | 8102 | `rugi_selisih_kurs` | Rugi Selisih Kurs | Foreign Exchange Loss |  |  |
 | 8103 | `beban_administrasi_bank` | Beban Administrasi Bank | Bank Charges |  |  |

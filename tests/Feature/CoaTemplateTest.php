@@ -152,7 +152,9 @@ class CoaTemplateTest extends TestCase
         $id = require __DIR__.'/../../lang/id/coa.php';
         $en = require __DIR__.'/../../lang/en/coa.php';
         $this->assertSame(array_keys($id['accounts']), array_keys($en['accounts']));
-        foreach (['roles', 'services', 'enums', 'reports', 'messages', 'fiscal'] as $file) {
+        $files = array_map(fn ($path) => basename($path, '.php'), glob(__DIR__.'/../../lang/id/*.php'));
+        $this->assertSame($files, array_map(fn ($path) => basename($path, '.php'), glob(__DIR__.'/../../lang/en/*.php')));
+        foreach (array_diff($files, ['coa']) as $file) {
             $this->assertSame(
                 $this->keys(require __DIR__."/../../lang/id/{$file}.php"),
                 $this->keys(require __DIR__."/../../lang/en/{$file}.php"),

@@ -164,7 +164,8 @@ class TaxReportService
     /**
      * Rekonsiliasi fiskal worksheet for a fiscal year from each P&L account's fiscal_treatment (compliance §3.6):
      * non_deductible -> koreksi positif; final_income / non_taxable_income -> koreksi negatif; timing / partial ->
-     * listed for review (amount needs a manual computation). Year-end closing journals are excluded.
+     * listed for review (amount needs a manual computation). Year-end closing journals are excluded. With fixed assets
+     * (5.1) the key beda_waktu_aset_tetap carries FixedAssetService::annualDifferences() (koreksi per asset).
      */
     public function fiscalReconciliation(int $year, array $filters = []): array
     {
@@ -203,8 +204,10 @@ class TaxReportService
             ];
         }
         $fiscal = Money::sub(Money::add($profit, $positive), $negative);
+        // 5.1 fixed assets: per-asset depreciation timing difference (beda waktu), shown beside the timing rows; totals unchanged.
+        $timing = app(FixedAssetService::class)->fiscalReconciliationFeed($year, $filters);
 
-        return ['report' => 'fiscal_reconciliation', 'title' => $this->t('reports.fiscal_reconciliation'), 'year' => $year, 'rows' => $rows, 'totals' => [
+        return ['report' => 'fiscal_reconciliation', 'title' => $this->t('reports.fiscal_reconciliation'), 'year' => $year, 'rows' => $rows] + ($timing === null ? [] : ['beda_waktu_aset_tetap' => $timing]) + ['totals' => [
             'laba_komersial' => $profit,
             'koreksi_positif' => $positive,
             'koreksi_negatif' => $negative,
