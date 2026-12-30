@@ -128,7 +128,8 @@ Each tenant's close also fires the usual `PeriodClosed` / `YearClosed` inside th
 ### Doctor
 
 `closing_runs` (warning only): items still `failed`, or `running` for longer than `closing_runs.stale_after_minutes`
-(crashed worker; the run keeps the period until retried or cancelled), in runs that were not cancelled. Run for one tenant
+(crashed worker; the run keeps the period until retried or cancelled), in runs that were not cancelled. A failed item
+is dropped once a later run closed (or skipped as already closed) the same tenant and period. Run for one tenant
 (`--tenant=` or column tenancy) it lists only that tenant's items. Fix the cause, then `--retry-failed`.
 
 ### Custom TenantRunner

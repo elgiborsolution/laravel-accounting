@@ -16,8 +16,8 @@ All notable changes to this project are documented here. The format is based on
   skipped), events `ClosingRunStarted`, `ClosingRunCompleted`, `ClosingRunItemFailed`. CLI `accounting:close-run
   --period=YYYY-MM [--tenants=] [--retry-failed] [--close-year] [--cutoff=] [--sync]`; API `closing-runs` (central
   only; create/show/retry/cancel need access to every tenant of the run, the list shows only such runs); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
-  doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
-  `CloseTenantMonthJob` / closing runs.
+  doctor check `closing_runs` (warning for failed tenants, unless a later run closed that tenant and period).
+  Upstreams the generic part of the toko-bengkel fork's `CloseTenantMonthJob` / closing runs.
 - Closing runs enter tenants through G7a's `Contracts\TenantRunner` (`keys()` = tenants of a run without an explicit
   list, `run()`); one contract and one default binding for both workstreams.
 - Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
@@ -65,7 +65,7 @@ All notable changes to this project are documented here. The format is based on
     atau tidak sama sekali; mencetak peran wajib yang belum dipetakan. `accounting:roles:template [--output=]`: CSV
     awal semua peran dengan kelas yang diharapkan, wajib/tidak dan deskripsi id/en.
   - CSV `,` atau `;` (Excel lokal Indonesia) dideteksi dari baris judul; sel CSV `roles:template` yang diawali `=`, `+`,
-    `-`, `@` diberi awalan `'` (injeksi formula).
+    `-`, `@` diberi awalan `'` (injeksi formula); `roles:map` membuang awalan itu lagi, jadi templat bisa dipakai ulang.
   - English: `install --chart=none`, `accounting:coa:import`, `accounting:roles:map`, `accounting:roles:template`
     adopt an existing chart with its own codes; see docs/coa.md "Bring your own chart".
 

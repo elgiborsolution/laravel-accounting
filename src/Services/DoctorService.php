@@ -475,7 +475,7 @@ class DoctorService
     }
 
     /**
-     * 5.2: tenants whose month close failed in a closing run that was not retried successfully, or that stay `running`
+     * 5.2: tenants whose month close failed in a closing run that was not retried or re-run successfully, or that stay `running`
      * longer than closing_runs.stale_after_minutes (crashed worker: the period stays locked to that run). Warning only.
      */
     protected function closingRuns(): void
@@ -491,6 +491,12 @@ class DoctorService
                 ->where(fn ($q) => $q->where('i.status', 'failed')->orWhere(fn ($q) => $q->where('i.status', 'running')
                     ->where('i.started_at', '<', now()->subMinutes(max(1, (int) config('accounting.closing_runs.stale_after_minutes', 60))))))
                 ->where('r.status', '<>', 'cancelled')
+                // A later run that closed (or found closed) the same tenant + period supersedes the failure.
+                ->whereNotExists(fn ($q) => $q->from($prefix.'closing_run_items as i2')
+                    ->join($prefix.'closing_runs as r2', 'r2.id', '=', 'i2.closing_run_id')
+                    ->whereColumn('i2.tenant_key', 'i.tenant_key')->whereColumn('r2.period', 'r.period')
+                    ->whereColumn('i2.id', '<>', 'i.id')->where('r2.status', '<>', 'cancelled')
+                    ->whereIn('i2.status', ['succeeded', 'skipped'])->whereColumn('i2.finished_at', '>=', 'i.finished_at'))
                 // Run for one tenant (column tenancy, or an initialized stancl tenant): only its items.
                 ->when(AccountingTenancy::current() !== null, fn ($q) => $q->where('i.tenant_key', AccountingTenancy::current()))
                 ->orderBy('r.period')->orderBy('i.tenant_key')
