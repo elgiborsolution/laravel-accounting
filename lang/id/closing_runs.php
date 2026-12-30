@@ -51,7 +51,7 @@ return [
     ],
     'doctor' => [
         'title' => 'Proses tutup buku',
-        'message' => ':count tenant gagal tutup buku: :list.',
+        'message' => ':count tenant gagal atau macet (berjalan terlalu lama) saat tutup buku: :list.',
         'hint' => 'Perbaiki penyebabnya, lalu jalankan php artisan accounting:close-run --period=YYYY-MM --retry-failed (atau POST closing-runs/{id}/retry).',
     ],
 ];

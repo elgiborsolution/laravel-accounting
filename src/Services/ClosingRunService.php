@@ -208,11 +208,12 @@ class ClosingRunService
                 : Trans::persisted('closing_runs.item.unexpected', ['error' => class_basename($e)]);
         }
 
-        ClosingRunItem::query()->whereKey($item->id)->where('status', ClosingRunItem::RUNNING)
+        // Only this attempt's claim: a stale worker finishing after a retry re-claimed the item must not overwrite it.
+        $recorded = ClosingRunItem::query()->whereKey($item->id)->where('status', ClosingRunItem::RUNNING)->where('attempts', $item->attempts)
             ->update(['status' => $status, 'last_error' => $error === null ? null : Str::limit($error, 2000), 'finished_at' => now(), 'updated_at' => now()]);
         $item->refresh();
 
-        if ($status === ClosingRunItem::FAILED) {
+        if ($recorded === 1 && $status === ClosingRunItem::FAILED) {
             event(new ClosingRunItemFailed($item, (string) $error));
         }
 

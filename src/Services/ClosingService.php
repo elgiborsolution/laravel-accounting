@@ -279,12 +279,22 @@ class ClosingService
     }
 
     /**
-     * Reopen a soft-closed or closed month (to open). Records who, when and why in acc_period_reopen_histories
-     * (5.2; $reason optional, see reopenHistory()).
+     * Reopen a soft-closed or closed month (to open). Same as reopenMonthWithReason() without a reason.
      *
      * @throws PeriodStateException|FiscalYearClosedException
      */
-    public function reopenMonth($year, $month, $userId = null, ?string $reason = null)
+    public function reopenMonth($year, $month, $userId = null)
+    {
+        return $this->reopenMonthWithReason($year, $month, $userId, null);
+    }
+
+    /**
+     * Reopen a soft-closed or closed month (to open) and record who, when and why in acc_period_reopen_histories
+     * (5.2, see reopenHistory()).
+     *
+     * @throws PeriodStateException|FiscalYearClosedException
+     */
+    public function reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)
     {
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId, $reason) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
@@ -364,6 +374,16 @@ class ClosingService
 
     protected function recordReopen(FiscalPeriod $period, PeriodStatus $previous, $userId, ?string $reason): void
     {
+        $history = new PeriodReopenHistory;
+        // Tenant not migrated to 5.2 yet: the reopen still works, only its history is not kept.
+        if (! \Illuminate\Support\Facades\Schema::connection($history->getConnectionName())->hasTable($history->getTable())) {
+            \Illuminate\Support\Facades\Log::warning('laravel-accounting: acc_period_reopen_histories is missing (run the 5.2 migrations); month reopen not recorded.', [
+                'period' => $this->label($period->year, $period->month), 'tenant' => AccountingTenancy::current(),
+            ]);
+
+            return;
+        }
+
         $closed = $previous === PeriodStatus::CLOSED;
         PeriodReopenHistory::create([
             'year' => (int) $period->year,

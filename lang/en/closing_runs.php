@@ -51,7 +51,7 @@ return [
     ],
     'doctor' => [
         'title' => 'Closing runs',
-        'message' => ':count tenant(s) failed to close: :list.',
+        'message' => ':count tenant(s) failed or stuck (running too long) while closing: :list.',
         'hint' => 'Fix the cause, then run php artisan accounting:close-run --period=YYYY-MM --retry-failed (or POST closing-runs/{id}/retry).',
     ],
 ];

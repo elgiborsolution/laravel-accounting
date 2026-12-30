@@ -58,7 +58,7 @@ class PeriodController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $validated = $request->validate(['reason' => 'nullable|string|max:1000']);
-        $period = app(ClosingService::class)->reopenMonth($year, $month, auth()->id(), $validated['reason'] ?? null);
+        $period = app(ClosingService::class)->reopenMonthWithReason($year, $month, auth()->id(), $validated['reason'] ?? null);
 
         return $this->successResponse(Trans::get('messages.period_reopened'), $this->periodData($period));
     }

@@ -353,6 +353,92 @@ class ClosingRunsTest extends TestCase
         $this->artisan('accounting:close-run', ['--period' => 'bad'])->assertFailed();
     }
 
+    public function test_api_index_and_show_hide_runs_with_tenants_the_user_may_not_access(): void
+    {
+        $this->useColumnTenancy();
+        Queue::fake();
+        $visible = $this->runs()->create('2026-01', ['tenant-a', 'tenant-b']);
+        $mixed = $this->runs()->create('2026-02', ['tenant-a', 'tenant-c']);
+        Gate::define('elgibor.tenant-access', fn ($user, string $tenant) => $tenant !== 'tenant-c');
+
+        $ids = collect($this->getJson('/api/accounting/closing-runs')->assertOk()->json('data.data'))->pluck('id')->all();
+        $this->assertSame([$visible->id], $ids);
+        $this->getJson("/api/accounting/closing-runs/{$mixed->id}")->assertForbidden();
+        $this->getJson("/api/accounting/closing-runs/{$visible->id}")->assertOk()->assertJsonPath('data.items.1.tenant_key', 'tenant-b');
+
+        // Closed by default: no tenant access at all = nothing listed.
+        Gate::define('elgibor.tenant-access', fn () => false);
+        $this->assertSame([], $this->getJson('/api/accounting/closing-runs')->assertOk()->json('data.data'));
+    }
+
+    public function test_a_stale_worker_cannot_overwrite_the_result_of_a_retry_and_doctor_flags_stuck_items(): void
+    {
+        $this->useColumnTenancy();
+        Queue::fake();
+        $run = $this->runs()->start($this->runs()->create('2026-01', ['tenant-a']));
+        $itemId = (string) $run->items()->value('id');
+        $default = app(TenantRunner::class);
+
+        // Worker 1 "hangs": meanwhile its item turns stale, is retried and re-claimed by worker 2 (still running).
+        app()->instance(TenantRunner::class, new class($default, $itemId, $run) implements TenantRunner
+        {
+            public function __construct(private TenantRunner $inner, private string $itemId, private ClosingRun $run) {}
+
+            public function run(string $tenantKey, Closure $callback): mixed
+            {
+                ClosingRunItem::query()->whereKey($this->itemId)->update(['started_at' => now()->subHours(3)]);
+                app(ClosingRunService::class)->retryFailed($this->run);
+                ClosingRunItem::query()->whereKey($this->itemId)->update(['status' => 'running', 'attempts' => 2, 'started_at' => now()->subHours(3)]);
+
+                return $this->inner->run($tenantKey, $callback);
+            }
+        });
+        $this->runs()->process($itemId);
+
+        $item = ClosingRunItem::query()->find($itemId);
+        $this->assertSame([ClosingRunItem::RUNNING, 2], [$item->status, $item->attempts], 'worker 1 result discarded');
+        $this->assertSame(ClosingRun::RUNNING, $run->fresh()->status, 'period still held by the run');
+
+        // Worker 2 died too: the doctor warns, retryFailed takes the stuck item back.
+        $finding = app(TenantResolver::class)->runAs('tenant-a', fn () => collect(app(DoctorService::class)->run())->firstWhere('code', 'closing_runs'));
+        $this->assertSame('warning', $finding['severity']);
+        $this->assertSame('running', $finding['details']['failed'][0]['status']);
+
+        app()->instance(TenantRunner::class, $default);
+        $run = $this->runs()->retryFailed($run, null, true);
+        $this->assertSame(ClosingRun::COMPLETED, $run->status);
+        $this->assertSame([ClosingRunItem::SKIPPED, 3], [$run->items()->value('status'), $run->items()->value('attempts')], 'month was closed by worker 1');
+    }
+
+    public function test_without_stancl_run_tables_use_the_default_connection_unless_configured(): void
+    {
+        config(['tenancy.database.central_connection' => null, 'accounting.closing_runs.connection' => null]);
+        $this->assertNull(ClosingRun::connectionName());
+        $this->registerTenant('t1');
+        app()->instance(TenantRunner::class, new class implements TenantRunner
+        {
+            public function run(string $tenantKey, Closure $callback): mixed
+            {
+                return $callback();
+            }
+        });
+        $this->migrateAccounting();
+        $this->seedLedgerAccounts();
+
+        $run = $this->runs()->start($this->runs()->create('2026-01'), true);
+        $this->assertSame(['t1'], $run->items()->pluck('tenant_key')->all(), 'every tenant of tenancy.tenant_model');
+        $this->assertSame(1, DB::connection('testbench')->table('acc_closing_runs')->count());
+
+        // ACCOUNTING_CLOSING_RUNS_CONNECTION: tables are created and written there instead.
+        Config::set('database.connections.runs', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]);
+        config(['accounting.closing_runs.connection' => 'runs']);
+        $this->migrateAccounting('runs');
+        $this->assertSame('runs', ClosingRun::connectionName());
+        $this->runs()->create('2026-02', ['t1']);
+        $this->assertSame(1, DB::connection('runs')->table('acc_closing_runs')->count());
+        $this->assertSame(1, DB::connection('testbench')->table('acc_closing_runs')->count());
+    }
+
     // ---------------------------------------------------------------- default tenant runner
 
     public function test_default_runner_enters_and_restores_the_stancl_tenant(): void

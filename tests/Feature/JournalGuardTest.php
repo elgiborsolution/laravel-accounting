@@ -160,6 +160,31 @@ class JournalGuardTest extends TestCase
         PeriodReopenHistory::query()->first()->delete();
     }
 
+    public function test_reopen_month_keeps_its_signature_and_survives_a_missing_history_table(): void
+    {
+        // A 5.1 subclass overriding reopenMonth() with three parameters still loads.
+        $legacy = new class(app(\ESolution\LaravelAccounting\Repositories\AccountCategoryRepository::class), app(\ESolution\LaravelAccounting\Support\AccountingTableResolver::class)) extends ClosingService
+        {
+            public function reopenMonth($year, $month, $userId = null)
+            {
+                return parent::reopenMonth($year, $month, $userId);
+            }
+        };
+        $legacy->closeMonth(2026, 3);
+        $legacy->reopenMonth(2026, 3, 4);
+        $this->assertSame(['4', null], [PeriodReopenHistory::query()->value('reopened_by'), PeriodReopenHistory::query()->value('reason')]);
+
+        // Tenant not migrated to 5.2 yet: reopen works, history skipped with a warning.
+        if (self::databaseDriver() === 'mysql') {
+            return; // DDL would implicitly commit RefreshDatabase's transaction on MySQL; covered on SQLite + PostgreSQL.
+        }
+        \Illuminate\Support\Facades\Schema::drop('acc_period_reopen_histories');
+        \Illuminate\Support\Facades\Log::spy();
+        $legacy->closeMonth(2026, 3);
+        $this->assertSame('open', $legacy->reopenMonthWithReason(2026, 3, 4, 'x')->status()->value);
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->once();
+    }
+
     public function test_failed_reopen_leaves_no_history(): void
     {
         $closing = app(ClosingService::class);

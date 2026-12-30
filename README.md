@@ -369,7 +369,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |
 | `closed_year_profit_loss` | No revenue/expense balance left after a closed fiscal year (fix: reopen that year with `reopen-year`, then close it again) |
 | `subledger_control` | AR/AP open items add up to each subledger control account (warning only; fix: `accounting:open-items:backfill`) |
-| `closing_runs` | No tenant left `failed` in a closing run (warning only; fix the cause, then `accounting:close-run --retry-failed`) |
+| `closing_runs` | No tenant left `failed` (or stuck `running`) in a closing run (warning only; fix the cause, then `accounting:close-run --retry-failed`) |
 
 ### Tutup buku (closing)
 

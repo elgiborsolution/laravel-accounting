@@ -29,7 +29,7 @@ class CloseMonthCommand extends Command
         return $this->forTenant($this->option('tenant'), function () use ($closing, $year, $month) {
             try {
                 $period = match (true) {
-                    (bool) $this->option('reopen') => $closing->reopenMonth($year, $month, $this->option('user'), $this->option('reason')),
+                    (bool) $this->option('reopen') => $closing->reopenMonthWithReason($year, $month, $this->option('user'), $this->option('reason')),
                     (bool) $this->option('soft') => $closing->softCloseMonth($year, $month, $this->option('user')),
                     default => $closing->closeMonth($year, $month, $this->option('user')),
                 };

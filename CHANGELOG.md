@@ -15,13 +15,14 @@ All notable changes to this project are documented here. The format is based on
   one active run per period (unique key, 409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), idempotent re-runs (already closed =
   skipped), events `ClosingRunStarted`, `ClosingRunCompleted`, `ClosingRunItemFailed`. CLI `accounting:close-run
   --period=YYYY-MM [--tenants=] [--retry-failed] [--close-year] [--cutoff=] [--sync]`; API `closing-runs` (central
-  only, every tenant must pass the tenant-access check); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
+  only; create/show/retry/cancel need access to every tenant of the run, the list shows only such runs); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
   doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
   `CloseTenantMonthJob` / closing runs.
 - `Contracts\TenantRunner` (`run(string $tenantKey, Closure $callback): mixed`) with `Support\DefaultTenantRunner`
   (column: `TenantResolver::runAs`; connection: stancl tenant, previous tenant restored).
 - Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
-  `ClosingService::reopenMonth($year, $month, $userId = null, ?string $reason = null)`; `reason` on
+  `ClosingService::reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (`reopenMonth()` keeps
+  its signature and delegates without a reason; no history when the table is not migrated yet); `reason` on
   `POST periods/{year}/{month}/reopen` and `accounting:close-month --reopen --reason=`; `GET periods/reopen-history`;
   `ClosingService::reopenHistory()`.
 - `Contracts\JournalGuard`: app rules consulted inside the journal transaction before post (every posting), reverse,

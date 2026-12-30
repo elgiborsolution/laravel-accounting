@@ -6,6 +6,7 @@ use Dedoc\Scramble\Attributes\QueryParameter;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\ClosingRun;
+use ESolution\LaravelAccounting\Models\ClosingRunItem;
 use ESolution\LaravelAccounting\Services\ClosingRunService;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,7 +20,7 @@ class ClosingRunController extends BaseController
 {
     public function __construct(protected ClosingRunService $runs) {}
 
-    /** Closing runs, newest first. */
+    /** Closing runs, newest first: only runs whose every tenant the user may access. */
     #[QueryParameter('period', 'Filter by month, YYYY-MM.', type: 'string')]
     public function index(Request $request)
     {
@@ -28,7 +29,12 @@ class ClosingRunController extends BaseController
             'per_page' => 'nullable|integer|min:1|max:'.max(1, (int) config('accounting.max_per_page', 100)),
         ]);
 
+        // Fail closed: a run with any tenant the user may not access is hidden (keys and errors are per tenant).
+        $denied = ClosingRunItem::query()->distinct()->pluck('tenant_key')
+            ->reject(fn ($key) => $this->allowed($request, (string) $key))->values()->all();
+
         $runs = ClosingRun::query()
+            ->when($denied !== [], fn ($q) => $q->whereDoesntHave('items', fn ($items) => $items->whereIn('tenant_key', $denied)))
             ->when(isset($data['period']), fn ($q) => $q->where('period', $data['period']))
             ->orderByDesc('created_at')->orderByDesc('id')
             ->paginate((int) ($data['per_page'] ?? 15));
@@ -63,10 +69,13 @@ class ClosingRunController extends BaseController
         return $this->successResponse(Trans::get('closing_runs.responses.created'), $this->runData($this->runs->start($run)), 201);
     }
 
-    /** A closing run with its per-tenant items and counts. */
+    /** A closing run with its per-tenant items and counts (403 unless the user may access every tenant of it). */
     public function show(Request $request, string $id)
     {
-        return $this->successResponse(Trans::get('closing_runs.responses.shown'), $this->runData(ClosingRun::query()->findOrFail($id)));
+        $run = ClosingRun::query()->findOrFail($id);
+        $this->authorizeTenants($request, $run->items()->pluck('tenant_key')->all());
+
+        return $this->successResponse(Trans::get('closing_runs.responses.shown'), $this->runData($run));
     }
 
     /** Retry the failed tenants of a run (optionally only `tenants`). 409 when nothing failed or another run of the period is active. */
@@ -94,14 +103,18 @@ class ClosingRunController extends BaseController
     /** @param list<string> $keys */
     protected function authorizeTenants(Request $request, array $keys): void
     {
-        $user = $request->user();
-        $resolver = app(TenantResolver::class);
-
         foreach ($keys as $key) {
-            if ($user === null || ! $resolver->allows($user, (string) $key)) {
+            if (! $this->allowed($request, (string) $key)) {
                 throw new AuthorizationException(Trans::get('messages.tenant_access_denied'));
             }
         }
+    }
+
+    protected function allowed(Request $request, string $key): bool
+    {
+        $user = $request->user();
+
+        return $user !== null && app(TenantResolver::class)->allows($user, $key);
     }
 
     protected function runData(ClosingRun $run): array

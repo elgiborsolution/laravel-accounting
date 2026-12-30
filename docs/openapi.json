@@ -6064,7 +6064,7 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Closing runs, newest first",
+                "summary": "Closing runs, newest first: only runs whose every tenant the user may access",
                 "tags": [
                     "ClosingRun"
                 ],
@@ -6217,7 +6217,7 @@
                         "$ref": "#/components/responses/ModelNotFoundException"
                     }
                 },
-                "summary": "A closing run with its per-tenant items and counts",
+                "summary": "A closing run with its per-tenant items and counts (403 unless the user may access every tenant of it)",
                 "tags": [
                     "ClosingRun"
                 ],

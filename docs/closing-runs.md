@@ -22,8 +22,10 @@ Where the tables live:
 
 - **Connection tenancy** (database per tenant): on the central connection, `accounting.closing_runs.connection`, else
   stancl's `tenancy.database.central_connection`, else the default connection. The migration is skipped while a
-  stancl tenant is initialized (`tenants:migrate`), so tenant databases never get these tables. Without stancl's
-  `central_connection`, set `ACCOUNTING_CLOSING_RUNS_CONNECTION`.
+  stancl tenant is initialized (`tenants:migrate`), so tenant databases never get these tables.
+  **Without stancl** (or without its `central_connection`) the tables go to the **default connection** unless
+  `ACCOUNTING_CLOSING_RUNS_CONNECTION` names one; set it whenever the default connection can be switched to a tenant
+  database at runtime, otherwise run tracking would follow the switch.
 - **Column tenancy** (shared database): in the shared database. A run is a central object (not scoped to one tenant);
   each item names its tenant in `tenant_key`.
 
@@ -44,8 +46,9 @@ Statuses:
 | `skipped` | Nothing to close (already closed: idempotent re-run), or the run was cancelled first |
 | `failed` | `last_error` holds the message (e.g. "Jurnal periode 2026-01 tidak seimbang ..."); `attempts` counts tries |
 
-`cutoff_date` is the cut-off date recorded on the run (Tanggal cut-off; default the last day of the period, never
-earlier). The close itself always covers the whole month.
+`cutoff_date` is **informational only**: the cut-off date recorded on the run (Tanggal cut-off; default the last day
+of the period, never earlier). Nothing is enforced with it: the close always covers the whole month and posting
+locks come from the fiscal period status.
 
 ### Rules
 
@@ -61,7 +64,9 @@ earlier). The close itself always covers the whole month.
   422). A failure rolls back that tenant only and is recorded; other tenants continue.
 - **Retry.** `retryFailed()` puts failed items (and items stuck in `running` for longer than
   `closing_runs.stale_after_minutes`, i.e. a crashed worker) back to `pending` and starts the run again. The queue
-  itself never retries (`$tries = 1`): closing errors are deterministic until someone fixes the data.
+  itself never retries (`$tries = 1`): closing errors are deterministic until someone fixes the data. Each attempt
+  records its result only while it still owns the item (same `attempts`), so a slow worker that finishes after a
+  retry re-claimed the item cannot overwrite the retry's result.
 - **Cancel.** `cancel()` skips items not started yet; items already running finish and are recorded.
 - **Tenant list.** `null` = every tenant: the stancl tenant model (connection tenancy) or every tenant key found in
   `acc_accounts` (column tenancy). Pass an explicit list to choose.
@@ -97,15 +102,16 @@ on invalid input. Schedule it, e.g. `$schedule->command('accounting:close-run --
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
-| GET | `closing-runs?period=` | `Accounting.ClosingRuns.View` | List (paginated, newest first) |
+| GET | `closing-runs?period=` | `Accounting.ClosingRuns.View` | List (paginated, newest first): only runs whose every tenant the user may access |
 | POST | `closing-runs` | `Accounting.ClosingRuns.Create` | Create and start: `period`, optional `tenants[]`, `close_year`, `cutoff_date`; 201, 409 when active |
-| GET | `closing-runs/{id}` | `Accounting.ClosingRuns.View` | Run with `items`, `counts` |
+| GET | `closing-runs/{id}` | `Accounting.ClosingRuns.View` | Run with `items`, `counts`; 403 unless the user may access every tenant of it |
 | POST | `closing-runs/{id}/retry` | `Accounting.ClosingRuns.Retry` | Retry failed tenants (optional `tenants[]`); 409 when nothing failed |
 | POST | `closing-runs/{id}/cancel` | `Accounting.ClosingRuns.Create` | Cancel an active run |
 
 These routes exist only under `api/accounting/` (no `{tenantId}` variant). Besides the permission, the user must pass
 the tenant-access check (`TenantResolver::allows()`: Gate `elgibor.tenant-access`, else the user's tenant attribute)
-for **every** tenant of the run, else 403 and nothing is created. Give these permissions to central operators only.
+for **every** tenant of the run (create, show, retry, cancel), else 403 and nothing changes; the list hides runs with
+any tenant the user may not access (tenant keys and errors are per tenant). Give these permissions to central operators only.
 
 ### Events
 
@@ -121,7 +127,8 @@ Each tenant's close also fires the usual `PeriodClosed` / `YearClosed` inside th
 
 ### Doctor
 
-`closing_runs` (warning only): items still `failed` in runs that were not cancelled. Run for one tenant
+`closing_runs` (warning only): items still `failed`, or `running` for longer than `closing_runs.stale_after_minutes`
+(crashed worker; the run keeps the period until retried or cancelled), in runs that were not cancelled. Run for one tenant
 (`--tenant=` or column tenancy) it lists only that tenant's items. Fix the cause, then `--retry-failed`.
 
 ### Custom TenantRunner
@@ -137,19 +144,25 @@ $this->app->bind(\ESolution\LaravelAccounting\Contracts\TenantRunner::class, MyT
 
 The job writes run tracking outside the tenant callback, on the central connection.
 
+`Accounting::fake()` (`Testing\JournalServiceFake`) records journals in memory and does **not** consult `JournalGuard`s
+(guards usually query the database); test guards against the real `JournalService`.
+
 ## Reopen history (Riwayat buka kembali periode)
 
-`ClosingService::reopenMonth($year, $month, $userId = null, ?string $reason = null)` now writes one row to
+`ClosingService::reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (and `reopenMonth()`, which
+delegates with no reason) now writes one row to
 `acc_period_reopen_histories` (per tenant, append-only, in the same transaction; a refused reopen writes nothing):
 `year`, `month`, `previous_status` (`closed` | `soft_closed`), `closed_at` / `closed_by` of the close it undid,
 `reopened_at`, `reopened_by`, `reason`.
+If the table is not migrated yet in that tenant, the reopen still succeeds and only a warning is logged.
 
 - API: `POST periods/{year}/{month}/reopen` accepts `reason` (max 1000); `GET periods/reopen-history?year=&month=`
   (`Accounting.Periods.View`, also under `{tenantId}/`) lists rows, newest first.
 - CLI: `php artisan accounting:close-month 2026 3 --reopen --reason="Faktur pemasok terlambat"`.
 - PHP: `app(ClosingService::class)->reopenHistory(2026, 3)`.
 
-`reason` is optional for 5.1 compatibility; require it in your own UI or policy if you need it.
+`reason` is optional for 5.1 compatibility; require it in your own UI or policy if you need it. Override
+`reopenMonthWithReason()` (not `reopenMonth()`) to customise reopening: the API and CLI call it.
 
 ## JournalGuard
 
