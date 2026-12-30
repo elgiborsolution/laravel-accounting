@@ -380,4 +380,23 @@ class SubledgerTest extends TestCase
         $item = $this->item($journal);
         $this->assertSame(['USD', '100.00'], [$item->currency_code, $item->amount_foreign]);
     }
+
+    public function test_backfill_over_a_closed_period_keeps_real_settlement_dates(): void
+    {
+        $this->install();
+        $this->invoice('2026-01-10', '500', 'C1', 'INV-B');
+        $this->payment('2026-01-20', '500', 'C1', 'INV-B');
+        $this->invoice('2026-01-25', '80', 'C2', 'INV-C');
+        Accounting::closing()->closeMonth(2026, 1);
+        // Upgrade with January already closed: no open items yet.
+        DB::table('acc_open_item_allocations')->delete();
+        DB::table('acc_open_items')->delete();
+
+        Accounting::openItems()->backfill();
+
+        // The January payment settled in January: closed-month aging shows only the unpaid invoice.
+        $this->assertSame('2026-01-20', OpenItemAllocation::query()->sole()->effective_date->toDateString());
+        $aging = Accounting::subledger()->aging('receivable', '2026-01-31');
+        $this->assertSame(['80.00', '0.00'], [$aging['totals']['total'], $aging['totals']['unapplied']]);
+    }
 }

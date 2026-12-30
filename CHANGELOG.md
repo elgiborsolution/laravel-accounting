@@ -14,7 +14,7 @@ All notable changes to this project are documented here. The format is based on
   umur dapat diatur, default Belum Jatuh Tempo, 1-30, 31-60, 61-90, > 90 hari) dan Kartu Piutang / Kartu Utang
   (`Accounting::subledger()`, JSON + CSV), `accounting:open-items:backfill`, doctor `subledger_control` (warning).
   AR/AP open items, settlement, aging and statements of account from posted lines; posted lines stay untouched.
-  Alokasi/pelepasan tidak pernah bertanggal di periode tertutup (digeser ke hari pertama yang terbuka); pos terbuka
+  Alokasi/pelepasan manual tidak pernah bertanggal di periode tertutup (digeser ke hari pertama yang terbuka); pos terbuka
   menyimpan `currency_code` + `amount_foreign` baris valas.
 - Rekonsiliasi bank (G5b, gap S4): `acc_bank_reconciliations`, `acc_bank_statement_lines`, `acc_bank_matches`,
   `acc_bank_match_lines`; impor rekening koran CSV dengan profil (`accounting.bank_reconciliation.profiles`, desimal

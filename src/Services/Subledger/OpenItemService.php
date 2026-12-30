@@ -14,6 +14,7 @@ use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\Csv;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
+use ElgiborSolution\Support\Tenancy\TenantResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -191,7 +192,7 @@ class OpenItemService
                 throw ValidationException::withMessages(['amount' => [Trans::get('subledger.errors.amount_exceeds', ['open' => $open])]]);
             }
 
-            return $this->writeAllocation($debit, $credit, $amount, $method);
+            return $this->writeAllocation($debit, $credit, $amount, $method, true);
         });
     }
 
@@ -206,7 +207,7 @@ class OpenItemService
             if ($allocation->released_on !== null) {
                 throw new SubledgerStateException(Trans::get('subledger.errors.allocation_released'));
             }
-            $this->releaseAllocation($allocation, $date !== null ? Carbon::parse($date) : now());
+            $this->releaseAllocation($allocation, $date !== null ? Carbon::parse($date) : now(), true);
 
             return $allocation;
         });
@@ -289,7 +290,7 @@ class OpenItemService
     }
 
     /** Opposite open items with the same account, counterparty and document_ref, oldest first. */
-    protected function allocateByReference(OpenItem $item, string $method): void
+    protected function allocateByReference(OpenItem $item, string $method, bool $clamp = false): void
     {
         if ($item->document_ref === null || $item->document_ref === '' || Money::isZero(Money::of($item->open_amount))) {
             return;
@@ -307,7 +308,7 @@ class OpenItemService
                 break;
             }
             $amount = Money::cmp($open, $other->open_amount) <= 0 ? $open : Money::of($other->open_amount);
-            $item->side === 'D' ? $this->writeAllocation($item, $other, $amount, $method) : $this->writeAllocation($other, $item, $amount, $method);
+            $item->side === 'D' ? $this->writeAllocation($item, $other, $amount, $method, $clamp) : $this->writeAllocation($other, $item, $amount, $method, $clamp);
         }
     }
 
@@ -340,7 +341,11 @@ class OpenItemService
         }
     }
 
-    protected function writeAllocation(OpenItem $debit, OpenItem $credit, string $amount, string $method): OpenItemAllocation
+    /**
+     * $clamp: only user actions taken now (allocate, release, describe/update) are moved out of closed periods.
+     * Posting-time, backfill and reversal allocations mirror posted journals and keep their real dates.
+     */
+    protected function writeAllocation(OpenItem $debit, OpenItem $credit, string $amount, string $method, bool $clamp = false): OpenItemAllocation
     {
         if (Money::isZero($amount)) {
             return new OpenItemAllocation;
@@ -354,19 +359,19 @@ class OpenItemService
             'debit_item_id' => $debit->id,
             'credit_item_id' => $credit->id,
             'amount' => $amount,
-            'effective_date' => $this->openDate(max($debit->trx_date, $credit->trx_date))->toDateString(),
+            'effective_date' => ($clamp ? $this->openDate(max($debit->trx_date, $credit->trx_date)) : max($debit->trx_date, $credit->trx_date))->toDateString(),
             'method' => $method,
             'created_by' => $this->userKey(),
         ]);
     }
 
-    protected function releaseAllocation(OpenItemAllocation $allocation, Carbon $date): void
+    protected function releaseAllocation(OpenItemAllocation $allocation, Carbon $date, bool $clamp = false): void
     {
         foreach (OpenItem::query()->whereIn('id', [$allocation->debit_item_id, $allocation->credit_item_id])->orderBy('id')->lockForUpdate()->get() as $item) {
             $item->open_amount = Money::add(Money::of($item->open_amount), Money::of($allocation->amount));
             $item->save();
         }
-        $allocation->update(['released_on' => $this->openDate($date)->toDateString(), 'released_by' => $this->userKey()]);
+        $allocation->update(['released_on' => ($clamp ? $this->openDate($date) : $date)->toDateString(), 'released_by' => $this->userKey()]);
     }
 
     /**
@@ -376,20 +381,31 @@ class OpenItemService
     protected function openDate(Carbon $date): Carbon
     {
         $date = $date->copy()->startOfDay();
-        $closed = FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month'])
-            ->map(fn ($p) => sprintf('%04d-%02d', $p->year, $p->month))->flip();
-        while ($closed->has($date->format('Y-m'))) {
+        if (! $this->watchingPeriods) {
+            $this->watchingPeriods = true;
+            FiscalPeriod::saved(fn () => $this->closedMonths = []); // close/reopen in this process drops the memo
+        }
+        $connection = $this->connection();
+        $key = $connection.'|'.DB::connection($connection)->getDatabaseName().'|'.app(TenantResolver::class)->current();
+        $closed = $this->closedMonths[$key] ??= FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month'])
+            ->mapWithKeys(fn ($p) => [sprintf('%04d-%02d', $p->year, $p->month) => true])->all();
+        while (isset($closed[$date->format('Y-m')])) {
             $date = $date->addMonthNoOverflow()->startOfMonth();
         }
 
         return $date;
     }
 
+    /** @var array<string, array<string, true>> closed months per connection|database|tenant */
+    protected array $closedMonths = [];
+
+    protected bool $watchingPeriods = false;
+
     protected function applyMeta(OpenItem $item, array $meta): OpenItem
     {
         $item->fill($meta)->save();
         if (array_key_exists('document_ref', $meta) && config('accounting.subledger.auto_allocate', true)) {
-            $this->allocateByReference($item, 'reference');
+            $this->allocateByReference($item, 'reference', true); // a user action today: clamped like allocate()
         }
 
         return $item->refresh();

@@ -35,7 +35,10 @@ Kartu Utang (statement of account), built from posted journal lines. Gap invento
 - **Closed periods stay as reported**: an allocation's `effective_date` and a release's `released_on` never fall in a
   closed fiscal period (`acc_fiscal_periods.is_closed`); they are moved to the first day after the closed months
   (settling a December invoice in March after December was closed takes effect on the first open day, so the
-  December aging that was reported does not change). Reversal releases follow the same rule.
+  December aging that was reported does not change). This applies to user actions taken now: `allocate()`,
+  `release()` and settlement triggered by `describe()` / `update()`. Allocations made when a journal is posted, by a
+  reversal, or by `accounting:open-items:backfill` mirror posted journals and keep their real dates, so a backfill
+  over a closed year reproduces that year's aging.
 - **Due date and reference after posting**: `Accounting::openItems()->describe($journalId, ['due_date' => '2026-02-28',
   'document_ref' => 'INV-001'])` (all items of the journal) or `update($itemId, [...])`, HTTP `PATCH open-items/{id}`.
   A new reference triggers settlement by reference.
