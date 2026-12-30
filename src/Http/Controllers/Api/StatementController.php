@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
 use Closure;
 use Dedoc\Scramble\Attributes\Response;
+use ESolution\LaravelAccounting\Http\Concerns\ExportsDocuments;
 use ESolution\LaravelAccounting\Http\Concerns\StreamsCsv;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Services\StatementService;
@@ -14,13 +15,14 @@ use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * SAK statements (5.0). Every endpoint accepts format=json|csv (csv needs the reports.export permission)
+ * SAK statements (5.0). Every endpoint accepts format=json|csv|xlsx|pdf (csv/xlsx/pdf need the reports.export
+ * permission; xlsx/pdf need the optional phpoffice/phpspreadsheet / dompdf/dompdf, docs/exports.md)
  * and the dimension filters entity_id, branch_id, project_id, cost_center_id (422 when the journal schema
  * has no such column yet).
  */
 class StatementController extends BaseController
 {
-    use StreamsCsv;
+    use ExportsDocuments, StreamsCsv;
 
     public function __construct(protected StatementService $statements) {}
 
@@ -141,7 +143,7 @@ class StatementController extends BaseController
 
         return $request->validate($rules + [
             'tier' => 'nullable|in:'.implode(',', CoaTemplate::TIERS),
-            'format' => 'nullable|in:json,csv',
+            'format' => 'nullable|in:json,csv,xlsx,pdf',
             'entity_id' => 'nullable|string|max:64',
             'branch_id' => 'nullable|string|max:64',
             'project_id' => 'nullable|string|max:64',
@@ -149,10 +151,10 @@ class StatementController extends BaseController
         ]);
     }
 
-    /** JSON: the requested page. CSV: every row, fetched page by page (max_per_page) while streaming. */
+    /** JSON: the requested page. CSV/XLSX/PDF: every row, fetched page by page (max_per_page) while exporting. */
     protected function respondPaged(Request $request, array $data, int $defaultPerPage, Closure $fetch)
     {
-        if ($request->input('format') !== 'csv') {
+        if (in_array($request->input('format'), [null, 'json'], true)) {
             return $this->respond($request, $fetch((int) ($data['page'] ?? 1), (int) ($data['per_page'] ?? $defaultPerPage)));
         }
 
@@ -163,7 +165,8 @@ class StatementController extends BaseController
 
     protected function respond(Request $request, array $statement, ?Closure $nextPage = null)
     {
-        if ($request->input('format') !== 'csv') {
+        $format = $request->input('format');
+        if (in_array($format, [null, 'json'], true)) {
             return $this->successResponse(($statement['title'] ?? 'Statement').' retrieved successfully', $statement);
         }
 
@@ -172,18 +175,24 @@ class StatementController extends BaseController
             Gate::authorize(is_string($ability) && $ability !== '' ? $ability : 'accounting-unconfigured-permission');
         }
 
-        return $this->csv($statement, $nextPage);
+        [$columns, $captions, $rows] = $this->table($statement, $nextPage);
+        $basename = $statement['statement'].'-'.now()->format('Ymd-His');
+
+        return $format === 'csv'
+            ? $this->streamCsv($basename.'.csv', $columns, $captions, $rows)
+            : $this->documentResponse($request, $format, $basename, (string) ($statement['title'] ?? $statement['statement']), $columns, $captions, $rows);
     }
 
     /**
-     * One CSV line per row (journal lines expanded), columns = union of the flattened row keys of the first page.
-     * $nextPage(n) returns page n of a paginated statement; pages 2..last_page are fetched lazily while streaming.
+     * One line per row (journal lines expanded), columns = union of the flattened row keys of the first page.
+     * $nextPage(n) returns page n of a paginated statement; pages 2..last_page are fetched lazily while exporting.
+     *
+     * @return array{0: list<string>, 1: list<string>, 2: \Generator}
      */
-    protected function csv(array $statement, ?Closure $nextPage = null): StreamedResponse
+    protected function table(array $statement, ?Closure $nextPage = null): array
     {
         $lines = $this->csvLines($statement['rows']);
         $columns = array_values(array_unique(array_merge(...array_map('array_keys', $lines ?: [[]]))));
-        $filename = $statement['statement'].'-'.now()->format('Ymd-His').'.csv';
         $all = function () use ($lines, $statement, $nextPage) {
             yield from $lines;
             for ($page = 2; $nextPage && $page <= ($statement['meta']['last_page'] ?? 1); $page++) {
@@ -191,7 +200,17 @@ class StatementController extends BaseController
             }
         };
 
-        return $this->streamCsv($filename, $columns, array_map(fn (string $column) => $this->caption($column), $columns), $all());
+        return [$columns, array_map(fn (string $column) => $this->caption($column), $columns), $all()];
+    }
+
+    /**
+     * @deprecated 5.1: use table() (shared by CSV, XLSX and PDF); kept for subclasses.
+     */
+    protected function csv(array $statement, ?Closure $nextPage = null): StreamedResponse
+    {
+        [$columns, $captions, $rows] = $this->table($statement, $nextPage);
+
+        return $this->streamCsv($statement['statement'].'-'.now()->format('Ymd-His').'.csv', $columns, $captions, $rows);
     }
 
     /** @return list<array<string, mixed>> */

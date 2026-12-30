@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\Response;
+use ESolution\LaravelAccounting\Http\Concerns\ExportsDocuments;
 use ESolution\LaravelAccounting\Http\Concerns\StreamsCsv;
 use ESolution\LaravelAccounting\Http\Controllers\BaseController;
 use ESolution\LaravelAccounting\Models\TaxCode;
@@ -12,12 +13,13 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * Tax reports (5.0 G3). Every endpoint accepts format=json|csv; csv needs the tax_reports.export permission and has
- * Indonesian column headers (lang tax.columns, accounting.default_language).
+ * Tax reports (5.0 G3). Every endpoint accepts format=json|csv|xlsx|pdf; csv/xlsx/pdf need the tax_reports.export
+ * permission and have Indonesian column headers (lang tax.columns, accounting.default_language); xlsx/pdf need the
+ * optional phpoffice/phpspreadsheet / dompdf/dompdf (docs/exports.md).
  */
 class TaxReportController extends BaseController
 {
-    use StreamsCsv;
+    use ExportsDocuments, StreamsCsv;
 
     public function __construct(protected TaxReportService $reports) {}
 
@@ -80,7 +82,7 @@ class TaxReportController extends BaseController
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
 
-        return $request->validate($rules + ['format' => 'nullable|in:json,csv', 'entity_id' => 'nullable|string|max:64', 'branch_id' => 'nullable|string|max:64']);
+        return $request->validate($rules + ['format' => 'nullable|in:json,csv,xlsx,pdf', 'entity_id' => 'nullable|string|max:64', 'branch_id' => 'nullable|string|max:64']);
     }
 
     /** Journal dimension filters (422 from the service while the column does not exist). */
@@ -91,7 +93,8 @@ class TaxReportController extends BaseController
 
     protected function respond(Request $request, array $report)
     {
-        if ($request->input('format') !== 'csv') {
+        $format = $request->input('format');
+        if (in_array($format, [null, 'json'], true)) {
             return $this->successResponse($report['title'].' retrieved successfully', $report);
         }
 
@@ -112,6 +115,10 @@ class TaxReportController extends BaseController
             }
         }
 
-        return $this->streamCsv($report['report'].'-'.now()->format('Ymd-His').'.csv', $columns, $captions, $rows);
+        $basename = $report['report'].'-'.now()->format('Ymd-His');
+
+        return $format === 'csv'
+            ? $this->streamCsv($basename.'.csv', $columns, $captions, $rows)
+            : $this->documentResponse($request, $format, $basename, $report['title'], $columns, $captions, $rows);
     }
 }

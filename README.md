@@ -371,8 +371,21 @@ $s->generalLedger($accountId, '2026-01-01', '2026-12-31', page: 1, perPage: 100)
 $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
 ```
 
-Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON or CSV over `GET statements/*`. Details:
-[docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.
+Details: [docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+
+### Ekspor XLSX, PDF dan XML Coretax (exports)
+
+- `?format=xlsx|pdf` on `GET statements/*` and `GET tax/reports/*` (same permission as CSV), or
+  `php artisan accounting:export profit-or-loss --format=pdf --param=start_date=2026-01-01 --param=end_date=2026-12-31`.
+  Optional libraries: `composer require phpoffice/phpspreadsheet` (XLSX), `composer require dompdf/dompdf` (PDF); without
+  them 501 `EXPORT_LIBRARY_MISSING`. Header with taxpayer name/NPWP (`accounting.exports.taxpayer`) and period,
+  Indonesian number format, page numbers, row caps (422): [docs/exports.md](docs/exports.md).
+- Coretax import XML of a masa from the tax lines: e-Faktur keluaran, e-Bupot BPPU, BP21, BPMP.
+  `php artisan accounting:coretax:export efaktur --masa=2026-03` or
+  `GET tax/exports/coretax/{efaktur|bppu|bp21|bpmp}?masa=2026-03` (`Accounting.TaxReports.Export`). Fail closed: 422
+  lists every problem per tax line. Data outside the ledger (goods lines, PTKP, buyer address) comes from
+  `Contracts\TaxExportDataProvider`: [docs/coretax.md](docs/coretax.md).
 
 ### Tenancy
 
@@ -432,12 +445,13 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED` |
 | 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
+| 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
 
 ### Commands
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`, `accounting:depreciate`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`. All take `--tenant=`.
 
 ## Events
 
