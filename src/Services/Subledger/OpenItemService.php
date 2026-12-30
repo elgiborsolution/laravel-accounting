@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\SubledgerStateException;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
+use ESolution\LaravelAccounting\Services\FxRevaluationService;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Subledger\OpenItem;
@@ -30,6 +31,25 @@ class OpenItemService
 {
     /** Tables exist (cached once true: a package upgraded before `migrate` must keep posting). */
     protected static array $ready = [];
+
+    /**
+     * System journals that restate a control account without a document: month-end FX revaluation and its reversal
+     * (unrealised selisih kurs). They never become open items; the control check leaves them out of the ledger too.
+     */
+    public const EXCLUDED_SOURCE_TYPES = [FxRevaluationService::SOURCE_TYPE, FxRevaluationService::REVERSAL_SOURCE_TYPE];
+
+    /**
+     * @template TQuery of \Illuminate\Database\Eloquent\Builder<JournalEntry>|\Illuminate\Database\Eloquent\Builder<JournalEntryDetail>
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    public static function withoutExcludedSources($query, ?string $table = null)
+    {
+        $column = ($table !== null ? $table.'.' : '').'source_type';
+
+        return $query->where(fn ($q) => $q->whereNull($column)->orWhereNotIn($column, self::EXCLUDED_SOURCE_TYPES));
+    }
 
     /** @return array<string, string> role => receivable|payable */
     public function roles(): array
@@ -74,7 +94,8 @@ class OpenItemService
      */
     public function syncJournal(JournalEntry $journal, string $method = 'reference'): array
     {
-        if (! $this->ready() || ! in_array($journal->getAttributes()['status'] ?? null, JournalStatus::ledgerValues(), true)) {
+        if (! $this->ready() || ! in_array($journal->getAttributes()['status'] ?? null, JournalStatus::ledgerValues(), true)
+            || in_array(strtoupper((string) $journal->source_type), self::EXCLUDED_SOURCE_TYPES, true)) {
             return [];
         }
         $accounts = $this->accounts();
@@ -82,9 +103,12 @@ class OpenItemService
             return [];
         }
 
-        $existing = OpenItem::query()->where('journal_entry_id', $journal->id)->pluck('journal_entry_detail_id')->all();
+        // One query decides: a journal without (new) subledger lines stops here.
         $lines = JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->whereIn('account_id', array_keys($accounts))
-            ->whereNotIn('id', $existing)->orderBy('id')->get();
+            ->whereNotIn('id', OpenItem::query()->select('journal_entry_detail_id')->where('journal_entry_id', $journal->id))->orderBy('id')->get();
+        if ($lines->isEmpty()) {
+            return [];
+        }
 
         $trxDate = Carbon::parse($journal->trx_date)->startOfDay();
         $created = [];
@@ -240,35 +264,56 @@ class OpenItemService
     // ------------------------------------------------------------------ internals
 
     /** $chunked: one transaction per 200 journals (a dry run wraps everything in one rolled-back transaction). */
+    /** Posted journals with subledger lines that have no open item yet (what backfill() would process). */
+    public function pendingBackfill(): int
+    {
+        return $this->ready() ? $this->pendingJournals(null, null)->count() : 0;
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Builder<JournalEntry> */
+    protected function pendingJournals(?string $from, ?string $to): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = static::withoutExcludedSources(JournalEntry::query()->whereIn('status', JournalStatus::ledgerValues()))
+            ->whereIn('id', JournalEntryDetail::query()->select('journal_entry_id')->whereIn('account_id', array_keys($this->accounts()))
+                ->whereNotIn('id', OpenItem::query()->select('journal_entry_detail_id')));
+        if ($from !== null) {
+            $query->where('trx_date', '>=', Carbon::parse($from)->toDateString());
+        }
+        if ($to !== null) {
+            $query->where('trx_date', '<', Carbon::parse($to)->addDay()->toDateString());
+        }
+
+        return $query;
+    }
+
     protected function runBackfill(?string $from, ?string $to, bool $chunked): array
     {
-        $accounts = array_keys($this->accounts());
         $journals = 0;
         $items = 0;
         $before = OpenItemAllocation::query()->count();
 
         foreach ([false, true] as $reversals) {
-            // Only journals with subledger lines that have no open item yet (a rerun is cheap).
-            $query = JournalEntry::query()->whereIn('status', JournalStatus::ledgerValues())->where('is_reversal', $reversals)
-                ->whereIn('id', JournalEntryDetail::query()->select('journal_entry_id')->whereIn('account_id', $accounts)
-                    ->whereNotIn('id', OpenItem::query()->select('journal_entry_detail_id')))
-                ->orderBy('trx_date')->orderBy('created_at')->orderBy('id');
-            if ($from !== null) {
-                $query->where('trx_date', '>=', Carbon::parse($from)->toDateString());
+            // One month at a time (bounded memory on large ledgers), oldest first so settlement by reference is stable.
+            $bounds = $this->pendingJournals($from, $to)->where('is_reversal', $reversals)->toBase()
+                ->selectRaw('MIN(trx_date) as first, MAX(trx_date) as last')->first();
+            if ($bounds === null || $bounds->first === null) {
+                continue;
             }
-            if ($to !== null) {
-                $query->where('trx_date', '<', Carbon::parse($to)->addDay()->toDateString());
-            }
-            // Ids first: creating items changes the filter, so offset paging over the live query would skip rows.
-            foreach ($query->pluck('id')->chunk(200) as $ids) {
-                $run = function () use ($ids, &$journals, &$items) {
-                    foreach (JournalEntry::query()->whereIn('id', $ids->all())->orderBy('trx_date')->orderBy('created_at')->orderBy('id')->get() as $journal) {
-                        $created = count($this->syncJournal($journal, 'backfill'));
-                        $journals += $created > 0 ? 1 : 0;
-                        $items += $created;
-                    }
-                };
-                $chunked ? $this->transaction($run) : $run();
+            for ($month = Carbon::parse($bounds->first)->startOfMonth(); $month->lte(Carbon::parse($bounds->last)); $month = $month->copy()->addMonthNoOverflow()) {
+                // Ids first: creating items changes the filter, so offset paging over the live query would skip rows.
+                $ids = $this->pendingJournals($from, $to)->where('is_reversal', $reversals)
+                    ->where('trx_date', '>=', $month->toDateString())->where('trx_date', '<', $month->copy()->addMonthNoOverflow()->toDateString())
+                    ->orderBy('trx_date')->orderBy('created_at')->orderBy('id')->pluck('id');
+                foreach ($ids->chunk(200) as $chunk) {
+                    $run = function () use ($chunk, &$journals, &$items) {
+                        foreach (JournalEntry::query()->whereIn('id', $chunk->all())->orderBy('trx_date')->orderBy('created_at')->orderBy('id')->get() as $journal) {
+                            $created = count($this->syncJournal($journal, 'backfill'));
+                            $journals += $created > 0 ? 1 : 0;
+                            $items += $created;
+                        }
+                    };
+                    $chunked ? $this->transaction($run) : $run();
+                }
             }
         }
 

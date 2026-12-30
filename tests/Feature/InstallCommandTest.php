@@ -132,4 +132,28 @@ class InstallCommandTest extends TestCase
 
         $this->assertNotNull(Account::query()->where('template_key', 'persediaan_barang_jadi')->first());
     }
+
+    public function test_open_item_backfill_is_skipped_on_request_or_above_the_limit(): void
+    {
+        $flags = ['--industry' => 'dagang', '--entity' => 'pt', '--tier' => 'sak_ep', '--tenancy' => 'connection', '--no-interaction' => true];
+        $this->artisan('accounting:install', $flags)->assertSuccessful();
+        $roles = \ESolution\LaravelAccounting\Facades\Accounting::roles();
+        \ESolution\LaravelAccounting\Facades\Accounting::journal()->journalManual(['trx_date' => now()->toDateString(), 'details' => [
+            ['account_id' => $roles->resolveOrFail('piutang_usaha'), 'type' => 'D', 'amount' => '100', 'counterparty_type' => 'customer', 'counterparty_id' => 'C1'],
+            ['account_id' => $roles->resolveOrFail('pendapatan_penjualan'), 'type' => 'K', 'amount' => '100'],
+        ]]);
+        \Illuminate\Support\Facades\DB::table('acc_open_items')->delete();   // a journal posted before 5.1
+        $items = fn () => \ESolution\LaravelAccounting\Models\Subledger\OpenItem::query()->count();
+
+        $this->artisan('accounting:install', $flags + ['--skip-backfill' => true])->assertSuccessful();
+        $this->assertSame(0, $items());
+
+        config(['accounting.subledger.install_backfill_limit' => 0]);
+        $this->artisan('accounting:install', $flags)->expectsOutputToContain('php artisan accounting:open-items:backfill')->assertSuccessful();
+        $this->assertSame(0, $items());
+
+        config(['accounting.subledger.install_backfill_limit' => 5000]);
+        $this->artisan('accounting:install', $flags)->assertSuccessful();
+        $this->assertSame(1, $items());
+    }
 }

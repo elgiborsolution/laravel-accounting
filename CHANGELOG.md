@@ -80,6 +80,11 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 - `StatementController`: the tabular builder behind CSV is now `table()` (shared with XLSX/PDF); the protected
   `csv()` stays as a deprecated wrapper for subclasses.
+- `accounting:install` membuat pos terbuka hanya sampai `accounting.subledger.install_backfill_limit` jurnal (default
+  5000; `--skip-backfill`), di atasnya menampilkan perintah backfill; `accounting:open-items:backfill` berjalan per
+  bulan (memori tetap) dan punya `--summary`. Jurnal revaluasi kurs (`FX_REVALUATION`, `FX_REVALUATION_REVERSAL`)
+  tidak menjadi pos terbuka dan dikeluarkan dari cek `subledger_control`. Posting tanpa baris akun subbuku besar
+  hanya menambah satu kueri. UPGRADE.md 5.0 -> 5.1 lengkap (urutan migrate/install, config, source type cadangan).
 
 ## [5.0.1] - 2026-12-30
 

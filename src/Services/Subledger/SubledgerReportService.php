@@ -166,7 +166,7 @@ class SubledgerReportService
 
         $headers = (new JournalEntry)->getTable();
         $lines = (new JournalEntryDetail)->getTable();
-        $ledger = JournalEntryDetail::query()->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+        $ledger = OpenItemService::withoutExcludedSources(JournalEntryDetail::query()->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id'), $headers)
             ->whereIn($headers.'.status', JournalStatus::ledgerValues())->whereIn($lines.'.account_id', array_keys($accounts))
             ->groupBy($lines.'.account_id')->selectRaw("{$lines}.account_id as account_id, SUM({$lines}.debit) as debit, SUM({$lines}.credit) as credit")
             ->toBase()->get()->keyBy('account_id');

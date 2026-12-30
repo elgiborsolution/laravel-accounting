@@ -344,6 +344,9 @@ return [
         'default_due_days' => 30,
         'aging_buckets' => [30, 60, 90],
         'auto_allocate' => true,
+        // accounting:install backfills open items only up to this many pending journals; above it, run
+        // accounting:open-items:backfill yourself (about 7 ms per journal).
+        'install_backfill_limit' => 5000,
     ],
 
     /*

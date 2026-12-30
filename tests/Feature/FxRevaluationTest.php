@@ -332,4 +332,20 @@ class FxRevaluationTest extends TestCase
         }
         $this->assertSame('0.00', $sum);
     }
+
+    public function test_revaluation_journals_stay_out_of_the_subledger_and_the_control_check(): void
+    {
+        $this->seedJanuary();
+        $this->rate('2026-01-30', '16000');
+        [$result] = Accounting::fx()->revalue('2026-01');
+
+        // No counterparty-less open items from FX_REVALUATION / its reversal on piutang/utang usaha.
+        $fx = [$result['journal']->id, $result['reversal']->id];
+        $this->assertSame(0, \ESolution\LaravelAccounting\Models\Subledger\OpenItem::query()->whereIn('journal_entry_id', $fx)->count());
+        $this->assertGreaterThan(0, \ESolution\LaravelAccounting\Models\Subledger\OpenItem::query()->count());
+        $this->assertSame(0, Accounting::openItems()->pendingBackfill());
+        // GL control balance minus the revaluation lines = subledger, so the doctor check still reconciles.
+        $this->assertSame([], Accounting::subledger()->controlDifferences());
+        $this->assertSame('15000000.00', Accounting::subledger()->aging('receivable', '2026-01-31')['totals']['total']);
+    }
 }
