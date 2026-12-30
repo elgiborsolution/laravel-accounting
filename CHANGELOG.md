@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.2.0
+
+### Added
+- Laporan gabungan antar-tenant (G7a, docs/consolidated-reports.md): `Services\ConsolidatedStatementService`
+  (`financialPosition`, `profitOrLoss`, `trialBalance` across tenants with per-tenant columns and a total, rows matched
+  by account code or role (`group_by`), comparative column, `forEachTenant()` for any report), `Services\ProfitLossSummaryService`
+  (KPI per tenant: pendapatan, beban pokok, laba kotor, beban usaha, laba usaha, laba bersih, margins, MoM/YoY; detail;
+  account breakdown). Contracts `TenantRunner` (defaults: stancl for connection tenancy, `TenantResolver::runAs` for
+  column tenancy) and `ConsolidationScope` (default `accounting.consolidation.tenants` + `elgibor.tenant-access`,
+  fail closed). A failing tenant is reported per tenant (`status: failed`, `complete: false`), never dropped. Optional
+  per-tenant cache (`consolidation.cache_ttl`) flushed on `JournalPosted` / `JournalReversed`. Central routes
+  `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}`
+  (JSON, CSV, XLSX, PDF), permissions `Accounting.ConsolidatedReports.View` / `.Export`, lang `consolidation.php` (id/en).
+  Labelled "Gabungan" (combined): simple aggregation without intra-group eliminations is not PSAK 110 consolidation.
+  *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
+
 ## [5.1.1] - 2026-12-30
 
 ### Fixed

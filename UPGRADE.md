@@ -1,5 +1,21 @@
 # Upgrade guide
 
+## From 5.1 to 5.2
+
+No breaking change. Combined (cross-tenant) reports, [docs/consolidated-reports.md](docs/consolidated-reports.md):
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`. No migration for these reports.
+2. Published `config/accounting.php`: the `consolidation` block falls back to the defaults (no tenant visible = the
+   `consolidated/*` and `summary/*` routes answer 403); set `consolidation.tenants` (list or `'*'`) or bind
+   `Contracts\ConsolidationScope`. Add `consolidated_reports` (`view`, `export`) to your `permissions` block (it
+   replaces the package's as a whole; missing = deny), then rerun `accounting:install` to sync
+   `Accounting.ConsolidatedReports.View` / `.Export`.
+3. Connection tenancy needs stancl/tenancy (`tenancy.tenant_model`) or your own `Contracts\TenantRunner`.
+4. Apps on the fork branch `chore/package-stabilization` (`TenantReportRunner`, `ConsolidatedReportService`,
+   `ProfitLossSummaryService`): map the calls with the table at the end of the doc; the KPI no longer needs
+   `profit_loss_summary` account/category mappings (classification comes from `account_type`). Reports are labelled
+   "Gabungan" (no eliminations), not "konsolidasi".
+
 ## From 5.0 to 5.1
 
 No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=` / `tenants:migrate`):
