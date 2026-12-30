@@ -90,6 +90,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Migrations
+    |--------------------------------------------------------------------------
+    |
+    | autoload: register the package migrations on the default migrate path
+    | (default true). Database per tenant (stancl/tenancy): set false so the
+    | central `php artisan migrate` does not list them, and run them per tenant
+    | (accounting:install, or tenants:migrate --path=vendor/elgibor-solution/
+    | laravel-accounting/database/migrations/accounting), or publish them into
+    | the tenant migrations folder (vendor:publish --tag=accounting-migrations).
+    |
+    */
+    'migrations' => [
+        'autoload' => (bool) env('ACCOUNTING_MIGRATIONS_AUTOLOAD', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Dimensions and currency
     |--------------------------------------------------------------------------
     |

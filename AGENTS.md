@@ -11,11 +11,14 @@ php artisan accounting:install                           # idempotent: config, m
 php artisan accounting:doctor                            # exit 1 = errors to fix; --json, --tenant=, --deep
 ```
 
-- `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --skip-backfill --force]`;
-  interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl:
-  `--tenants` runs `tenants:migrate`. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
+- `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --skip-backfill --central --no-migrate --force]`;
+  interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl
+  (5.1.2): `tenants:migrate` with `--tenants` / `--tenant=` (that tenant) or confirmation (`--no-interaction` alone
+  prints it; failure = exit 1), central `migrate` only with `--central`, doctor only with `--tenant=`;
+  `--no-migrate` skips all migrations. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
   map their roles with `accounting:coa:migrate`); returns the doctor's code.
-- Migrations are **auto-loaded** (`loadMigrationsFrom`, console only); publishing them is optional.
+- Migrations are **auto-loaded** (`loadMigrationsFrom`, console only) unless `accounting.migrations.autoload=false`
+  (database per tenant); publishing them is optional (`--tag=accounting-migrations`).
 - `AccountingSeeder` (= `accounting:coa:seed`) installs the CoA template (`accounting.coa` industry/entity/tier), roles,
   the service catalog, role-based mapping lines and the tax codes. Insert-missing only; refuses a 4.x chart unless
   `allow_legacy` (upgrade those with `accounting:coa:migrate`). Reference: `docs/coa.md`.
@@ -25,7 +28,7 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
   `ACCOUNTING_COA_INDUSTRY`, `ACCOUNTING_COA_ENTITY`, `ACCOUNTING_COA_TIER`, `ACCOUNTING_CLOSING_USE_INCOME_SUMMARY`,
   `ACCOUNTING_TAX_ROUNDING`, `ACCOUNTING_TAX_PPN_KODE`, `ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE`,
   `ACCOUNTING_STATEMENTS_MAX_PER_PAGE`, `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE`, `ACCOUNTING_TAXPAYER_NAME`,
-  `ACCOUNTING_TAXPAYER_NPWP`, `ACCOUNTING_TAXPAYER_NITKU`, `ACCOUNTING_EXPORT_XLSX_MAX_ROWS`, `ACCOUNTING_EXPORT_PDF_MAX_ROWS`. Shared
+  `ACCOUNTING_TAXPAYER_NPWP`, `ACCOUNTING_TAXPAYER_NITKU`, `ACCOUNTING_EXPORT_XLSX_MAX_ROWS`, `ACCOUNTING_EXPORT_PDF_MAX_ROWS`, `ACCOUNTING_MIGRATIONS_AUTOLOAD`. Shared
   (laravel-support): `ELGIBOR_RESPONSE_ENVELOPE`, `ELGIBOR_TENANT_USER_ATTRIBUTE`.
 - Multi-tenant apps define the `elgibor.tenant-access` Gate (receives the tenant key string) or rely on the user's
   tenant attribute if they send `{tenantId}` / `X-Tenant` (see Invariants).

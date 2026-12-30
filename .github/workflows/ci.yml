@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.db }}
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }} / ${{ matrix.db }}${{ matrix.prefix && format(' / prefix {0}', matrix.prefix) || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -18,10 +18,15 @@ jobs:
         php: ['8.3', '8.4']
         laravel: ['12', '13']
         db: [sqlite, mysql, pgsql]
+        prefix: ['']
         include:
           - { laravel: '12', testbench: '^10.0' }
           - { laravel: '13', testbench: '^11.0' }
           - { php: '8.4', laravel: '13', db: sqlite, checks: true }
+          # Connection table prefix (stancl / Financia style 'es_'): every raw SQL path must honour it.
+          - { php: '8.4', laravel: '13', testbench: '^11.0', db: sqlite, prefix: 'es_' }
+          - { php: '8.4', laravel: '13', testbench: '^11.0', db: mysql, prefix: 'es_' }
+          - { php: '8.4', laravel: '13', testbench: '^11.0', db: pgsql, prefix: 'es_' }
     services:
       mysql:
         image: ${{ matrix.db == 'mysql' && 'mysql:8.4' || '' }}
@@ -41,6 +46,7 @@ jobs:
           --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=20
     env:
       ACCOUNTING_TEST_DB: ${{ matrix.db }}
+      ACCOUNTING_TEST_PREFIX: ${{ matrix.prefix }}
       DB_HOST: 127.0.0.1
       DB_PORT: ${{ matrix.db == 'pgsql' && '5432' || '3306' }}
       DB_DATABASE: testing

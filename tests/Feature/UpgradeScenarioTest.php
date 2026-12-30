@@ -31,6 +31,8 @@ class UpgradeScenarioTest extends TestCase
         $this->db = tempnam(sys_get_temp_dir(), 'acc4x');
         copy(__DIR__.'/../Fixtures/legacy-4x/legacy.sqlite', $this->db);
         $app['config']->set('database.connections.testbench.database', $this->db);
+        // The fixture's tables are unprefixed: this scenario ignores ACCOUNTING_TEST_PREFIX.
+        $app['config']->set('database.connections.testbench.prefix', '');
     }
 
     protected function setUp(): void
