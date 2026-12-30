@@ -231,6 +231,22 @@ CSV);
         $this->assertSame((string) Account::query()->where('code', '100.002')->value('id'), $roles->resolve('kas', ['branch_id' => 'CB1']));
     }
 
+    public function test_roles_template_round_trips_codes_escaped_against_formula_injection(): void
+    {
+        $this->installNone();
+        $this->artisan('accounting:coa:import', ['source' => self::FIXTURES.'/chart.csv'])->assertSuccessful();
+        $this->artisan('accounting:coa:import', ['source' => $this->csv("code,name,account_type,parent_code\n-1100,Kas Minus,aset,100\n")])->assertSuccessful();
+        $this->artisan('accounting:roles:map', ['csv' => $this->csv("role_key,account_code,entity,branch\nkas,-1100,,\n")])->assertSuccessful();
+
+        $template = $this->temp[] = sys_get_temp_dir().'/roles-'.uniqid().'.csv';
+        $this->artisan('accounting:roles:template', ['--output' => $template])->assertSuccessful();
+        $this->assertStringContainsString("kas,'-1100,", (string) file_get_contents($template));
+
+        AccountRole::query()->delete();
+        $this->artisan('accounting:roles:map', ['csv' => $template])->assertSuccessful();
+        $this->assertSame((string) Account::query()->where('code', '-1100')->value('id'), app(AccountRoleService::class)->resolve('kas'));
+    }
+
     public function test_legacy_terms_are_suggested_and_renamed_only_on_request(): void
     {
         $this->assertSame('UTANG USAHA', LegacyTerms::suggest('HUTANG USAHA'));

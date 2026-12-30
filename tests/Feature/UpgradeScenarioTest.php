@@ -124,4 +124,40 @@ class UpgradeScenarioTest extends TestCase
         $this->artisan('accounting:coa:migrate', ['--map' => $map])->assertSuccessful();
         $this->assertSame($accounts + 19, Account::count()); // 17 tax-role + 2 FX-role accounts (5.1)
     }
+
+    /** 5.1.2 -> 5.2: only the two 5.2 migrations run on a 5.1.2 schema, keep the ledger, and re-running them is a no-op. */
+    public function test_upgrade_from_5_1_2_applies_the_5_2_migrations_idempotently(): void
+    {
+        $new = ['2027_01_02_700001_create_acc_closing_run_tables', '2027_01_02_700002_create_acc_period_reopen_histories_table'];
+        $tables = ['acc_closing_runs', 'acc_closing_run_items', 'acc_period_reopen_histories'];
+        // 5.1.2 = every shipped migration but the 5.2 ones (dependency migrations, e.g. elgibor/support, unchanged).
+        $dir = realpath(dirname(__DIR__, 2).'/database/migrations/accounting');
+        $others = array_values(array_filter(app('migrator')->paths(), fn ($path) => realpath($path) !== $dir));
+        $old = sys_get_temp_dir().'/acc512-'.uniqid();
+        File::ensureDirectoryExists($old);
+        foreach (File::files($dir) as $file) {
+            if (! in_array($file->getBasename('.php'), $new, true)) {
+                File::copy($file->getPathname(), $old.'/'.$file->getFilename());
+            }
+        }
+        try {
+            $this->artisan('migrate', ['--force' => true, '--path' => [$old, ...$others], '--realpath' => true])->assertSuccessful();
+        } finally {
+            File::deleteDirectory($old);
+        }
+        $this->assertSame([false, false, false], array_map(fn ($t) => DB::getSchemaBuilder()->hasTable($t), $tables));
+        $balances = $this->balances();
+        $ran = DB::table('migrations')->count();
+
+        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+        $this->assertSame([true, true, true], array_map(fn ($t) => DB::getSchemaBuilder()->hasTable($t), $tables));
+        $this->assertSame($new, DB::table('migrations')->orderBy('id')->pluck('migration')->slice($ran)->values()->all());
+        $this->assertSame($balances, $this->balances());
+
+        // Re-run with the tables already there (e.g. migrations table restored from an older backup): no error.
+        DB::table('migrations')->whereIn('migration', $new)->delete();
+        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+        $this->assertSame($ran + 2, DB::table('migrations')->count());
+        $this->artisan('migrate', ['--force' => true])->expectsOutputToContain('Nothing to migrate')->assertSuccessful();
+    }
 }

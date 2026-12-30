@@ -142,6 +142,23 @@ class ClosingRunsTest extends TestCase
         $this->runs()->retryFailed($run, ['tenant-a'], true);
     }
 
+    public function test_doctor_ignores_a_failure_superseded_by_a_later_run_that_closed_the_tenant(): void
+    {
+        $this->useColumnTenancy();
+        $this->postUnbalancedJournal('tenant-b');
+        $this->assertSame(ClosingRun::FAILED, $this->runs()->start($this->runs()->create('2026-01'), true)->status);
+
+        // Fix the data, close tenant-b with a new run: run A's failed item no longer warns.
+        $raw = DB::table('acc_journal_entries')->where('journal_no', 'RAW/1')->value('id');
+        DB::table('acc_journal_entry_details')->where('journal_entry_id', $raw)->delete();
+        DB::table('acc_journal_entries')->where('id', $raw)->delete();
+        $this->assertSame(ClosingRun::COMPLETED, $this->runs()->start($this->runs()->create('2026-01', ['tenant-b']), true)->status);
+        $this->assertTrue($this->periodClosed('tenant-b'));
+
+        $finding = app(TenantResolver::class)->runAs('tenant-b', fn () => collect(app(DoctorService::class)->run())->firstWhere('code', 'closing_runs'));
+        $this->assertSame('ok', $finding['severity']);
+    }
+
     public function test_close_year_scope_closes_the_fiscal_year_after_the_last_month(): void
     {
         $this->useColumnTenancy();

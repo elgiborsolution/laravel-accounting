@@ -61,7 +61,8 @@ class MapRolesCommand extends Command
             if ($values === [null]) {
                 continue;
             }
-            $data = array_combine($header, array_map('trim', array_slice(array_pad($values, count($header), ''), 0, count($header))));
+            // Undo RolesTemplateCommand::cell(): one leading ' before = + - @ tab CR is the formula-injection guard, not data.
+            $data = array_combine($header, array_map(fn ($v) => preg_replace("/^'(?=[=+\\-@\t\r])/", '', trim((string) $v)), array_slice(array_pad($values, count($header), ''), 0, count($header))));
             $role = $data['role_key'];
             $code = $data['account_code'];
             if ($code === '') {
