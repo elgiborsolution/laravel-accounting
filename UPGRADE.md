@@ -15,8 +15,10 @@ No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=`
 3. `php artisan accounting:install` (rerunnable): inserts the new template accounts 7110 / 7111 (laba/rugi selisih
    kurs direalisasi / belum direalisasi) and the new roles `laba_rugi_selisih_kurs_direalisasi`,
    `laba_rugi_selisih_kurs_belum_direalisasi`, `aset_takberwujud`, `akumulasi_amortisasi` (insert-missing; edited
-   accounts are kept), syncs the new permissions, and backfills AR/AP open items (step 4). 4.x-numbered charts:
-   `accounting:coa:migrate --map=...` inserts 7110 / 7111 and maps the roles instead.
+   accounts are kept), syncs the new permissions, and backfills AR/AP open items (step 4). `accounting:coa:seed`
+   inserts the same accounts and roles (insert-missing) without the permissions and the backfill. 4.x-numbered charts
+   (both refuse to add the template): `accounting:coa:migrate --map=...` inserts 7110 / 7111 and maps the two FX roles;
+   it has no intangible accounts, so map `aset_takberwujud` / `akumulasi_amortisasi` yourself (`PUT account-roles/{role}`).
 4. Open-item backfill: every posted line on a `piutang_usaha` / `utang_usaha` account gets an open item, settled by
    document reference. Cost: about 7 ms per journal on SQLite (a million journals is hours), so `accounting:install`
    runs it only up to `accounting.subledger.install_backfill_limit` pending journals (default 5000) and otherwise

@@ -96,7 +96,9 @@ class InstallCommand extends Command
         }
         // 5.1: open items for receivable/payable lines posted before the subledger existed (idempotent).
         // Large ledgers are skipped (about 7 ms per journal): the dedicated command runs in month chunks, resumable.
-        if ($seedHere && ! $this->option('skip-backfill')) {
+        if ($seedHere && $this->option('skip-backfill')) {
+            $this->line(Trans::get('subledger.backfill.install_skipped_option').' php artisan accounting:open-items:backfill'.($tenant ? ' --tenant='.$tenant : ''));
+        } elseif ($seedHere) {
             $pending = (int) $this->forTenant($tenant, fn () => app(OpenItemService::class)->pendingBackfill());
             $limit = (int) config('accounting.subledger.install_backfill_limit', 5000);
             if ($pending > $limit) {

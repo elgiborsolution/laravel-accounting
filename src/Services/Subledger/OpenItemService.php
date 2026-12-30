@@ -263,7 +263,6 @@ class OpenItemService
 
     // ------------------------------------------------------------------ internals
 
-    /** $chunked: one transaction per 200 journals (a dry run wraps everything in one rolled-back transaction). */
     /** Posted journals with subledger lines that have no open item yet (what backfill() would process). */
     public function pendingBackfill(): int
     {
@@ -286,6 +285,7 @@ class OpenItemService
         return $query;
     }
 
+    /** $chunked: one transaction per 200 journals (a dry run wraps everything in one rolled-back transaction). */
     protected function runBackfill(?string $from, ?string $to, bool $chunked): array
     {
         $journals = 0;

@@ -59,6 +59,7 @@ return [
         'summary' => ':journals jurnal, :items pos terbuka dibuat, :allocations alokasi, :unmatched pos belum lunas/belum dicocokkan.',
         'dry_run' => '(uji coba: tidak ada yang disimpan)',
         'install_skipped' => ':count jurnal terposting belum punya pos terbuka (batas instalasi :limit): jalankan backfill terpisah, misalnya di luar jam kerja.',
+        'install_skipped_option' => 'Backfill pos terbuka dilewati (--skip-backfill): jalankan nanti dengan',
     ],
     'doctor' => [
         'title' => 'Subbuku besar piutang/utang vs akun kontrol',

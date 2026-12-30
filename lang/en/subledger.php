@@ -59,6 +59,7 @@ return [
         'summary' => ':journals journals, :items open items created, :allocations allocations, :unmatched items still open/unmatched.',
         'dry_run' => '(dry run: nothing saved)',
         'install_skipped' => ':count posted journals have no open items yet (install limit :limit): run the backfill separately, e.g. off-hours.',
+        'install_skipped_option' => 'Open-item backfill skipped (--skip-backfill): run it later with',
     ],
     'doctor' => [
         'title' => 'Receivable/payable subledger vs control account',

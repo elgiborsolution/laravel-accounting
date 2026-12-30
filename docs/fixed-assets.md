@@ -38,8 +38,9 @@ later role re-mapping never splits an asset's balances. A category's asset / acc
 
 The two new roles are optional (not required: the doctor does not flag them) and map to template accounts 1205 Aset
 Takberwujud and 1206 Akumulasi Amortisasi Aset Takberwujud in every template. Existing 5.0 ledgers get them with
-`php artisan accounting:coa:seed` (insert-missing) or `PUT account-roles/{role}`; 4.x charts have no intangible
-accounts, so map them yourself before registering intangibles. Gains and losses keep the two 5.0 roles (pendapatan
+`php artisan accounting:install` (as in UPGRADE.md; also syncs permissions) or `accounting:coa:seed` (both
+insert-missing), or map them with `PUT account-roles/{role}`; 4.x charts have no intangible accounts and
+`accounting:coa:migrate` does not add them, so map them yourself before registering intangibles. Gains and losses keep the two 5.0 roles (pendapatan
 lain-lain vs beban lain-lain under SAK) instead of a single combined role.
 
 Use one category per asset class with its own accounts, e.g. Kendaraan: asset 120103 Kendaraan, accumulated 120203

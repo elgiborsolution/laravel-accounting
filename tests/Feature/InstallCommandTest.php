@@ -145,7 +145,7 @@ class InstallCommandTest extends TestCase
         \Illuminate\Support\Facades\DB::table('acc_open_items')->delete();   // a journal posted before 5.1
         $items = fn () => \ESolution\LaravelAccounting\Models\Subledger\OpenItem::query()->count();
 
-        $this->artisan('accounting:install', $flags + ['--skip-backfill' => true])->assertSuccessful();
+        $this->artisan('accounting:install', $flags + ['--skip-backfill' => true])->expectsOutputToContain('Backfill pos terbuka dilewati')->assertSuccessful();
         $this->assertSame(0, $items());
 
         config(['accounting.subledger.install_backfill_limit' => 0]);

@@ -11,7 +11,7 @@ php artisan accounting:install                           # idempotent: config, m
 php artisan accounting:doctor                            # exit 1 = errors to fix; --json, --tenant=, --deep
 ```
 
-- `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --force]`;
+- `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --skip-backfill --force]`;
   interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl:
   `--tenants` runs `tenants:migrate`. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
   map their roles with `accounting:coa:migrate`); returns the doctor's code.
@@ -89,7 +89,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException`, `BudgetConflictException`, `BudgetNotEditableException`, `FxRevaluationOutdatedException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException`, `ExchangeRateNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
@@ -186,7 +186,9 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
 - `money`: `scale` for bcmath math (2, matches `decimal(18,2)` columns).
-- `exports` (5.1): `taxpayer` {name, npwp, nitku, entities.<id>} (Coretax TIN, XLSX/PDF header), `coretax.defaults.<form>`
+- `exports` (5.1): `taxpayer` {name, npwp, nitku, entities.<id>} (Coretax TIN, XLSX/PDF header; single-tenant only),
+  `tenants.<tenant key>` (same shape; multi-tenant reads only this, never the global taxpayer: fail closed; with
+  `entities` the entity_id is required; better bind your own `Contracts\TaxExportDataProvider`), `coretax.defaults.<form>`
   (per-line extra fields), `xlsx_max_rows`, `pdf_max_rows`.
 - `removed_env`: names of removed env vars still set (read by `LegacyConfig`; do not edit).
 - Removed in 4.0: `route`, `tenancy` (customized values throw `LegacyConfigException`, see UPGRADE.md). Tenancy and the
