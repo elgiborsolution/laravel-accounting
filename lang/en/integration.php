@@ -84,6 +84,10 @@ return [
         ],
         'tenancy' => [
             'title' => 'Tenancy mode vs schema',
+            'mode_missing' => [
+                'message' => 'The published config/accounting.php has no tenancy.mode (3.x/4.x tenancy block); connection mode is assumed.',
+                'hint' => "Add 'mode' => env('ACCOUNTING_TENANCY_MODE', 'connection') to the tenancy block of config/accounting.php (see UPGRADE.md), or republish with accounting:install --force.",
+            ],
             'connection_stamped' => [
                 'message' => 'Connection mode, but some rows carry a tenant_id (data from column mode).',
                 'hint' => 'Set ACCOUNTING_TENANCY_MODE=column, or clear tenant_id if the data belongs to this database.',

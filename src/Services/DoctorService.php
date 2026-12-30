@@ -109,7 +109,9 @@ class DoctorService
             $stamped = Account::query()->where(AccountingTenancy::COLUMN, '!=', '')->exists()
                 || JournalEntry::query()->where(AccountingTenancy::COLUMN, '!=', '')->exists();
 
-            $this->add('tenancy', $stamped ? 'warning' : 'ok', [], [], $stamped ? 'connection_stamped' : null);
+            // A config published by 3.x/4.x keeps its own tenancy block without `mode` (connection is assumed).
+            $modeMissing = config('accounting.tenancy.mode') === null;
+            $this->add('tenancy', $stamped || $modeMissing ? 'warning' : 'ok', [], [], $stamped ? 'connection_stamped' : ($modeMissing ? 'mode_missing' : null));
 
             return true;
         }

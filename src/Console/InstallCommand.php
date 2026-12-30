@@ -42,12 +42,13 @@ class InstallCommand extends Command
         $env = [];
         $choices = [];
         foreach ([
-            'industry' => [CoaTemplate::INDUSTRIES, 'accounting.coa.industry', 'ACCOUNTING_COA_INDUSTRY'],
-            'entity' => [CoaTemplate::ENTITIES, 'accounting.coa.entity', 'ACCOUNTING_COA_ENTITY'],
-            'tier' => [CoaTemplate::TIERS, 'accounting.coa.tier', 'ACCOUNTING_COA_TIER'],
-            'tenancy' => [self::TENANCY_MODES, 'accounting.tenancy.mode', 'ACCOUNTING_TENANCY_MODE'],
-        ] as $option => [$allowed, $configKey, $envKey]) {
-            $current = (string) config($configKey);
+            'industry' => [CoaTemplate::INDUSTRIES, 'accounting.coa.industry', 'ACCOUNTING_COA_INDUSTRY', 'dagang'],
+            'entity' => [CoaTemplate::ENTITIES, 'accounting.coa.entity', 'ACCOUNTING_COA_ENTITY', 'pt'],
+            'tier' => [CoaTemplate::TIERS, 'accounting.coa.tier', 'ACCOUNTING_COA_TIER', 'sak_ep'],
+            'tenancy' => [self::TENANCY_MODES, 'accounting.tenancy.mode', 'ACCOUNTING_TENANCY_MODE', 'connection'],
+        ] as $option => [$allowed, $configKey, $envKey, $default]) {
+            // A config published by 3.x/4.x replaces whole blocks (tenancy without mode, no coa): use the package default.
+            $current = (string) (config($configKey) ?: $default);
             $value = $this->option($option) ?? ($this->input->isInteractive()
                 ? $this->choice(Trans::get('integration.install.choose_'.$option), $allowed, in_array($current, $allowed, true) ? $current : $allowed[0])
                 : $current);

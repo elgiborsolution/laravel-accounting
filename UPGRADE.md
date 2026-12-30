@@ -166,6 +166,8 @@ Republish (`php artisan accounting:install --force`) or edit your `config/accoun
 `tenancy.require_gate` false) and a set `ACCOUNTING_TENANCY_REQUIRE_GATE` throw `LegacyConfigException` until they
 are moved (HTTP, queue workers, scheduled commands, `route:cache`, `config:cache`, `migrate`); only maintenance commands
 (`package:discover`, `vendor:publish`, `config:clear`, `accounting:install`, ...) warn. An untouched 3.x file is inert.
+Such a kept block has no `mode`: the package then runs in `connection` mode (as 4.x), `accounting:install` uses
+`connection`, and `accounting:doctor` warns until `'mode' => env('ACCOUNTING_TENANCY_MODE', 'connection')` is added.
 A config whose `routes` array has no `prefix` throws as well (no route table is cached without the package routes).
 
 ### Tenancy

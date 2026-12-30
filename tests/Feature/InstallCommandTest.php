@@ -103,6 +103,17 @@ class InstallCommandTest extends TestCase
         $this->assertNotNull(Service::query()->where('service_code', 'TAX_SALES_PPN')->first(), 'TAX_* services are added without template accounts.');
     }
 
+    public function test_a_published_3x_4x_tenancy_block_without_mode_falls_back_to_connection(): void
+    {
+        // An app config published by 3.x/4.x replaces the whole tenancy block: gate keys, no `mode`.
+        config()->set('accounting.tenancy', ['gate' => null, 'require_gate' => false]);
+
+        $this->artisan('accounting:install', ['--no-interaction' => true])->assertSuccessful();
+
+        $this->assertGreaterThan(0, Account::query()->whereNotNull('template_key')->count());
+        $this->assertNull(Account::query()->where('tenant_id', '!=', '')->first(), 'Connection mode: rows are not stamped.');
+    }
+
     public function test_invalid_choice_is_refused(): void
     {
         $this->artisan('accounting:install', ['--industry' => 'tambang', '--no-interaction' => true])->assertFailed();

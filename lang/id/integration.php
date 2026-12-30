@@ -84,6 +84,10 @@ return [
         ],
         'tenancy' => [
             'title' => 'Mode tenancy vs skema',
+            'mode_missing' => [
+                'message' => 'config/accounting.php yang dipublikasikan tidak punya tenancy.mode (blok tenancy versi 3.x/4.x); mode connection dipakai.',
+                'hint' => "Tambahkan 'mode' => env('ACCOUNTING_TENANCY_MODE', 'connection') ke blok tenancy di config/accounting.php (lihat UPGRADE.md), atau publikasikan ulang dengan accounting:install --force.",
+            ],
             'connection_stamped' => [
                 'message' => 'Mode connection, tetapi ada baris dengan tenant_id terisi (data dari mode column).',
                 'hint' => 'Setel ACCOUNTING_TENANCY_MODE=column, atau bersihkan tenant_id bila data memang milik database ini.',

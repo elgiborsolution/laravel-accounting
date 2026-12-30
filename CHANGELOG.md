@@ -67,6 +67,8 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - A caller-chosen `source_type` `YEAR_END_CLOSING` hid revenue from profit and loss.
 - 4.x reversed journals are marked `reversed` by migration.
 - Journal search no longer escapes the status / date filters (OR conditions grouped).
+- A published 3.x/4.x `tenancy` block without `mode` no longer breaks `accounting:install --no-interaction` (falls
+  back to `connection`); the doctor warns about the missing `tenancy.mode`.
 - Balance queries use plain date ranges (no `strftime` / `YEAR()` on `trx_date`); the last day of a range is included
   on SQLite.
 - Re-posting an already posted journal in a closed month returns it instead of failing.

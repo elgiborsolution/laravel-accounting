@@ -115,6 +115,16 @@ class DoctorTest extends TestCase
         $this->assertSame('warning', $this->finding('tenancy')['severity']);
     }
 
+    public function test_published_config_without_tenancy_mode_is_a_warning(): void
+    {
+        $this->install();
+        config()->set('accounting.tenancy', ['gate' => null, 'require_gate' => false]);
+
+        $tenancy = $this->finding('tenancy');
+        $this->assertSame('warning', $tenancy['severity']);
+        $this->assertStringContainsString('tenancy.mode', $tenancy['message']);
+    }
+
     public function test_tenancy_column_mode_without_tenant_skips_tenant_checks(): void
     {
         config(['accounting.tenancy.mode' => 'column']);
