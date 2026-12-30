@@ -24,6 +24,8 @@ return [
     'akun_kliring' => 'Clearing Account',
     'aset_tetap' => 'Fixed Assets',
     'akumulasi_penyusutan' => 'Accumulated Depreciation',
+    'aset_takberwujud' => 'Intangible Assets',
+    'akumulasi_amortisasi' => 'Accumulated Amortisation',
     'aset_pajak_tangguhan' => 'Deferred Tax Assets',
     'utang_usaha' => 'Trade Payables',
     'utang_lain_lain' => 'Other Payables',

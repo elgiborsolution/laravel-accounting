@@ -9,6 +9,8 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FixedAssetCategoryController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FixedAssetController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
@@ -64,6 +66,21 @@ $defineRoutes = function (bool $tenant) use ($can) {
 
     // Opening balances (saldo awal, 5.0 G4)
     Route::post($prefix.'opening-balances', [OpeningBalanceController::class, 'store'])->name($name('opening-balances.store'))->middleware($can('opening_balances.create'));
+
+    // Fixed assets (5.1 G5a): categories, register, monthly depreciation run, disposal, Daftar Aset Tetap
+    Route::get($prefix.'fixed-asset-categories', [FixedAssetCategoryController::class, 'index'])->name($name('fixed-asset-categories.index'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-asset-categories', [FixedAssetCategoryController::class, 'store'])->name($name('fixed-asset-categories.store'))->middleware($can('fixed_assets.create'));
+    Route::get($prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'show'])->name($name('fixed-asset-categories.show'))->middleware($can('fixed_assets.view'));
+    Route::match(['put', 'patch'], $prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'update'])->name($name('fixed-asset-categories.update'))->middleware($can('fixed_assets.edit'));
+    Route::delete($prefix.'fixed-asset-categories/{id}', [FixedAssetCategoryController::class, 'destroy'])->name($name('fixed-asset-categories.destroy'))->middleware($can('fixed_assets.delete'));
+    Route::get($prefix.'fixed-assets/register', [FixedAssetController::class, 'register'])->name($name('fixed-assets.register'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-assets/depreciate', [FixedAssetController::class, 'depreciate'])->name($name('fixed-assets.depreciate'))->middleware($can('fixed_assets.depreciate'));
+    Route::get($prefix.'fixed-assets', [FixedAssetController::class, 'index'])->name($name('fixed-assets.index'))->middleware($can('fixed_assets.view'));
+    Route::post($prefix.'fixed-assets', [FixedAssetController::class, 'store'])->name($name('fixed-assets.store'))->middleware($can('fixed_assets.create'));
+    Route::get($prefix.'fixed-assets/{id}', [FixedAssetController::class, 'show'])->name($name('fixed-assets.show'))->middleware($can('fixed_assets.view'));
+    Route::match(['put', 'patch'], $prefix.'fixed-assets/{id}', [FixedAssetController::class, 'update'])->name($name('fixed-assets.update'))->middleware($can('fixed_assets.edit'));
+    Route::delete($prefix.'fixed-assets/{id}', [FixedAssetController::class, 'destroy'])->name($name('fixed-assets.destroy'))->middleware($can('fixed_assets.delete'));
+    Route::post($prefix.'fixed-assets/{id}/dispose', [FixedAssetController::class, 'dispose'])->name($name('fixed-assets.dispose'))->middleware($can('fixed_assets.dispose'));
 
     // Fiscal periods (months)
     Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));

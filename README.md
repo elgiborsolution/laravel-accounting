@@ -10,7 +10,7 @@ journals, reversals, month and year-end closing, SAK statements, Indonesian tax,
 import and a permission-guarded JSON API. Money is bcmath decimal strings, never float.*
 
 Further reading: [docs/coa.md](docs/coa.md) (chart of accounts, roles, statements), [docs/tax.md](docs/tax.md) (tax),
-[docs/adoption.md](docs/adoption.md) (moving an existing app onto the package), [docs/reference.md](docs/reference.md)
+[docs/adoption.md](docs/adoption.md) (moving an existing app onto the package), [docs/fixed-assets.md](docs/fixed-assets.md) (aset tetap), [docs/reference.md](docs/reference.md)
 (PHP API and HTTP samples), [docs/openapi.json](docs/openapi.json) (every route), [AGENTS.md](AGENTS.md) (rules for
 coding agents), [UPGRADE.md](UPGRADE.md), [CHANGELOG.md](CHANGELOG.md).
 
@@ -111,6 +111,7 @@ Everything lives in [`config/accounting.php`](config/accounting.php); no env key
 | `tax.rounding`, `tax.ppn_umum_kode_transaksi` | `ACCOUNTING_TAX_ROUNDING`, `ACCOUNTING_TAX_PPN_KODE` | `half_up`, `04` | See [docs/tax.md](docs/tax.md) |
 | `opening_balance.difference_role` | `ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE` | null | Role absorbing an unbalanced opening balance (e.g. `ekuitas_saldo_awal`); null refuses it |
 | `legacy_sources` | | `[]` | Named database sources for `accounting:import-legacy` ([docs/adoption.md](docs/adoption.md)) |
+| `fixed_assets.commercial_convention` | `ACCOUNTING_FIXED_ASSETS_CONVENTION` | `full_month` | First month of commercial depreciation: `full_month`, `next_month`, `mid_month` ([docs/fixed-assets.md](docs/fixed-assets.md)) |
 | `statements.max_per_page` | `ACCOUNTING_STATEMENTS_MAX_PER_PAGE` | 500 | Cap for Buku Besar / Jurnal Umum |
 | `routes.enabled`, `.prefix`, `.middleware`, `.authorize` | `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE` | true, `api/accounting`, `['api', 'auth:api']`, true | API routes; `authorize` adds `can:<permission>` |
 | `permissions` | | see below | Ability name per route, renamable |
@@ -169,6 +170,12 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code or new version |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Edit a code without tax lines |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for CSV) | Laporan pajak |
+| GET | `fixed-asset-categories`, `fixed-asset-categories/{id}`, `fixed-assets`, `fixed-assets/{id}` (Kartu Aset), `fixed-assets/register` (Daftar Aset Tetap) | `Accounting.FixedAssets.View` | Aset tetap (5.1) |
+| POST | `fixed-asset-categories`, `fixed-assets` | `Accounting.FixedAssets.Create` | Create |
+| PUT/PATCH | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Edit` | Update |
+| DELETE | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Delete` | Delete (unused only) |
+| POST | `fixed-assets/depreciate` | `Accounting.FixedAssets.Depreciate` | Penyusutan bulanan |
+| POST | `fixed-assets/{id}/dispose` | `Accounting.FixedAssets.Dispose` | Penjualan / penghapusan aset |
 | GET | `budgets`, `budgets/{id}`, `budgets/{id}/report`, `budgets/{id}/export` | `Accounting.Budgets.View` | Anggaran, Laporan Anggaran vs Realisasi (5.1) |
 | POST | `budgets`, `budgets/copy` | `Accounting.Budgets.Create` | New draft / copy from budget or actuals |
 | PUT/PATCH | `budgets/{id}`, PUT `budgets/{id}/lines`, POST `budgets/{id}/import` | `Accounting.Budgets.Edit` | Edit a draft |
@@ -433,6 +440,20 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 - [docs/tax.md](docs/tax.md): tax codes, tax lines, calculator (`Accounting::tax()`), posting templates
   (`Accounting::taxPosting()`), PPN/PPh reports (`Accounting::taxReports()`).
 
+### Aset tetap (fixed assets)
+
+Since 5.1, `Accounting::fixedAssets()`: asset categories and register, commercial depreciation (garis lurus, saldo
+menurun) and fiscal depreciation per PMK 72/2023 groups, a monthly run posting through the account roles
+(`beban_penyusutan` / `akumulasi_penyusutan`, `beban_amortisasi` / `akumulasi_amortisasi`), idempotent per asset and
+period, disposal with laba/rugi pelepasan aset tetap, Daftar Aset Tetap, Kartu Aset and the commercial vs fiscal book
+value per asset (deferred-tax feed, beda waktu in the fiscal reconciliation).
+
+```bash
+php artisan accounting:depreciate --period=2026-03 --dry-run
+```
+
+Details: [docs/fixed-assets.md](docs/fixed-assets.md).
+
 ### Errors
 
 Domain errors render as `{"status", "message", "code", "errors": null, "data": null}`:
@@ -449,7 +470,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
 
 ## Events
 

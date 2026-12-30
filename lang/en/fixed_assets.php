@@ -1,0 +1,66 @@
+<?php
+
+// Fixed assets and intangible assets (5.1 G5a, docs/fixed-assets.md).
+return [
+    'fiscal_groups' => [
+        'bukan_bangunan_1' => 'Non-building Tangible Assets Group 1',
+        'bukan_bangunan_2' => 'Non-building Tangible Assets Group 2',
+        'bukan_bangunan_3' => 'Non-building Tangible Assets Group 3',
+        'bukan_bangunan_4' => 'Non-building Tangible Assets Group 4',
+        'bangunan_permanen' => 'Permanent Buildings',
+        'bangunan_tidak_permanen' => 'Non-permanent Buildings',
+        'tanah' => 'Land (not depreciated)',
+        'takberwujud_1' => 'Intangible Assets Group 1',
+        'takberwujud_2' => 'Intangible Assets Group 2',
+        'takberwujud_3' => 'Intangible Assets Group 3',
+        'takberwujud_4' => 'Intangible Assets Group 4',
+    ],
+    'methods' => [
+        'straight_line' => 'Straight-line',
+        'declining_balance' => 'Declining Balance',
+        'none' => 'Not Depreciated',
+    ],
+    'elements' => ['asset' => 'asset', 'expense' => 'expense'],
+    'reports' => [
+        'register' => 'Fixed Asset Register',
+        'card' => 'Asset Card',
+        'timing_difference' => 'Timing Difference of Fiscal Depreciation and Amortisation',
+    ],
+    'journal' => [
+        'depreciation' => 'Depreciation and amortisation for :period',
+        'depreciation_line' => 'Depreciation :code :name for :period',
+        'amortisation_line' => 'Amortisation :code :name for :period',
+        'disposal_sale' => 'Sale of asset :code :name',
+        'disposal_write_off' => 'Write-off of asset :code :name',
+    ],
+    'validation' => [
+        'period' => 'The period must be YYYY-MM.',
+        'life_required' => 'The useful life (months) is required for this depreciation method.',
+        'fiscal_method' => ':group may only be depreciated straight-line.',
+        'fiscal_life' => 'A longer fiscal useful life is only allowed for permanent buildings or group 4 intangibles, straight-line, and must exceed :months months.',
+        'residual' => 'The residual value must be less than the acquisition cost.',
+        'opening_period' => 'The opening-balance period cannot be before the acquisition month.',
+        'land_method' => 'Land is not depreciated: the commercial method must be none.',
+        'account_type' => 'The account must be a postable :type account.',
+        'category_in_use' => 'The category is still used by assets.',
+        'asset_in_use' => 'An asset that has been depreciated or disposed cannot be deleted.',
+        'already_disposed' => 'The asset has already been disposed.',
+        'disposal_before_acquisition' => 'The disposal date cannot be before the acquisition date.',
+        'posted_after_disposal' => 'Depreciation for :period is posted: reverse the depreciation journals after the disposal date first.',
+        'depreciation_missing' => 'Depreciation for :period is not posted: run the depreciation up to the month before the disposal.',
+        'proceeds_account' => 'The proceeds account is required when there are sale proceeds.',
+    ],
+    'errors' => [
+        'locked' => 'The asset has been depreciated or disposed: :field cannot change (a change in useful-life estimate is not supported yet).',
+        'category_accounts_locked' => 'The category asset and accumulated accounts cannot change while assets of this category are depreciated (incl. opening balance) or disposed.',
+        'concurrent_run' => 'Depreciation for :period is being run by another process; try again.',
+        'reverse_disposed' => 'Asset :code is disposed: reverse its disposal journal before reversing the depreciation journal.',
+    ],
+    'command' => [
+        'dry_run' => 'Dry run (nothing posted).',
+        'posted' => ':count journal(s) posted, total :total.',
+        'nothing' => 'No depreciation due for :period.',
+        'columns' => ['code' => 'Code', 'name' => 'Asset', 'kind' => 'Kind', 'amount' => 'Amount'],
+        'kinds' => ['depreciation' => 'Depreciation', 'amortisation' => 'Amortisation'],
+    ],
+];
