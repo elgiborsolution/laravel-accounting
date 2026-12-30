@@ -15,7 +15,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 
 /**
- * One-command setup, safe to re-run: publish config, migrate, seed the CoA template + account roles + services +
+ * One-command setup, safe to re-run: publish config, migrate (database per tenant: tenants:migrate when confirmed or
+ * --tenants/--tenant, central skipped unless --central; --no-migrate skips both), seed the CoA template + account roles + services +
  * tax codes (insert-missing), sync permissions (laravel-authentication), run the doctor, print next steps.
  * Exit code = the doctor's (1 when it finds errors).
  */
@@ -33,7 +34,9 @@ class InstallCommand extends Command
         {--tenancy= : connection (database per tenant / single tenant) | column (shared database, tenant_id)}
         {--locale= : id | en (names of the seeded accounts; default accounting.default_language)}
         {--tenant= : Tenant to seed and check (column mode, or a stancl/tenancy tenant)}
-        {--tenants : Database per tenant (stancl/tenancy): run tenants:migrate with the package migrations}
+        {--tenants : Database per tenant (stancl/tenancy): run tenants:migrate with the package migrations without asking}
+        {--central : Database per tenant: also run migrate on the central database (skipped by default)}
+        {--no-migrate : Do not run any migration}
         {--skip-backfill : Do not create AR/AP open items for already posted journals (run accounting:open-items:backfill later)}
         {--force : Overwrite already published files}';
 
@@ -74,16 +77,38 @@ class InstallCommand extends Command
             array_map(fn ($line) => $this->line('  '.$line), $env);
         }
 
-        $this->call('migrate', ['--force' => true]);
         $tenant = $this->option('tenant');
         $stancl = $choices['tenancy'] === 'connection' && $this->usesStancl();
+        // 5.1.2: database per tenant migrates the tenants, not the central database (acc_* tables belong to tenants).
+        $perTenant = $choices['tenancy'] === 'connection' && ($stancl || $this->option('tenants'));
+        $migrate = ! $this->option('no-migrate');
 
-        if ($stancl) {
+        if ($migrate && (! $perTenant || $this->option('central'))) {
+            $this->call('migrate', ['--force' => true]);
+        }
+
+        $hasTenant = $tenant !== null && $tenant !== '';
+        if ($migrate && $perTenant) {
             $path = 'vendor/elgibor-solution/laravel-accounting/database/migrations/accounting';
-            $this->warn(Trans::get('integration.install.stancl'));
-            $this->line("  php artisan tenants:migrate --path={$path}");
-            if ($this->getApplication()?->has('tenants:migrate') && ($this->option('tenants') || ($this->input->isInteractive() && $this->confirm(Trans::get('integration.install.run_tenants_migrate'))))) {
-                $this->call('tenants:migrate', ['--path' => [realpath(__DIR__.'/../../database/migrations/accounting')], '--realpath' => true, '--force' => true]);
+            // Explicit --tenants / --tenant runs it; interactive asks (default yes); --no-interaction only prints it.
+            $run = $this->getApplication()?->has('tenants:migrate') && ($this->option('tenants') || $hasTenant
+                || ($this->input->isInteractive() && $this->confirm(Trans::get('integration.install.run_tenants_migrate'), true)));
+            if ($run) {
+                $this->info(Trans::get('integration.install.tenants_migrate'));
+                $code = $this->call('tenants:migrate', array_filter([
+                    '--path' => [realpath(__DIR__.'/../../database/migrations/accounting')],
+                    '--realpath' => true,
+                    '--force' => true,
+                    '--tenants' => $hasTenant ? [$tenant] : null,
+                ]));
+                if ($code !== self::SUCCESS) {
+                    $this->error(Trans::get('integration.install.tenants_migrate_failed', ['code' => $code]));
+
+                    return self::FAILURE;
+                }
+            } else {
+                $this->warn(Trans::get('integration.install.stancl'));
+                $this->line("  php artisan tenants:migrate --path={$path} --realpath");
             }
         }
 
@@ -111,7 +136,14 @@ class InstallCommand extends Command
 
         $this->syncPermissions();
 
-        $doctor = $this->call('accounting:doctor', array_filter(['--tenant' => $tenant]));
+        // Database per tenant without --tenant: the central database has no acc_* tables to check.
+        if ($perTenant && ! $hasTenant) {
+            $this->warn(Trans::get('integration.install.doctor_per_tenant'));
+            $this->line('  php artisan accounting:doctor --tenant=<id>');
+            $doctor = self::SUCCESS;
+        } else {
+            $doctor = $this->call('accounting:doctor', array_filter(['--tenant' => $tenant]));
+        }
 
         $this->newLine();
         $this->info(Trans::get('integration.install.next_steps'));

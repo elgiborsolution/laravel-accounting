@@ -245,7 +245,9 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\ExportReportCommand::class,
             ]);
 
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
+            if (config('accounting.migrations.autoload', true)) {
+                $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
+            }
 
             // Publish configuration
             $this->publishes([

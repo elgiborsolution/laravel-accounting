@@ -23,6 +23,36 @@ All notable changes to this project are documented here. The format is based on
   `AccountRole` saves.
   *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
 
+## [5.1.2] - 2026-12-30
+
+### Changed
+- `accounting:install` pada database per tenant (stancl/tenancy, mode `connection`) tidak lagi menjalankan `migrate`
+  pusat yang membuat tabel `acc_*` di database pusat. `tenants:migrate` dengan jalur migrasi paket dijalankan dengan
+  `--tenants` / `--tenant=` (hanya tenant itu), atau setelah konfirmasi (bawaan ya) bila interaktif; dengan
+  `--no-interaction` tanpa opsi itu perintahnya hanya dicetak. Kegagalan `tenants:migrate` menghentikan instalasi.
+  Tanpa `--tenant=` doctor dilewati (database pusat tak punya tabel `acc_*`) dan `accounting:doctor --tenant=<id>`
+  dicetak. Opsi baru `--central` (ikut memigrasi pusat) dan `--no-migrate`. With stancl the installer migrates the
+  tenants (flag or confirmation) instead of the central database, stops when `tenants:migrate` fails, and skips the
+  central doctor without `--tenant=`; new `--central` and `--no-migrate`.
+- Konfigurasi baru `accounting.migrations.autoload` (env `ACCOUNTING_MIGRATIONS_AUTOLOAD`, bawaan `true`): `false`
+  berhenti mendaftarkan migrasi paket di jalur `migrate` bawaan, sehingga `migrate` pusat tidak menampilkan migrasi
+  `acc_*` sebagai pending. New config to stop autoloading the package migrations (default true, unchanged).
+
+### Deprecated
+- `ClosingService::journalTableRaw()` / `journalDetailTableRaw()` (protected, tidak dipakai lagi; nama mentah sudah ber-prefix,
+  jangan diteruskan ke `wrapTable()`). No longer used internally; kept for subclasses.
+
+### Fixed
+- Prefix tabel koneksi (mis. `'prefix' => 'es_'`, stancl / Financia) kini dihormati oleh semua SQL mentah: kontrol
+  subledger (`SubledgerReportService::controlDifferences()`, cek doctor `subledger_control` yang crash di tenant
+  ber-prefix begitu peran AR/AP dipetakan), saldo buku rekonsiliasi bank (`BankReconciliationService::bookBalance()`),
+  validasi/aktivitas tutup bulan (`ClosingService::closeMonth()`, sebelumnya prefix ganda) dan umur piutang/utang,
+  laporan per tanggal (`SubledgerReportService::openAt()`, alias subquery). Raw SQL now honours the connection table
+  prefix (subledger control check, bank reconciliation book balance, month close, aging / as-of reports). CI runs the
+  full suite with `ACCOUNTING_TEST_PREFIX=es_` on SQLite, MySQL and PostgreSQL.
+- Dokumentasi / docs: `docs/adoption.md` bagian "DB-per-tenant (stancl)" (hak `TRIGGER` + `SUPER` atau
+  `log_bin_trust_function_creators=1` di MySQL dengan binlog, langkah pasang per tenant, dukungan prefix).
+
 ## [5.1.1] - 2026-12-30
 
 ### Fixed
