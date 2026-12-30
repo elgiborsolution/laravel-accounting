@@ -185,6 +185,41 @@ class JournalGuardTest extends TestCase
         \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->once();
     }
 
+    public function test_http_and_cli_reopen_without_reason_honour_a_reopen_month_override(): void
+    {
+        $calls = new \ArrayObject;
+        $this->app->instance(ClosingService::class, new class($calls, app(\ESolution\LaravelAccounting\Repositories\AccountCategoryRepository::class), app(\ESolution\LaravelAccounting\Support\AccountingTableResolver::class)) extends ClosingService
+        {
+            public function __construct(private \ArrayObject $calls, ...$args)
+            {
+                parent::__construct(...$args);
+            }
+
+            public function reopenMonth($year, $month, $userId = null)
+            {
+                $this->calls[] = "{$year}-{$month}";
+
+                return parent::reopenMonth($year, $month, $userId);
+            }
+        });
+        $closing = app(ClosingService::class);
+
+        $closing->closeMonth(2026, 3);
+        $this->postJson('/api/accounting/periods/2026/3/reopen')->assertOk();
+        $closing->closeMonth(2026, 3);
+        $this->artisan('accounting:close-month', ['year' => 2026, 'month' => 3, '--reopen' => true])->assertSuccessful();
+        $closing->closeMonth(2026, 3);
+        $closing->reopenMonthWithReason(2026, 3, null, '  ');
+        $this->assertSame(['2026-3', '2026-3', '2026-3'], $calls->getArrayCopy());
+
+        // With a reason: recorded through reopenMonthWithReason(), not the override.
+        $closing->closeMonth(2026, 3);
+        $this->postJson('/api/accounting/periods/2026/3/reopen', ['reason' => 'koreksi'])->assertOk();
+        $this->assertCount(3, $calls);
+        $this->assertSame(4, PeriodReopenHistory::query()->count());
+        $this->assertSame(['koreksi'], PeriodReopenHistory::query()->whereNotNull('reason')->pluck('reason')->all());
+    }
+
     public function test_failed_reopen_leaves_no_history(): void
     {
         $closing = app(ClosingService::class);

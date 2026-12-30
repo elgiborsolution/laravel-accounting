@@ -20,8 +20,8 @@ No breaking change to the PHP API or the routes (existing signatures unchanged).
 Behaviour notes:
 - `ClosingService::reopenMonth($year, $month, $userId = null)` keeps its signature and records a history row without a
   reason; the new `reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` adds the reason (the API
-  and `accounting:close-month --reopen` use it). A subclass overriding `reopenMonth()` is no longer called by the API
-  and CLI reopen: override `reopenMonthWithReason()` instead.
+  and `accounting:close-month --reopen` use it when a reason is given; without one they, and
+  `reopenMonthWithReason()` itself, call `reopenMonth()`, so a subclass override of it keeps running).
 - `JournalService` calls tagged `Contracts\JournalGuard`s; with none registered nothing changes.
 - The doctor reports one more finding (`closing_runs`), `ok` unless a closing run has failed tenants or tenants stuck
   in `running` longer than `closing_runs.stale_after_minutes`.

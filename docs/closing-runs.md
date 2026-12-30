@@ -161,8 +161,9 @@ If the table is not migrated yet in that tenant, the reopen still succeeds and o
 - CLI: `php artisan accounting:close-month 2026 3 --reopen --reason="Faktur pemasok terlambat"`.
 - PHP: `app(ClosingService::class)->reopenHistory(2026, 3)`.
 
-`reason` is optional for 5.1 compatibility; require it in your own UI or policy if you need it. Override
-`reopenMonthWithReason()` (not `reopenMonth()`) to customise reopening: the API and CLI call it.
+`reason` is optional for 5.1 compatibility; require it in your own UI or policy if you need it. Without a reason
+the API, CLI and `reopenMonthWithReason()` call `reopenMonth()` (a 5.1 override keeps working); with a reason they call
+`reopenMonthWithReason()`, so override both to customise every reopen.
 
 ## JournalGuard
 

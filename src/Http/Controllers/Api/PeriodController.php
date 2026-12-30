@@ -58,7 +58,10 @@ class PeriodController extends BaseController
         $this->initializeTenantIfNeeded($tenantId);
 
         $validated = $request->validate(['reason' => 'nullable|string|max:1000']);
-        $period = app(ClosingService::class)->reopenMonthWithReason($year, $month, auth()->id(), $validated['reason'] ?? null);
+        $closing = app(ClosingService::class);
+        $reason = trim((string) ($validated['reason'] ?? ''));
+        // Without a reason the 5.1 entry point, so an app's reopenMonth() override still runs.
+        $period = $reason === '' ? $closing->reopenMonth($year, $month, auth()->id()) : $closing->reopenMonthWithReason($year, $month, auth()->id(), $reason);
 
         return $this->successResponse(Trans::get('messages.period_reopened'), $this->periodData($period));
     }

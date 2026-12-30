@@ -285,7 +285,7 @@ class ClosingService
      */
     public function reopenMonth($year, $month, $userId = null)
     {
-        return $this->reopenMonthWithReason($year, $month, $userId, null);
+        return $this->reopenMonthRecording($year, $month, $userId, null);
     }
 
     /**
@@ -295,6 +295,16 @@ class ClosingService
      * @throws PeriodStateException|FiscalYearClosedException
      */
     public function reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)
+    {
+        // No reason: reopenMonth(), so a subclass overriding it is still honoured.
+        if ($reason === null || trim($reason) === '') {
+            return $this->reopenMonth($year, $month, $userId);
+        }
+
+        return $this->reopenMonthRecording($year, $month, $userId, $reason);
+    }
+
+    protected function reopenMonthRecording($year, $month, $userId, ?string $reason)
     {
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId, $reason) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
