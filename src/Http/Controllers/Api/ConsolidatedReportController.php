@@ -153,7 +153,22 @@ class ConsolidatedReportController extends StatementController
             throw ValidationException::withMessages(['tenants' => [Trans::get('consolidation.incomplete_export')]]);
         }
 
-        return $this->respond($request, $report + ['statement' => $report['report'] ?? 'consolidated']);
+        return $this->respond($request, $this->withNotes($report) + ['statement' => $report['report'] ?? 'consolidated']);
+    }
+
+    /** Exports: conflict flags as a readable "Catatan" column on every row (JSON keeps the flags only). */
+    protected function withNotes(array $report): array
+    {
+        $rows = $report['rows'] ?? [];
+        if (! collect($rows)->contains(fn ($row) => isset($row['type_conflict']) || isset($row['name_conflict']))) {
+            return $report;
+        }
+        $report['rows'] = array_map(fn (array $row) => $row + ['catatan' => implode('; ', array_filter([
+            ! empty($row['type_conflict']) ? $this->label('notes.type_conflict') : null,
+            ! empty($row['name_conflict']) ? $this->label('notes.name_conflict') : null,
+        ]))], $rows);
+
+        return $report;
     }
 
     /** Captions: consolidation columns first (tenant, amounts, KPI names), then the statement columns. */

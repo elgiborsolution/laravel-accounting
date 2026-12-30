@@ -42,7 +42,12 @@ return [
         'laba_bersih' => 'Laba Bersih',
         'margin_laba_kotor' => 'Margin Laba Kotor (%)',
         'margin_laba_usaha' => 'Margin Laba Usaha (%)',
+        'catatan' => 'Catatan',
         'margin_laba_bersih' => 'Margin Laba Bersih (%)',
+    ],
+    'notes' => [
+        'type_conflict' => 'Jenis akun dengan kode/peran ini berbeda antar-tenant (baris dipisah)',
+        'name_conflict' => 'Nama akun berbeda antar-tenant',
     ],
     'attributes' => [
         'tenants' => 'daftar tenant',

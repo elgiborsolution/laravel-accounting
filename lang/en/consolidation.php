@@ -42,7 +42,12 @@ return [
         'laba_bersih' => 'Net Profit',
         'margin_laba_kotor' => 'Gross Margin (%)',
         'margin_laba_usaha' => 'Operating Margin (%)',
+        'catatan' => 'Note',
         'margin_laba_bersih' => 'Net Margin (%)',
+    ],
+    'notes' => [
+        'type_conflict' => 'The account type of this code/role differs between tenants (rows kept apart)',
+        'name_conflict' => 'The account name differs between tenants',
     ],
     'attributes' => [
         'tenants' => 'tenant list',

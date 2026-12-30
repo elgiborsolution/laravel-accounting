@@ -148,7 +148,9 @@ Rute pusat saja (tidak ada varian `{tenantId}/`); middleware `accounting.routes.
 Parameter bersama: `tenants[]` (opsional, maks `consolidation.max_tenants`), `group_by=code|role`, `tier`, filter
 dimensi `entity_id`, `branch_id`, `project_id`, `cost_center_id` (diterapkan di setiap tenant), `format=json|csv|xlsx|pdf`
 (CSV/XLSX/PDF juga memerlukan `Accounting.ConsolidatedReports.Export`), `allow_partial`. Kolom ekspor: satu kolom per
-tenant (`Tenant - <kunci> - Periode Berjalan`) dan `Jumlah Gabungan`.
+tenant (`Tenant - <kunci> - Periode Berjalan`) dan `Jumlah Gabungan`; bila ada baris dengan `type_conflict` /
+`name_conflict`, kolom **Catatan** menjelaskannya per baris (mis. "Jenis akun dengan kode/peran ini berbeda
+antar-tenant (baris dipisah)"), di CSV, XLSX dan PDF.
 
 ## Konfigurasi, cache dan skala
 

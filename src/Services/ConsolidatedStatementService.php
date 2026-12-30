@@ -7,9 +7,11 @@ use ESolution\LaravelAccounting\Contracts\TenantRunner;
 use ESolution\LaravelAccounting\Exceptions\AccountingException;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Support\AccountingCache;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -172,6 +174,20 @@ class ConsolidatedStatementService
     public function forget(?string $tenant = null): void
     {
         AccountingCache::flush([$tenant === null || $tenant === '' ? self::CACHE_TAG : self::CACHE_TAG.'_tenant_'.$tenant]);
+    }
+
+    /**
+     * Account / role save hook: forget the model's tenant (column: its tenant_id; connection: the initialized tenant),
+     * every tenant when none is known. Never throws: a maintenance save outside a tenant must not abort.
+     */
+    public function forgetFor(Model $model): void
+    {
+        try {
+            $tenant = AccountingTenancy::columnMode() ? (string) $model->getAttribute(AccountingTenancy::COLUMN) : AccountingTenancy::current();
+        } catch (Throwable) {
+            $tenant = null;
+        }
+        $this->forget($tenant === '' ? null : $tenant);
     }
 
     // ------------------------------------------------------------------ merging

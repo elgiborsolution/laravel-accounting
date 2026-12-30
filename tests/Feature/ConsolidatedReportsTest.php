@@ -260,4 +260,40 @@ class ConsolidatedReportsTest extends TestCase
         $this->assertNotSame('Penjualan Ban', $before);
         $this->assertSame('Penjualan Ban', $label());
     }
+
+    public function test_account_save_without_a_tenant_never_fails_and_clears_the_cache(): void
+    {
+        config(['accounting.consolidation.cache_ttl' => 3600]);
+        $service = app(ConsolidatedStatementService::class);
+        $this->assertSame('500.00', $service->profitOrLoss(['toko-a'], '2026-01-01', '2026-01-31')['totals']['total_pendapatan']['current']);
+
+        // A rename the hook did not see yet (events muted), then the saved event fired outside any tenant context
+        // (column mode, console/maintenance): the hook uses the row's tenant_id and never throws.
+        app(TenantResolver::class)->runAs('toko-a', fn () => Account::withoutEvents(fn () => Account::query()->where('code', '4101')->firstOrFail()->update(['name' => 'Penjualan Oli'])));
+        $this->assertNotSame('Penjualan Oli', collect($service->profitOrLoss(['toko-a'], '2026-01-01', '2026-01-31')['rows'])->firstWhere('code', '4101')['label']);
+        $service->forgetFor(Account::query()->withoutGlobalScopes()->where('tenant_id', 'toko-a')->where('code', '4101')->firstOrFail());
+        $this->assertSame('Penjualan Oli', collect($service->profitOrLoss(['toko-a'], '2026-01-01', '2026-01-31')['rows'])->firstWhere('code', '4101')['label']);
+        // A model without any tenant: clears every tenant instead of throwing.
+        $service->forgetFor(new Account);
+
+        $rows = $service->profitOrLoss(['toko-a'], '2026-01-01', '2026-01-31')['rows'];
+        $this->assertSame('Penjualan Oli', collect($rows)->firstWhere('code', '4101')['label']);
+    }
+
+    public function test_conflict_flags_appear_in_exports_as_a_note_column(): void
+    {
+        app(TenantResolver::class)->runAs('toko-b', fn () => Account::query()->where('code', '4101')->firstOrFail()->update(['name' => 'Penjualan Sparepart']));
+
+        $csv = $this->get('/api/accounting/consolidated/trial-balance?start_date=2026-01-01&end_date=2026-01-31&format=csv&tenants[]=toko-a&tenants[]=toko-b')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Catatan', $csv);
+        $this->assertStringContainsString('Nama akun berbeda antar-tenant', $csv);
+
+        $xlsx = $this->get('/api/accounting/consolidated/profit-or-loss?start_date=2026-01-01&end_date=2026-01-31&format=xlsx&tenants[]=toko-a&tenants[]=toko-b')->assertOk();
+        $file = tempnam(sys_get_temp_dir(), 'g7a');
+        file_put_contents($file, $xlsx->streamedContent());
+        $cells = json_encode(\PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet()->toArray());
+        unlink($file);
+        $this->assertStringContainsString('Catatan', $cells);
+        $this->assertStringContainsString('Nama akun berbeda antar-tenant', $cells);
+    }
 }
