@@ -25,4 +25,13 @@ final class Trans
 
         return is_string($value) ? $value : $key;
     }
+
+    /** Text stored in the ledger (journal descriptions): accounting.default_language at posting time. */
+    public static function persisted(string $key, array $replace = []): string
+    {
+        $locale = config('accounting.default_language', 'id');
+        $value = trans('accounting::'.$key, $replace, in_array($locale, ['id', 'en'], true) ? $locale : 'id');
+
+        return is_string($value) ? $value : $key;
+    }
 }

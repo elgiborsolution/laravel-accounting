@@ -191,7 +191,7 @@ class LedgerIntegrityTest extends TestCase
             $this->mappingJournal(100, 100);
             $this->fail('Inactive account accepted.');
         } catch (InvalidJournalLineException $e) {
-            $this->assertStringContainsString('inactive', $e->getMessage());
+            $this->assertStringContainsString('tidak aktif', $e->getMessage());
         }
 
         $this->acc['revenue']->update(['status' => true, 'is_postable' => false]);
@@ -199,7 +199,7 @@ class LedgerIntegrityTest extends TestCase
             $this->mappingJournal(100, 100);
             $this->fail('Non-postable account accepted.');
         } catch (InvalidJournalLineException $e) {
-            $this->assertStringContainsString('not postable', $e->getMessage());
+            $this->assertStringContainsString('tidak dapat diposting', $e->getMessage());
         }
 
         $this->assertSame(0, JournalEntry::count());
@@ -302,7 +302,7 @@ class LedgerIntegrityTest extends TestCase
         $service = app(JournalService::class);
         $service->reverse($journal->id, 'first');
 
-        $this->expectExceptionMessage('already been reversed');
+        $this->expectExceptionMessage('sudah dibalik');
         $service->reverse($journal->id, 'second');
     }
 

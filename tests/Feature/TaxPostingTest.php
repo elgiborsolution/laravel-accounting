@@ -362,7 +362,7 @@ class TaxPostingTest extends TestCase
 
         Carbon::setTestNow('2026-05-20 10:00:00');
         try {
-            $reversal = Accounting::journal()->reverse($sale->id, 'batal');
+            $reversal = Accounting::journal()->reverse($sale->id, 'batal', 'today');
         } finally {
             Carbon::setTestNow();
         }
@@ -380,12 +380,41 @@ class TaxPostingTest extends TestCase
         $this->assertSame('110000.00', $this->balance('110703'), 'lebih bayar carried forward');
     }
 
+    public function test_tax_reversal_without_a_date_stays_in_the_original_masa_or_the_next_open_period(): void
+    {
+        // Release review m1: "today" would put a January cancellation into whatever masa today is.
+        $open = $this->post->salesWithPpn(['trx_date' => '2026-01-10', 'price' => 1000000]);
+        $closed = $this->post->salesWithPpn(['trx_date' => '2026-02-10', 'price' => 1000000]);
+        $plain = Accounting::journal()->journalManual(['trx_date' => '2026-01-12', 'details' => [
+            ['account_id' => (string) Account::where('code', '110101')->value('id'), 'type' => 'D', 'amount' => 1000],
+            ['account_id' => (string) Account::where('code', '110103')->value('id'), 'type' => 'K', 'amount' => 1000],
+        ]]);
+        app(\ESolution\LaravelAccounting\Services\ClosingService::class)->softCloseMonth(2026, 2);
+
+        Carbon::setTestNow('2026-12-15 10:00:00');
+        try {
+            $first = Accounting::journal()->reverse($open->id, 'batal');
+            $second = Accounting::journal()->reverse($closed->id, 'batal');
+            $third = Accounting::journal()->reverse($plain->id, 'salah');
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $this->assertSame('2026-01-10', $first->trx_date->toDateString());
+        // m7: taxLines() relations on the journal and its lines.
+        $this->assertSame(1, JournalEntry::query()->find($first->id)->taxLines()->count());
+        $this->assertSame(1, JournalEntry::query()->find($first->id)->details->sum(fn ($d) => $d->taxLines->count()));
+        $this->assertSame('2026-01', JournalTaxLine::query()->where('journal_entry_id', $first->id)->value('masa'));
+        $this->assertSame('2026-03-01', $second->trx_date->toDateString(), 'February is soft-closed: first open period after it');
+        $this->assertSame('2026-12-15', $third->trx_date->toDateString(), 'journals without tax lines keep the "today" default');
+    }
+
     public function test_reversal_can_be_documented_by_a_nota_retur(): void
     {
         $sale = $this->post->salesWithPpn(['trx_date' => '2026-03-10', 'price' => 1000000, 'document_number' => '04002600000000001']);
         Carbon::setTestNow('2026-05-20 10:00:00');
         try {
-            $reversal = Accounting::journal()->reverse($sale->id, 'retur', null, ['tax_document' => ['type' => 'nota_retur', 'number' => 'NR-0001', 'date' => '2026-05-20']]);
+            $reversal = Accounting::journal()->reverse($sale->id, 'retur', 'today', ['tax_document' => ['type' => 'nota_retur', 'number' => 'NR-0001', 'date' => '2026-05-20']]);
         } finally {
             Carbon::setTestNow();
         }

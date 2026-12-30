@@ -55,7 +55,7 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   create/update carry `tax_lines` (409 `TAX_LINES_REQUIRED`).
 - Integration: `accounting:install` (interactive or `--industry --entity --tier --tenancy --locale --tenant
   --tenants`; idempotent; migrates, seeds, syncs permissions, runs the doctor); `accounting:doctor` (`--json --tenant
-  --deep`; 16 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances
+  --deep`; 17 checks with Indonesian messages and fix hints; exit 1 on errors); opening balances
   (`accounting:opening-balance`, `POST opening-balances`, permission `Accounting.OpeningBalances.Create`, config
   `opening_balance.difference_role`); legacy import (`Contracts\LegacyJournalSource`, CSV and database sources,
   config `legacy_sources`, `accounting:import-legacy` with verification report, resumable); `Accounting::fake()` with
@@ -73,6 +73,38 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
   on SQLite.
 - Re-posting an already posted journal in a closed month returns it instead of failing.
 - Journal posting no longer writes debug log lines; `STOCK_TRANSFER` has mapping lines in the 4.x seed data.
+
+### Fixed (release review)
+- Opening balances dated on the cut-over day (the documented `--date=2026-01-01`) were reported as period activity:
+  first-year Arus Kas started from zero cash with the capital under Pendanaan, Perubahan Ekuitas and Neraca Saldo
+  opened at zero, and next year's comparatives inherited it. `OPENING_BALANCE` journals are now saldo awal in
+  `cashFlow()` (both methods), `changesInEquity()`, `trialBalance()`, `generalLedger()` and the legacy
+  `ReportService::cashFlow()` (`StatementService::openingTotals()`, `totals(..., excludeOpening: true)`).
+- Year-end close with several entities posted one closing journal without `entity_id`: per-entity statements of the
+  next year kept the P&L open and showed "Saldo Laba Tahun Sebelumnya (Belum Ditutup)". `closeYear()` now posts one
+  YEAR_END_CLOSING journal per entity (and per branch when the branch dimension is enabled), stamped with it, into the
+  `saldo_laba` account resolved for it (role overrides branch -> entity -> default), all in one transaction;
+  `reopenYear()` reverses all of them (`ClosingService::closingJournals()`). New doctor check
+  `closed_year_profit_loss` (error) flags revenue/expense balances left after a closed year.
+- Hard-coded English messages: journal, closing and access errors and the persisted closing / reversal descriptions
+  come from `lang/{id,en}` (Indonesian default; descriptions in `accounting.default_language` at posting time); a test
+  fails when a literal message is thrown from `src/`.
+- Reversing a journal with tax lines without a `date` defaulted to today (a January cancellation landed in December's
+  masa); it now defaults to `original` while the period is open, else `next_open_period` (docs/tax.md).
+- Doctor `fiscal_periods` ignores missing months without postings.
+- Neraca Saldo leaves out accounts with no opening balance and no movement (e.g. P&L accounts closed earlier).
+- Upgrading a 4.x chart left 17 tax roles unmapped and `STOCK_TRANSFER` without mapping lines; `accounting:install`
+  now adds template lines to services that have none.
+- Buku Besar / Jurnal Umum CSV export streamed only one page; it now streams every row, fetched page by page.
+- docs/services.md: VAT services described as PPN 12% on DPP Nilai Lain 11/12 (was "11% output VAT").
+
+### Added (release review)
+- `JournalEntry::taxLines()` and `JournalEntryDetail::taxLines()` relations.
+- `accounting:coa:migrate`: optional `name` / `current_name` map columns rename legacy accounts (audited, guarded by
+  the current name); the shipped 4.x maps rename names 5.0 no longer uses (Hutang -> Utang, Laba Ditahan -> Saldo
+  Laba, Harga Pokok Penjualan -> Beban Pokok Penjualan, Modal Pemilik -> Modal Disetor).
+- `accounting:coa:migrate` inserts and maps the template accounts the `TAX_*` roles need on a 4.x chart
+  (insert-missing, never on a code used by another account).
 
 ### Removed
 - `penjualan_ppn.md` (the tax posting templates and `docs/tax.md` replace it).

@@ -39,6 +39,8 @@ class LegacyResponsesTest extends TestCase
         });
         Carbon::setTestNow('2026-12-01 10:00:00');
         config(['app.debug' => false]);
+        // The 3.x contract is English: ACCOUNTING_LOCALE=en reproduces it; the 5.0 default (id) is Indonesian.
+        config(['accounting.locale' => 'en']);
 
         // Tenant access: user 1 may use tenant-a, nobody else (3.x gate gets the model, 4.x gate the key).
         Gate::define('accounting-tenant-access', fn ($user, $tenant) => (int) $user->id === 1 && $tenant->getKey() === 'tenant-a');

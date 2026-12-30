@@ -219,6 +219,18 @@ class StatementsTest extends TestCase
             ->assertOk()->assertJsonPath('data.filters.project_id', 'p1');
     }
 
+    public function test_ledger_and_journal_csv_export_every_page(): void
+    {
+        config(['accounting.statements.max_per_page' => 3]);
+        $rows = fn (string $url) => array_slice(array_map('str_getcsv', explode("\n", trim($this->get($url.'&format=csv')->assertOk()->streamedContent()))), 1);
+
+        $ledger = $rows('/api/accounting/statements/general-ledger?account_id='.$this->id('110103').'&start_date=2026-01-01&end_date=2026-12-31&page=2&per_page=1');
+        $this->assertCount(8, $ledger);
+        $this->assertContains('52400.00', end($ledger), 'running balance continues across pages');
+
+        $this->assertCount(32, $rows('/api/accounting/statements/general-journal?start_date=2026-01-01&end_date=2026-12-31'));
+    }
+
     public function test_dimension_filters_use_the_journal_columns(): void
     {
         $post = fn (array $header, array $line, int $amount) => app(JournalService::class)->journalManual($header + [

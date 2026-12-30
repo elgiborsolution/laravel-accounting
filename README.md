@@ -283,6 +283,11 @@ account_code,debit,credit,description
 3101,,50000000,Modal disetor
 ```
 
+Saldo awal adalah posisi **pada awal** tanggal cut-over: laporan yang periodenya memuat tanggal itu menampilkannya
+sebagai saldo awal (kas awal Arus Kas, kolom saldo awal Neraca Saldo dan Buku Besar, saldo awal Perubahan Ekuitas),
+tidak pernah sebagai mutasi periode. *The opening balance is the position at the start of the cut-over date; reports
+whose period contains it show it as opening balance, never as period activity.*
+
 - Amounts are plain digits with a dot for decimals (`1500000` or `1500000.50`); `150.000` (thousands separator) is
   refused, not read as 150. Comma-separated CSV only (a `;` file gets a hint). The date must be a real day.
 - Every account must exist, be active and postable; errors are in Indonesian with the CSV line (`Baris 3: akun 9999
@@ -340,8 +345,9 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
   `Accounting.Periods.PostSoftClosed`), `POST .../reopen`; `php artisan accounting:close-month 2026 3 [--soft]
   [--reopen] [--tenant=]`. Invalid transitions: 409 `ACCOUNTING_PERIOD_STATE`.
 - Year: `POST periods/{year}/close-year` / `reopen-year`; `php artisan accounting:close-year 2025 [--reopen]`. Needs all
-  12 months closed; posts one `YEAR_END_CLOSING` journal moving revenue and expense to the `saldo_laba` role. Reopen
-  posts its reversal.
+  12 months closed; posts one `YEAR_END_CLOSING` journal per entity (and per branch when the branch dimension is on),
+  stamped with its `entity_id` / `branch_id`, moving that entity's revenue and expense to the `saldo_laba` account
+  resolved for it (role override branch -> entity -> default), all in one transaction. Reopen reverses all of them.
 
 ### Laporan keuangan (statements)
 

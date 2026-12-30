@@ -22,7 +22,7 @@ class CoaMigrateTest extends TestCase
     public function test_legacy_seed_remaps_with_shipped_map_without_renumbering(): void
     {
         $this->seedLegacy();
-        $count = Account::count();
+        $codes = Account::pluck('code', 'id')->all();
         $map = dirname(__DIR__, 2).'/database/seeders/data/coa/legacy-4x-map.csv';
 
         $this->artisan('accounting:coa:migrate', ['--map' => $map, '--dry-run' => true])->assertSuccessful();
@@ -30,7 +30,9 @@ class CoaMigrateTest extends TestCase
 
         $this->artisan('accounting:coa:migrate', ['--map' => $map])->assertSuccessful();
 
-        $this->assertSame($count, Account::count());
+        // Existing codes untouched; only the 17 template accounts the TAX_* roles need are added.
+        $this->assertSame($codes, array_intersect_key(Account::pluck('code', 'id')->all(), $codes));
+        $this->assertSame(count($codes) + 17, Account::count());
         $cash = Account::where('code', '1000')->first();
         $this->assertSame('cash', $cash->cash_flow_tag);
         $this->assertSame((string) $cash->id, app(AccountRoleService::class)->resolve('kas'));
@@ -103,5 +105,41 @@ class CoaMigrateTest extends TestCase
         $this->assertSame('cash', $cash->fresh()->cash_flow_tag);
         $this->assertTrue(\ESolution\LaravelAccounting\Models\AuditLog::where('auditable_id', $cash->id)->where('event', 'updated')->exists());
         $this->assertTrue(\ESolution\LaravelAccounting\Models\AuditLog::where('auditable_type', (new \ESolution\LaravelAccounting\Models\AccountRole)->getMorphClass())->where('event', 'created')->exists());
+    }
+
+    public function test_name_column_renames_audited_only_when_current_name_matches(): void
+    {
+        $this->seedLegacy();
+        $file = tempnam(sys_get_temp_dir(), 'coa');
+        file_put_contents($file, "account_code,roles,name,current_name\n2001,utang_usaha,Utang Usaha Pihak Ketiga,\n3000,,Modal Saham,Modal Pemilik\n");
+
+        $this->artisan('accounting:coa:migrate', ['--map' => $file, '--dry-run' => true])->assertSuccessful();
+        $this->assertSame('Utang Usaha', Account::where('code', '2001')->value('name'));
+
+        $this->artisan('accounting:coa:migrate', ['--map' => $file])->assertSuccessful();
+        unlink($file);
+
+        $payable = Account::where('code', '2001')->first();
+        $this->assertSame(['Utang Usaha Pihak Ketiga', 'Modal'], [$payable->name, Account::where('code', '3000')->value('name')]);
+        $log = \ESolution\LaravelAccounting\Models\AuditLog::where('auditable_id', $payable->id)->where('event', 'updated')->get()->first(fn ($log) => isset($log->after['name']));
+        $this->assertSame(['Utang Usaha', 'Utang Usaha Pihak Ketiga'], [$log?->before['name'], $log?->after['name']]);
+    }
+
+    public function test_missing_tax_role_accounts_are_inserted_but_never_on_a_code_used_by_another_account(): void
+    {
+        $this->seedLegacy();
+        $other = Account::create(['category_id' => Account::where('code', '2001')->value('category_id'), 'code' => '210504', 'name' => 'Utang Komisi', 'is_postable' => true, 'status' => true]);
+        $map = dirname(__DIR__, 2).'/database/seeders/data/coa/legacy-4x-map.csv';
+
+        $this->artisan('accounting:coa:migrate', ['--map' => $map, '--dry-run' => true])->expectsOutputToContain('210504')->assertSuccessful();
+        $this->assertNull(Account::where('code', '210505')->first());
+
+        $this->artisan('accounting:coa:migrate', ['--map' => $map])->assertSuccessful();
+
+        $roles = app(AccountRoleService::class);
+        $this->assertNull($roles->resolve('utang_pph21'));
+        $this->assertSame('Utang Komisi', $other->fresh()->name);
+        $pph23 = Account::find($roles->resolve('utang_pph23'));
+        $this->assertSame(['210505', null], [$pph23?->code, $pph23?->template_key]);
     }
 }

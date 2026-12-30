@@ -2,6 +2,8 @@
 
 namespace ESolution\LaravelAccounting\Exceptions;
 
+use ESolution\LaravelAccounting\Support\Trans;
+
 use Throwable;
 
 /**
@@ -17,6 +19,6 @@ class DuplicateJournalException extends AccountingException
 
     public function __construct(public readonly string $idempotencyKey, ?Throwable $previous = null)
     {
-        parent::__construct('A journal with this idempotency key already exists; retry outside the current transaction.', 0, $previous);
+        parent::__construct(Trans::get('messages.journal.duplicate_retry'), 0, $previous);
     }
 }

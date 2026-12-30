@@ -135,6 +135,11 @@ return [
             'message' => 'Akun detail tanpa atribut: :list.',
             'hint' => 'Lengkapi account_type, cash_flow_tag dan fiscal_treatment (PUT api/accounting/accounts/{id}); akun dari template sudah lengkap.',
         ],
+        'closed_year_profit_loss' => [
+            'title' => 'Tahun buku tertutup tanpa sisa laba rugi',
+            'message' => 'Masih ada saldo pendapatan/beban pada akhir tahun buku yang sudah ditutup: :years. Laporan posisi keuangan akan menampilkan saldo laba tahun sebelumnya yang belum ditutup.',
+            'hint' => 'Buka kembali tahun buku tersebut (POST periods/{year}/reopen-year) lalu tutup lagi; penutupan 5.0 membuat jurnal penutup per entitas (dan per cabang).',
+        ],
         'fiscal_periods' => [
             'title' => 'Periode fiskal berurutan',
             'message' => 'Ada bulan yang terlewat di antara periode fiskal: :months.',

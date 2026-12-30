@@ -86,4 +86,9 @@ class JournalEntryDetail extends TransactionDataModel
     {
         return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
     }
+
+    public function taxLines()
+    {
+        return $this->hasMany(JournalTaxLine::class, 'journal_entry_detail_id');
+    }
 }

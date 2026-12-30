@@ -110,7 +110,9 @@ php artisan accounting:import-legacy export-2025.csv --source-name=kasir-lama --
 php artisan accounting:opening-balance saldo-awal.csv --date=2026-01-01 --entity=1 --branch=10 --dry-run
 ```
 
-See the README (Saldo awal). Build the CSV from the old trial balance at the day before cut-over. With history imported,
+See the README (Saldo awal). Build the CSV from the old trial balance at the day before cut-over. Date it on the
+cut-over day itself (the first day of the new books): statements treat an opening journal as the position at the start
+of that day (kas awal, saldo awal), never as activity of the period. With history imported,
 no opening balance is needed for the same dates.
 
 ## 6. Dual-write

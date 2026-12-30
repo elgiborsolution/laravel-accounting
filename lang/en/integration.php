@@ -135,6 +135,11 @@ return [
             'message' => 'Detail accounts missing attributes: :list.',
             'hint' => 'Fill account_type, cash_flow_tag and fiscal_treatment (PUT api/accounting/accounts/{id}); template accounts already have them.',
         ],
+        'closed_year_profit_loss' => [
+            'title' => 'Closed years leave no profit or loss',
+            'message' => 'Revenue/expense balances remain at the end of closed fiscal year(s): :years. The statement of financial position will show unclosed prior-year earnings.',
+            'hint' => 'Reopen the year (POST periods/{year}/reopen-year) and close it again; the 5.0 close posts one closing journal per entity (and branch).',
+        ],
         'fiscal_periods' => [
             'title' => 'Consecutive fiscal periods',
             'message' => 'Months missing between fiscal periods: :months.',

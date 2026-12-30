@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Testing;
 
 use ESolution\LaravelAccounting\Contracts\AccountRoleResolver;
+use ESolution\LaravelAccounting\Support\Trans;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Enums\ReversalDate;
@@ -71,39 +72,39 @@ class JournalServiceFake extends JournalService
 
         $serviceCode = $data['service_code'] ?? null;
         if (! $serviceCode) {
-            throw new InvalidJournalLineException('service_code is required for journal mapping');
+            throw new InvalidJournalLineException(Trans::get('messages.journal.service_code_required'));
         }
         $serviceCode = $serviceCode instanceof AccountingServiceCode ? $serviceCode->value : (string) $serviceCode;
         if (! isset($this->catalog[$serviceCode])) {
-            throw new InvalidJournalLineException("Service code not found or inactive: {$serviceCode}");
+            throw new InvalidJournalLineException(Trans::get('messages.journal.service_not_found', ['code' => $serviceCode]));
         }
         $mappings = collect($this->catalog[$serviceCode]['lines'])->keyBy('mapping_key');
         $items = collect($data['items'] ?? []);
         if ($items->isEmpty()) {
-            throw new InvalidJournalLineException('Journal items cannot be empty');
+            throw new InvalidJournalLineException(Trans::get('messages.journal.items_empty'));
         }
 
         $lines = [];
         foreach ($items as $item) {
             $key = $item['mapping_key'] ?? null;
             if (! $key) {
-                throw new InvalidJournalLineException('mapping_key is required for each item');
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_key_required'));
             }
             if (! $mappings->has($key)) {
-                throw new InvalidJournalLineException("Mapping key '{$key}' is not associated with service '{$serviceCode}'");
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_key_unknown', ['key' => $key, 'service' => $serviceCode]));
             }
             $mapping = $mappings->get($key);
             try {
                 $amount = Money::of($item['amount'] ?? null);
             } catch (InvalidArgumentException) {
-                throw new InvalidJournalLineException("Amount for mapping key '{$key}' must be numeric");
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_amount_numeric', ['key' => $key]));
             }
             if (Money::cmp($amount, '0') < 0) {
-                throw new InvalidJournalLineException("Amount for mapping key '{$key}' cannot be negative");
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_amount_negative', ['key' => $key]));
             }
             if (Money::isZero($amount)) {
                 if (! empty($item['tax_lines'])) {
-                    throw new InvalidJournalLineException("Tax lines on mapping key '{$key}' need a non-zero amount; put them on a line with an amount");
+                    throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_tax_zero', ['key' => $key]));
                 }
 
                 continue;
@@ -111,7 +112,7 @@ class JournalServiceFake extends JournalService
 
             $account = ($mapping['is_dynamic'] && isset($item['account_id'])) ? (string) $item['account_id'] : $this->roles->resolve($mapping['role']);
             if ($account === null) {
-                throw new InvalidJournalLineException("Account role '{$mapping['role']}' of mapping key '{$key}' is not mapped");
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_role_unmapped', ['role' => $mapping['role'], 'key' => $key]));
             }
 
             $isDebit = $mapping['position'] === 'D';
@@ -127,11 +128,11 @@ class JournalServiceFake extends JournalService
         }
 
         if ($lines === [] || Money::isZero(Money::sum(array_column($lines, 'debit')))) {
-            throw new InvalidJournalLineException('Journal total must be greater than zero');
+            throw new InvalidJournalLineException(Trans::get('messages.journal.total_zero'));
         }
         foreach ($mappings as $key => $mapping) {
             if ($mapping['is_required'] && ! $items->firstWhere('mapping_key', $key)) {
-                throw new InvalidJournalLineException("Required mapping key '{$key}' is missing for service '{$serviceCode}'");
+                throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_key_missing', ['key' => $key, 'service' => $serviceCode]));
             }
         }
         $this->assertBalanced($lines, false);
@@ -166,7 +167,7 @@ class JournalServiceFake extends JournalService
 
         $items = array_values($data['details'] ?? $data['items'] ?? []);
         if (count($items) < 2) {
-            throw ValidationException::withMessages(['details' => ['At least 2 journal detail lines are required.']]);
+            throw ValidationException::withMessages(['details' => [Trans::get('messages.journal.min_lines')]]);
         }
 
         $errors = [];
@@ -177,15 +178,15 @@ class JournalServiceFake extends JournalService
                 $row = $this->template->account((string) $item['account_code']);
                 $account = $row === null ? null : (string) $item['account_code'];
                 if ($row === null) {
-                    $errors["details.{$i}.account_id"][] = "Account code not found: {$item['account_code']}";
+                    $errors["details.{$i}.account_id"][] = Trans::get('messages.journal.account_code_not_found', ['code' => $item['account_code']]);
                 } elseif (! $row['is_postable']) {
-                    $errors["details.{$i}.account_id"][] = "Account is not postable: {$item['account_code']}";
+                    $errors["details.{$i}.account_id"][] = Trans::get('messages.journal.account_not_postable', ['account' => $item['account_code']]);
                 }
             } elseif ($account === null) {
-                $errors["details.{$i}.account_id"][] = 'Either account_id or account_code is required.';
+                $errors["details.{$i}.account_id"][] = Trans::get('messages.journal.account_or_code_required');
             }
             if (! in_array($item['type'] ?? null, ['D', 'K'], true)) {
-                $errors["details.{$i}.type"][] = 'Type must be D or K.';
+                $errors["details.{$i}.type"][] = Trans::get('messages.journal.type_invalid');
             }
             try {
                 $amount = Money::of($item['amount'] ?? null);
@@ -193,7 +194,7 @@ class JournalServiceFake extends JournalService
                 $amount = '0';
             }
             if (Money::cmp($amount, '0') <= 0) {
-                $errors["details.{$i}.amount"][] = 'The amount must be greater than 0.';
+                $errors["details.{$i}.amount"][] = Trans::get('messages.journal.amount_positive');
             }
             $isDebit = ($item['type'] ?? null) === 'D';
             $lines[] = [
@@ -226,7 +227,7 @@ class JournalServiceFake extends JournalService
             throw new JournalAlreadyReversedException;
         }
         if ($original->reversalOf !== null || $original->status !== JournalStatus::POSTED->value) {
-            throw new JournalNotReversibleException('Only posted, non-reversal journals can be reversed.');
+            throw new JournalNotReversibleException(Trans::get('messages.journal.not_reversible'));
         }
 
         $lines = array_map(fn ($line) => ['debit' => $line['credit'], 'credit' => $line['debit'], 'tax_lines' => []] + $line, $original->lines);
@@ -276,7 +277,7 @@ class JournalServiceFake extends JournalService
         }
 
         throw $validation
-            ? ValidationException::withMessages(['details' => ["Journal is not balanced. Total Debit: {$debit}, Total Credit: {$credit}"]])
+            ? ValidationException::withMessages(['details' => [Trans::get('messages.journal.unbalanced_lines', ['debit' => $debit, 'credit' => $credit])]])
             : new UnbalancedJournalException("Journal is not balanced. Total debit: {$debit}, total credit: {$credit}.");
     }
 

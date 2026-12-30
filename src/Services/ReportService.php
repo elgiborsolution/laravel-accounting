@@ -198,7 +198,8 @@ class ReportService
             $accounts->pluck('id')->map(fn ($id) => (string) $id)->all(),
             $start,
             $end,
-            [ClosingService::CLOSING_SOURCE_TYPE],
+            // Opening balances (saldo awal) dated in the period are opening cash, not activity.
+            [ClosingService::CLOSING_SOURCE_TYPE, OpeningBalanceService::SOURCE_TYPE],
             $this->filters
         );
 
@@ -250,6 +251,14 @@ class ReportService
         $netChange = Money::add(Money::add($operating, $investing), $financing);
 
         $openingCash = Money::sum($this->balancesBefore($cashIds, $start));
+        $withOpening = $this->balances()->loadJournalTotals($cashIds, $start, $end, [], $this->filters);
+        $withoutOpening = $this->balances()->loadJournalTotals($cashIds, $start, $end, [OpeningBalanceService::SOURCE_TYPE], $this->filters);
+        foreach ($cashIds as $id) {
+            $openingCash = Money::add($openingCash, Money::sub(
+                Money::sub(Money::of($withOpening->get($id)->total_debit ?? 0), Money::of($withOpening->get($id)->total_credit ?? 0)),
+                Money::sub(Money::of($withoutOpening->get($id)->total_debit ?? 0), Money::of($withoutOpening->get($id)->total_credit ?? 0))
+            ));
+        }
         // Independent of the classification above: the cash accounts' own balance at the end
         // date (closed snapshots + posted lines). A mismatch flags misclassified or unexplained entries.
         $closingCash = Money::sum($this->balancesBefore($cashIds, $end->copy()->addDay()->startOfDay()));

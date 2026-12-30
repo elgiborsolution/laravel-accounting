@@ -48,6 +48,27 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    reclassified by name: check contra revenue and accumulated depreciation in the `--dry-run` table. Then make sure
    `GET account-roles` shows `missing_required` empty and map `saldo_laba` (year-end close needs it once any template
    account exists).
+
+   The shipped maps also **rename the 4.x seed accounts whose names 5.0 no longer uses** (decision: SAK terms). A
+   rename applies only while the account still has its 4.x name (`current_name` column), so customised and English
+   names are kept; clear the `name` cell to skip one. Renames are audited.
+
+   | Code | 4.x name | 5.0 name |
+   |---|---|---|
+   | 1060 | Pajak Dibayar Dimuka | Pajak Dibayar di Muka |
+   | 1301 | Beban Dibayar Dimuka | Beban Dibayar di Muka |
+   | 2000 / 2001 / 2010 / 2030 / 2040 | Hutang Dagang / Hutang Usaha / Hutang Pajak / Hutang Operasional / Hutang Jangka Pendek | Utang ... |
+   | 2200 / 2210 / 2220 | Hutang Bank / Hutang Leasing / Hutang Jangka Panjang | Utang ... |
+   | 3000 | Modal Pemilik | Modal Disetor (PT may prefer Modal Saham; UD may keep Modal Pemilik) |
+   | 3101 | Laba Ditahan | Saldo Laba |
+   | 5000 / 5001 | Harga Pokok Penjualan | Beban Pokok Penjualan |
+
+   Category names ("Kewajiban", "Harga Pokok Penjualan") are not renamed by the map; rename them in the UI if wanted.
+
+   `coa:migrate` also **adds the template accounts the `TAX_*` roles need** and a 4.x chart lacks (PPh 21/22/23/24/25/29,
+   PPN kurang/lebih bayar, PPN dipungut, PPnBM, BPJS, deferred and current income tax: 17 accounts on the 4.x seed) and
+   maps those roles. It only inserts (audited), never changes existing accounts; when a template code is already used
+   by a different account, that role is reported and left for you to map with the `roles` column.
 6. `php artisan accounting:install --no-interaction` (column mode: `--tenant=<id>` per tenant). It is insert-missing:
    it seeds the tax codes, leaves a 4.x chart alone (no template accounts mixed in), syncs the permissions when
    laravel-authentication is installed and runs the doctor.
@@ -55,8 +76,10 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    `accounting:install`, which adds only those services (new codes, no template accounts) with their lines on account
    roles. They post only once the tax roles point at your accounts: list them in the `roles` column of the
    `accounting:coa:migrate` CSV (`ppn_keluaran`, `ppn_masukan`, `piutang_usaha`, `pendapatan_penjualan`, `utang_pph23`,
-   `pph24_dibayar_di_muka`, `pph_lebih_bayar`, ...) or set them with `PUT account-roles/{role}`. The doctor check
-   `tax_services` warns with the exact missing services or unmapped roles until this is done.
+   `pph24_dibayar_di_muka`, `pph_lebih_bayar`, ...) or set them with `PUT account-roles/{role}` (with the shipped map,
+   step 5 already did it). `accounting:install` also adds the template lines to a service that has none (4.x
+   `STOCK_TRANSFER`). The doctor check `tax_services` warns with the exact missing services or unmapped roles until
+   this is done; after migrate -> coa:migrate (shipped map) -> install the doctor reports no warnings.
 7. **Permissions.** New: `Accounting.Journals.{Edit,Delete,Post}`, `Accounting.Periods.{View,Close,Reopen,PostSoftClosed}`,
    `Accounting.AuditLogs.View`, `Accounting.Reports.Export`, `Accounting.Roles.{View,Edit}`,
    `Accounting.TaxCodes.{View,Create,Edit}`, `Accounting.TaxReports.{View,Export}`,
@@ -117,8 +140,21 @@ Ledger:
 - `JournalService::reverse($journalId, string $reason, $date = null, array $options = [])`: subclasses overriding
   `reverse()` must accept the new arguments. Reversals copy dimensions and the original's tax lines.
 - `ReportService::applyBalances()` (protected) is static.
-- New JSON keys on accounts, categories, journals and lines (additive). New messages are Indonesian by default
-  (`ACCOUNTING_LOCALE=en`); existing 4.x English messages are unchanged.
+- Year-end close posts one closing journal per entity (and per branch when `accounting.dimensions.branch` is on),
+  each with its `entity_id` / `branch_id`, into the `saldo_laba` account resolved for it (map per-entity overrides
+  with `PUT account-roles/saldo_laba` and a scope). `FiscalYearClosing.journal_entry_id` points at the first one;
+  `ClosingService::closingJournals($year)` returns all. A year closed by 4.x or an earlier 5.0 pre-release with
+  several entities: `reopenYear()` then `closeYear()` (the doctor check `closed_year_profit_loss` lists such years).
+  Project / cost-centre (line) dimensions are not closed separately: P&L by project is a period report.
+- Opening balance journals (`OPENING_BALANCE`) are saldo awal in the cash flow, changes in equity, trial balance and
+  general ledger of a period that contains their date (4.x and earlier 5.0 builds showed them as period activity).
+- Reversing a journal that has tax lines without `date` uses `original` (period open) or `next_open_period` instead
+  of today; pass `date: 'today'` for the old behaviour.
+- New JSON keys on accounts, categories, journals and lines (additive). Messages are Indonesian by default
+  (`ACCOUNTING_LOCALE=en` reproduces the 4.x English texts), including the 4.x journal / closing errors ("Journal is not balanced ...",
+  "All 12 months ...", mapping key errors) and default exception messages: code that matched message text should
+  match the exception class or the HTTP `error_code` instead. New closing and reversal journal descriptions follow
+  `accounting.default_language` (default `id`: "Jurnal penutup tahun buku 2025", "Jurnal balik JV/...").
 
 Tax:
 

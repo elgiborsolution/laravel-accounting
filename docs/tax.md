@@ -27,6 +27,15 @@ sebelumnya (ditolak bila versi lama sudah dipakai jurnal pada/sesudah tanggal it
 tumpang tindih, dan jenis pajak sama di semua versi. *A used code is never edited; post a new version. Versions are
 contiguous (no gap, no overlap) and keep the same tax type.*
 
+> **Tanggal default pembalikan jurnal pajak / default reversal date of tax journals (5.0).** Tanpa opsi `date`, jurnal
+> yang memiliki baris pajak dibalik pada **tanggal aslinya** (`original`) bila periodenya masih terbuka, atau pada hari
+> pertama **periode terbuka berikutnya** (`next_open_period`) bila periodenya sudah ditutup (sementara atau penuh) —
+> bukan hari ini, agar pembatalan faktur Januari tidak jatuh ke masa Desember. Jurnal tanpa baris pajak tetap default
+> `today`. Kirim `date` secara eksplisit (mis. `today` atau `2026-05-20`) untuk masa lain.
+> *Without a `date` option, a journal with tax lines is reversed on its original date while its period is open,
+> otherwise on the first day of the next open period; never "today", which would put a January cancellation into an
+> unrelated masa. Journals without tax lines keep the `today` default. Pass `date` explicitly to choose another masa.*
+
 **Pembalikan / reversal.** `JournalService::reverse($id, $alasan, $date, $options)` mencerminkan baris pajak pada jurnal balik
 di masa pembalikan (= tanggal pembalikan, termasuk opsi `date` G1: `original`, `today`, `next_open_period`, tanggal) (masa yang sudah dilaporkan tidak berubah): default salinan negatif sebagai pembatalan
 (`cancels_tax_line_id`, `reference_document_number` = nomor asli); dengan `tax_document` `{type: nota_retur, number,
