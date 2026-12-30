@@ -36,6 +36,9 @@ return [
     'akun_kliring' => ['account' => 'akun_kliring', 'type' => 'asset'],
     'aset_tetap' => ['account' => 'peralatan_kantor', 'type' => 'asset'],
     'akumulasi_penyusutan' => ['account' => 'akumulasi_penyusutan_peralatan_kantor', 'type' => 'asset'],
+    // 5.1 fixed assets (intangibles); not required
+    'aset_takberwujud' => ['account' => 'aset_takberwujud', 'type' => 'asset'],
+    'akumulasi_amortisasi' => ['account' => 'akumulasi_amortisasi', 'type' => 'asset'],
     'aset_pajak_tangguhan' => ['account' => 'aset_pajak_tangguhan', 'type' => 'asset'],
 
     // Liabilitas

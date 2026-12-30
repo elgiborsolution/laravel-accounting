@@ -24,6 +24,8 @@ return [
     'akun_kliring' => 'Akun Kliring',
     'aset_tetap' => 'Aset Tetap',
     'akumulasi_penyusutan' => 'Akumulasi Penyusutan',
+    'aset_takberwujud' => 'Aset Takberwujud',
+    'akumulasi_amortisasi' => 'Akumulasi Amortisasi',
     'aset_pajak_tangguhan' => 'Aset Pajak Tangguhan',
     'utang_usaha' => 'Utang Usaha',
     'utang_lain_lain' => 'Utang Lain-lain',

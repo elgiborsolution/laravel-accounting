@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.1.0
+
+### Added
+- Aset tetap dan aset takberwujud (G5a, [docs/fixed-assets.md](docs/fixed-assets.md)): kategori dan daftar aset
+  (`acc_fixed_asset_categories`, `acc_fixed_assets`, diaudit), penyusutan komersial garis lurus / saldo menurun dan
+  fiskal per kelompok PMK 72/2023 (`Enums\FiscalGroup`, termasuk masa manfaat bangunan permanen yang lebih panjang),
+  dihitung dengan bcmath per bulan. Fixed assets with commercial and fiscal schedules.
+- `accounting:depreciate --period=YYYY-MM [--entity= --branch= --dry-run --tenant=]`, `Accounting::fixedAssets()->depreciate()`
+  and `POST fixed-assets/depreciate`: one journal per entity x branch through the roles, idempotent per asset x period
+  (`acc_fixed_asset_depreciations`), refused in a closed period; reversing the journal frees the period.
+- Pelepasan aset (`dispose()`, `POST fixed-assets/{id}/dispose`): sale / write-off with laba / rugi pelepasan aset tetap;
+  reversing the disposal journal reactivates the asset.
+- Daftar Aset Tetap (`GET fixed-assets/register`), Kartu Aset (`GET fixed-assets/{id}`) and the deferred-tax feed
+  (commercial vs fiscal book value per asset; `annualDifferences()`); the fiscal reconciliation report adds
+  `beda_waktu_aset_tetap` when assets exist (its totals are unchanged).
+- Roles `aset_takberwujud`, `akumulasi_amortisasi` (optional, all templates); permissions
+  `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`; config `fixed_assets.commercial_convention`.
+  Run `php artisan migrate` and `php artisan accounting:install` (permissions, insert-missing role mappings).
+
 ## [5.0.1] - 2026-12-30
 
 ### Fixed

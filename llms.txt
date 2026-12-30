@@ -25,6 +25,7 @@
 - [Chart of accounts](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/coa.md)
 - [Tax](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/tax.md)
 - [Adoption](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/adoption.md): opening balances, legacy import, dual-write, cut-over
+- [Fixed assets](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/fixed-assets.md): aset tetap, PMK 72/2023 fiscal groups, monthly depreciation run, disposal, deferred-tax feed (5.1)
 
 ## Optional
 

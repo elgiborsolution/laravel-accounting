@@ -54,7 +54,7 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 
 Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingService` (container alias
 `laravel-accounting`): `journal()`, `coa()`, `mapping()`, `closing()`, `report()`, `roles()`, `statements()`, `tax()`,
-`taxPosting()`, `taxReports()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
+`taxPosting()`, `taxReports()`, `fixedAssets()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
 `Accounting::fake(array $template = []): Testing\AccountingFake` (see Testing in apps).
 
 | Class | Purpose / key methods |
@@ -66,6 +66,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\TaxService` (`tax()`) | Calculator, bcmath, whole-rupiah rounding (`accounting.tax.rounding`): `code($code, $date)`, `ppn($price, $code = 'PPN_UMUM', $date, $options)` (`ppnbm_rate`, `dpp_ratio`, `rate`, `kode_transaksi`), `withholding($code, $gross, $hasNpwp, $date, $options)` (`rate` needs `facility_code`), `pph21Monthly`, `pph21Daily`, `pph21Annual(array)`, `corporateIncomeTax($pkp, $turnover, $date, $apply31E)`, `pph25Installment`, `deferredTax`, `round`, `floorThousand` |
 | `Services\TaxPostingService` (`taxPosting()`) | Templates through `journalByMapping()` (`TAX_*` services, role lines): `salesWithPpn`, `salesReturn`, `purchaseWithPpn`, `purchaseReturn`, `ppnNetting($masa)` (idempotent per masa), `vendorPaymentWithholding`, `customerPaymentWithholding`, `payroll`, `pph25Installment`, `currentIncomeTax` (idempotent per year), `deferredTax`, `attachDocument($taxLineId, $number, $date)` |
 | `Services\TaxReportService` (`taxReports()`) | `ppnMasa($masa)`, `ppnSummary($masa)`, `pphMasa($masa, $direction)`, `bupotRegister($masa, $taxType)`, `fiscalReconciliation($year, $filters)`, `calendar($year)` |
+| `Services\FixedAssetService` (`fixedAssets()`, 5.1) | `saveCategory(array, ?FixedAssetCategory)`, `deleteCategory()`, `saveAsset(array, ?FixedAsset)` (financial fields locked after the first posting), `deleteAsset()`, `commercialSchedule(FixedAsset)`, `fiscalSchedule(FixedAsset)` (PMK 72/2023, `Enums\FiscalGroup`), `card(FixedAsset)`, `depreciate(string $period, ['entity_id','branch_id','dry_run'])` (one journal per entity x branch, idempotent per asset x period, `PeriodLockedException` on a closed month), `dispose(FixedAsset, ['disposed_at','type' sale\|write_off,'proceeds','proceeds_account_id'])`, `register($asOf, $filters)` (commercial vs fiscal book value), `annualDifferences(int $year)`; calculator `Support\FixedAssets\DepreciationCalculator::schedule()` (docs/fixed-assets.md) |
 | `Services\OpeningBalanceService` | `linesFromCsv($path)`; `import(array $lines, string $date, array $options)` (`entity_id`, `branch_id`, `replace`, `dry_run`) -> `{status: created\|replaced\|unchanged\|dry_run, journal, total_debit, total_credit, difference, lines}`; errors keyed `lines.{n}`; `OpeningBalanceConflictException` (409) |
 | `Services\LegacyImportService`, `Contracts\LegacyJournalSource` | `loadMap($csv)`, `import(LegacyJournalSource, $map, $from, $to, $dryRun)` -> `{imported, existing, unbalanced, unmapped, failed, verification}`; sources `Support\Legacy\CsvLegacyJournalSource`, `QueryLegacyJournalSource` (config `legacy_sources`) |
 | `Services\DoctorService` | `run(bool $deep = false)` -> findings `{code, severity error\|warning\|ok, title, message, hint, details}` |
@@ -83,7 +84,8 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
-`TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection).
+`TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection),
+`FixedAssetCategory`, `FixedAsset` (audited), `FixedAssetDepreciation` (transaction connection, 5.1).
 
 Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--json --deep]`,
 `accounting:opening-balance {file} --date= [--entity= --branch= --dry-run --replace]`,
@@ -91,7 +93,7 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
-`accounting:rebuild-balances [--from= --to=]`.
+`accounting:rebuild-balances [--from= --to=]`, `accounting:depreciate [--period= --entity= --branch= --dry-run]`.
 
 Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
 `api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
@@ -125,6 +127,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code, or new version of a code (later `effective_from`; closes the previous one) |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Update a code without tax lines (409 otherwise) |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv`) | Tax reports |
+| CRUD | `fixed-asset-categories[/{id}]`, `fixed-assets[/{id}]`; GET `fixed-assets/register` | `Accounting.FixedAssets.View/Create/Edit/Delete` | Fixed assets (5.1); `GET fixed-assets/{id}` = Kartu Aset |
+| POST | `fixed-assets/depreciate`, `fixed-assets/{id}/dispose` | `Accounting.FixedAssets.Depreciate` / `Accounting.FixedAssets.Dispose` | Monthly run (`period`, `dry_run`) / disposal |
 
 ## Config (`config/accounting.php`)
 
@@ -143,6 +147,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
   `integrity.database_guards`, `seeding.sync`, `locale`.
 - `opening_balance.difference_role`: role absorbing an unbalanced opening balance (null = refuse);
   `legacy_sources`: named `QueryLegacyJournalSource` configs for `accounting:import-legacy`.
+- `fixed_assets.commercial_convention` (5.1): `full_month` (default), `next_month`, `mid_month`.
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
@@ -158,7 +163,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 `Accounting.OpeningBalances.Create`, `Accounting.Reports.{View,Export}`, `Accounting.Roles.{View,Edit}`,
 `Accounting.Periods.{View,Close,Reopen,PostSoftClosed,CloseYear,ReopenYear}` (`PostSoftClosed` is not a route: posting
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
-`Accounting.TaxReports.{View,Export}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.TaxReports.{View,Export}`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}` (5.1). Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events

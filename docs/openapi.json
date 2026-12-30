@@ -370,6 +370,258 @@
                 "title": "AuditLog",
                 "type": "object"
             },
+            "FiscalGroup": {
+                "description": "Fiscal depreciation / amortisation group (UU PPh Ps. 11 and 11A as amended by UU HPP; PMK 72/2023 Ps. 2(3), 6, 9(3)). Straight-line rate = 12 / useful life months; declining-balance rate = twice that (25%/50%, 12,5%/25%, 6,25%/12,5%, 5%/10%). Buildings: straight-line only. Land: not depreciated.\n",
+                "enum": [
+                    "bukan_bangunan_1",
+                    "bukan_bangunan_2",
+                    "bukan_bangunan_3",
+                    "bukan_bangunan_4",
+                    "bangunan_permanen",
+                    "bangunan_tidak_permanen",
+                    "tanah",
+                    "takberwujud_1",
+                    "takberwujud_2",
+                    "takberwujud_3",
+                    "takberwujud_4"
+                ],
+                "title": "FiscalGroup",
+                "type": "string"
+            },
+            "FixedAsset": {
+                "properties": {
+                    "acquisition_date": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "branch_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "category_id": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "cost": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "declining_rate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "disposal_journal_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "disposal_proceeds": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "disposal_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "disposed_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entity_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fiscal_group": {
+                        "$ref": "#/components/schemas/FiscalGroup"
+                    },
+                    "fiscal_method": {
+                        "type": "string"
+                    },
+                    "fiscal_useful_life_months": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "method": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "opening_period": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "residual_value": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "useful_life_months": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "category_id",
+                    "code",
+                    "name",
+                    "description",
+                    "entity_id",
+                    "branch_id",
+                    "acquisition_date",
+                    "cost",
+                    "residual_value",
+                    "method",
+                    "useful_life_months",
+                    "declining_rate",
+                    "fiscal_group",
+                    "fiscal_method",
+                    "fiscal_useful_life_months",
+                    "opening_period",
+                    "status",
+                    "disposed_at",
+                    "disposal_type",
+                    "disposal_proceeds",
+                    "disposal_journal_id",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "FixedAsset",
+                "type": "object"
+            },
+            "FixedAssetCategory": {
+                "properties": {
+                    "accumulated_account_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "asset_account_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "declining_rate": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expense_account_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fiscal_group": {
+                        "$ref": "#/components/schemas/FiscalGroup"
+                    },
+                    "fiscal_method": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "is_active": {
+                        "type": "boolean"
+                    },
+                    "method": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "useful_life_months": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "method",
+                    "useful_life_months",
+                    "declining_rate",
+                    "fiscal_group",
+                    "fiscal_method",
+                    "asset_account_id",
+                    "accumulated_account_id",
+                    "expense_account_id",
+                    "is_active",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "FixedAssetCategory",
+                "type": "object"
+            },
             "JournalEntry": {
                 "properties": {
                     "branch_id": {
@@ -2825,6 +3077,939 @@
                     "AccountCategory"
                 ],
                 "x-permission": "Accounting.Categories.Edit"
+            }
+        },
+        "/api/accounting/fixed-asset-categories": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "fixed-asset-categories.index",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/FixedAssetCategory"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "List categories",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Create`.",
+                "operationId": "fixed-asset-categories.store",
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Create a category",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Create"
+            }
+        },
+        "/api/accounting/fixed-asset-categories/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.FixedAssets.Delete`.",
+                "operationId": "fixed-asset-categories.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete a category that has no assets",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "fixed-asset-categories.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Show a category",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.FixedAssets.Edit`.",
+                "operationId": "fixed-asset-categories.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Edit a category (its defaults apply to assets registered afterwards; accounts apply to later postings)",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Edit"
+            }
+        },
+        "/api/accounting/fixed-assets": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "fixed-assets.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "active",
+                                "disposed",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "category_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/FixedAsset"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List assets; filter by status (active | disposed), category_id, entity_id, branch_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Create`.",
+                "operationId": "fixed-assets.store",
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAsset"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Register an asset",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Create"
+            }
+        },
+        "/api/accounting/fixed-assets/depreciate": {
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Depreciate`.",
+                "operationId": "fixed-assets.depreciate",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "period": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "period"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "dry_run": {
+                                                    "type": "boolean"
+                                                },
+                                                "journals": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "period": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "total": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "period",
+                                                "dry_run",
+                                                "total",
+                                                "journals",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Monthly depreciation / amortisation run for a period (YYYY-MM): one journal per entity x branch, idempotent per\nasset x period; dry_run computes without posting. 409 when the period is closed",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Depreciate"
+            }
+        },
+        "/api/accounting/fixed-assets/register": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "fixed-assets.register",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "as_of",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "category_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "as_of": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "as_of",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Daftar Aset Tetap as of a date (default today) with commercial and fiscal book value and the temporary\ndifference per asset (deferred-tax feed). Filters: entity_id, branch_id, category_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            }
+        },
+        "/api/accounting/fixed-assets/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.FixedAssets.Delete`.",
+                "operationId": "fixed-assets.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete an asset that was never depreciated nor disposed",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "fixed-assets.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "asset": {
+                                                    "$ref": "#/components/schemas/FixedAsset"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "asset",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Kartu Aset: the asset with its commercial and fiscal schedule (posted, opening and scheduled months)",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.FixedAssets.Edit`.",
+                "operationId": "fixed-assets.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAsset"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Edit an asset; after the first depreciation or a disposal only code, name and description change (422 otherwise)",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Edit"
+            }
+        },
+        "/api/accounting/fixed-assets/{id}/dispose": {
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Dispose`.",
+                "operationId": "fixed-assets.dispose",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "asset": {
+                                                    "$ref": "#/components/schemas/FixedAsset"
+                                                },
+                                                "book_value": {
+                                                    "type": "string"
+                                                },
+                                                "fiscal_book_value": {
+                                                    "type": "string"
+                                                },
+                                                "gain_loss": {
+                                                    "type": "string"
+                                                },
+                                                "journal": {}
+                                            },
+                                            "required": [
+                                                "asset",
+                                                "journal",
+                                                "book_value",
+                                                "fiscal_book_value",
+                                                "gain_loss"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Sale or write-off: disposed_at, type (sale | write_off), proceeds, proceeds_account_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Dispose"
             }
         },
         "/api/accounting/journals": {
@@ -5456,6 +6641,8 @@
                                                         "akun_kliring",
                                                         "aset_tetap",
                                                         "akumulasi_penyusutan",
+                                                        "aset_takberwujud",
+                                                        "akumulasi_amortisasi",
                                                         "aset_pajak_tangguhan",
                                                         "utang_usaha",
                                                         "utang_lain_lain",
@@ -5867,6 +7054,8 @@
                                                         "akun_kliring",
                                                         "aset_tetap",
                                                         "akumulasi_penyusutan",
+                                                        "aset_takberwujud",
+                                                        "akumulasi_amortisasi",
                                                         "aset_pajak_tangguhan",
                                                         "utang_usaha",
                                                         "utang_lain_lain",
@@ -7046,6 +8235,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -7128,6 +8319,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -7514,6 +8707,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -7596,6 +8791,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -9418,7 +10615,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_68",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_81",
                 "parameters": [
                     {
                         "in": "path",
@@ -10183,7 +11380,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_62",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_75",
                 "parameters": [
                     {
                         "in": "path",
@@ -10245,6 +11442,995 @@
                     "AccountCategory"
                 ],
                 "x-permission": "Accounting.Categories.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-asset-categories": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "tenant.fixed-asset-categories.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/FixedAssetCategory"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "List categories",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Create`.",
+                "operationId": "tenant.fixed-asset-categories.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Create a category",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-asset-categories/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.FixedAssets.Delete`.",
+                "operationId": "tenant.fixed-asset-categories.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete a category that has no assets",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "tenant.fixed-asset-categories.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Show a category",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.FixedAssets.Edit`.",
+                "operationId": "tenant.fixed-asset-categories.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAssetCategory"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Edit a category (its defaults apply to assets registered afterwards; accounts apply to later postings)",
+                "tags": [
+                    "FixedAssetCategory"
+                ],
+                "x-permission": "Accounting.FixedAssets.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-assets": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "tenant.fixed-assets.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "active",
+                                "disposed",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "category_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/FixedAsset"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List assets; filter by status (active | disposed), category_id, entity_id, branch_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Create`.",
+                "operationId": "tenant.fixed-assets.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAsset"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Register an asset",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-assets/depreciate": {
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Depreciate`.",
+                "operationId": "tenant.fixed-assets.depreciate",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "period": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "period"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "dry_run": {
+                                                    "type": "boolean"
+                                                },
+                                                "journals": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "period": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "total": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "period",
+                                                "dry_run",
+                                                "total",
+                                                "journals",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Monthly depreciation / amortisation run for a period (YYYY-MM): one journal per entity x branch, idempotent per\nasset x period; dry_run computes without posting. 409 when the period is closed",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Depreciate"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-assets/register": {
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "tenant.fixed-assets.register",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "as_of",
+                        "schema": {
+                            "format": "date-time",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "category_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "as_of": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "as_of",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Daftar Aset Tetap as of a date (default today) with commercial and fiscal book value and the temporary\ndifference per asset (deferred-tax feed). Filters: entity_id, branch_id, category_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-assets/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.FixedAssets.Delete`.",
+                "operationId": "tenant.fixed-assets.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete an asset that was never depreciated nor disposed",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.FixedAssets.View`.",
+                "operationId": "tenant.fixed-assets.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "asset": {
+                                                    "$ref": "#/components/schemas/FixedAsset"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "asset",
+                                                "rows"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Kartu Aset: the asset with its commercial and fiscal schedule (posted, opening and scheduled months)",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.FixedAssets.Edit`.",
+                "operationId": "tenant.fixed-assets.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/FixedAsset"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Edit an asset; after the first depreciation or a disposal only code, name and description change (422 otherwise)",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/fixed-assets/{id}/dispose": {
+            "post": {
+                "description": "Requires permission: `Accounting.FixedAssets.Dispose`.",
+                "operationId": "tenant.fixed-assets.dispose",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "asset": {
+                                                    "$ref": "#/components/schemas/FixedAsset"
+                                                },
+                                                "book_value": {
+                                                    "type": "string"
+                                                },
+                                                "fiscal_book_value": {
+                                                    "type": "string"
+                                                },
+                                                "gain_loss": {
+                                                    "type": "string"
+                                                },
+                                                "journal": {}
+                                            },
+                                            "required": [
+                                                "asset",
+                                                "journal",
+                                                "book_value",
+                                                "fiscal_book_value",
+                                                "gain_loss"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Sale or write-off: disposed_at, type (sale | write_off), proceeds, proceeds_account_id",
+                "tags": [
+                    "FixedAsset"
+                ],
+                "x-permission": "Accounting.FixedAssets.Dispose"
             }
         },
         "/api/accounting/{tenantId}/journals": {
@@ -13055,6 +15241,8 @@
                                                         "akun_kliring",
                                                         "aset_tetap",
                                                         "akumulasi_penyusutan",
+                                                        "aset_takberwujud",
+                                                        "akumulasi_amortisasi",
                                                         "aset_pajak_tangguhan",
                                                         "utang_usaha",
                                                         "utang_lain_lain",
@@ -13209,7 +15397,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_74",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_87",
                 "parameters": [
                     {
                         "in": "path",
@@ -13502,6 +15690,8 @@
                                                         "akun_kliring",
                                                         "aset_tetap",
                                                         "akumulasi_penyusutan",
+                                                        "aset_takberwujud",
+                                                        "akumulasi_amortisasi",
                                                         "aset_pajak_tangguhan",
                                                         "utang_usaha",
                                                         "utang_lain_lain",
@@ -14777,6 +16967,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -14859,6 +17051,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -15245,6 +17439,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",
@@ -15327,6 +17523,8 @@
                                             "akun_kliring",
                                             "aset_tetap",
                                             "akumulasi_penyusutan",
+                                            "aset_takberwujud",
+                                            "akumulasi_amortisasi",
                                             "aset_pajak_tangguhan",
                                             "utang_usaha",
                                             "utang_lain_lain",

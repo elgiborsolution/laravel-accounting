@@ -69,6 +69,12 @@ class AccountingService
         return app(TaxReportService::class);
     }
 
+    /** Fixed assets (5.1): register, depreciation run, disposal, Daftar Aset Tetap. */
+    public function fixedAssets(): FixedAssetService
+    {
+        return app(FixedAssetService::class);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));

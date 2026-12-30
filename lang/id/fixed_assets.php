@@ -1,0 +1,60 @@
+<?php
+
+// Aset tetap dan aset takberwujud (5.1 G5a, docs/fixed-assets.md).
+return [
+    'fiscal_groups' => [
+        'bukan_bangunan_1' => 'Harta Berwujud Bukan Bangunan Kelompok 1',
+        'bukan_bangunan_2' => 'Harta Berwujud Bukan Bangunan Kelompok 2',
+        'bukan_bangunan_3' => 'Harta Berwujud Bukan Bangunan Kelompok 3',
+        'bukan_bangunan_4' => 'Harta Berwujud Bukan Bangunan Kelompok 4',
+        'bangunan_permanen' => 'Bangunan Permanen',
+        'bangunan_tidak_permanen' => 'Bangunan Tidak Permanen',
+        'tanah' => 'Tanah (tidak disusutkan)',
+        'takberwujud_1' => 'Harta Tak Berwujud Kelompok 1',
+        'takberwujud_2' => 'Harta Tak Berwujud Kelompok 2',
+        'takberwujud_3' => 'Harta Tak Berwujud Kelompok 3',
+        'takberwujud_4' => 'Harta Tak Berwujud Kelompok 4',
+    ],
+    'methods' => [
+        'straight_line' => 'Garis Lurus',
+        'declining_balance' => 'Saldo Menurun',
+        'none' => 'Tidak Disusutkan',
+    ],
+    'elements' => ['asset' => 'Aset', 'expense' => 'Beban'],
+    'reports' => [
+        'register' => 'Daftar Aset Tetap',
+        'card' => 'Kartu Aset',
+        'timing_difference' => 'Beda Waktu Penyusutan dan Amortisasi Fiskal',
+    ],
+    'journal' => [
+        'depreciation' => 'Penyusutan dan amortisasi periode :period',
+        'depreciation_line' => 'Penyusutan :code :name periode :period',
+        'amortisation_line' => 'Amortisasi :code :name periode :period',
+        'disposal_sale' => 'Penjualan aset :code :name',
+        'disposal_write_off' => 'Penghapusan aset :code :name',
+    ],
+    'validation' => [
+        'period' => 'Periode harus berformat YYYY-MM.',
+        'life_required' => 'Masa manfaat (bulan) wajib diisi untuk metode penyusutan ini.',
+        'fiscal_method' => 'Kelompok :group hanya boleh disusutkan dengan metode garis lurus.',
+        'fiscal_life' => 'Masa manfaat fiskal yang lebih panjang hanya untuk bangunan permanen atau harta tak berwujud kelompok 4, metode garis lurus, dan harus lebih dari :months bulan.',
+        'residual' => 'Nilai residu harus lebih kecil dari harga perolehan.',
+        'opening_period' => 'Periode saldo awal tidak boleh sebelum bulan perolehan.',
+        'locked' => 'Aset sudah disusutkan atau dilepas: data perolehan dan penyusutan tidak dapat diubah.',
+        'account_type' => 'Akun harus akun :type yang dapat diposting.',
+        'category_in_use' => 'Kategori masih dipakai oleh aset.',
+        'asset_in_use' => 'Aset yang sudah disusutkan atau dilepas tidak dapat dihapus.',
+        'already_disposed' => 'Aset sudah dilepas.',
+        'disposal_before_acquisition' => 'Tanggal pelepasan tidak boleh sebelum tanggal perolehan.',
+        'posted_after_disposal' => 'Penyusutan periode :period sudah diposting: batalkan dulu jurnal penyusutan setelah tanggal pelepasan.',
+        'depreciation_missing' => 'Penyusutan periode :period belum diposting: jalankan penyusutan sampai bulan sebelum pelepasan.',
+        'proceeds_account' => 'Akun penerimaan wajib diisi bila ada hasil penjualan.',
+    ],
+    'command' => [
+        'dry_run' => 'Simulasi (tidak ada yang diposting).',
+        'posted' => ':count jurnal diposting, total :total.',
+        'nothing' => 'Tidak ada penyusutan yang jatuh tempo untuk periode :period.',
+        'columns' => ['code' => 'Kode', 'name' => 'Nama Aset', 'kind' => 'Jenis', 'amount' => 'Jumlah'],
+        'kinds' => ['depreciation' => 'Penyusutan', 'amortisation' => 'Amortisasi'],
+    ],
+];

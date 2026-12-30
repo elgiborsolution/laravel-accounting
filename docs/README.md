@@ -6,6 +6,7 @@ This documentation is the main technical reference for the package. It now uses 
 
 - [Chart of accounts, roles, statements](./coa.md)
 - [Tax](./tax.md)
+- [Fixed assets (aset tetap)](./fixed-assets.md)
 - [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)
