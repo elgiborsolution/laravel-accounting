@@ -75,6 +75,7 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(FiscalPeriodRepository::class, fn () => new FiscalPeriodRepository);
 
         // Account roles (Pemetaan Akun): bind your own AccountRoleResolver to change how roles resolve.
+        $this->app->singletonIf(\ESolution\LaravelAccounting\Contracts\TaxExportDataProvider::class, \ESolution\LaravelAccounting\Support\Exports\ConfigTaxExportDataProvider::class);
         $this->app->singletonIf(AccountRoleResolver::class, DatabaseAccountRoleResolver::class);
         $this->app->singleton(AccountRoleService::class, fn ($app) => new AccountRoleService($app->make(AccountRoleResolver::class)));
         $this->app->singleton(CoaInstaller::class, fn () => new CoaInstaller);
@@ -196,6 +197,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\DoctorCommand::class,
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
+                Console\CoretaxExportCommand::class,
             ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');

@@ -237,6 +237,38 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Exports (5.1 G5d, docs/coretax.md, docs/exports.md)
+    |--------------------------------------------------------------------------
+    |
+    | taxpayer: the reporting taxpayer (TIN of the Coretax XML, header of XLSX/PDF): name, npwp (16 digits),
+    | nitku (22 digits; default npwp + 000000); per legal entity under entities.<entity_id>. Read by the default
+    | Contracts\TaxExportDataProvider (bind your own to read them from your master data).
+    | coretax.defaults.<form>: extra fields applied to every line of a form (keys in docs/coretax.md), e.g.
+    | efaktur opt (A barang / B jasa) + unit (UM.xxxx); bppu / bp21 document (Jenis Dok. Referensi).
+    | xlsx_max_rows / pdf_max_rows: refuse larger XLSX / PDF exports (422; CSV streams without a limit).
+    |
+    */
+    'exports' => [
+        'taxpayer' => [
+            'name' => env('ACCOUNTING_TAXPAYER_NAME'),
+            'npwp' => env('ACCOUNTING_TAXPAYER_NPWP'),
+            'nitku' => env('ACCOUNTING_TAXPAYER_NITKU'),
+            'entities' => [],
+        ],
+        'coretax' => [
+            'defaults' => [
+                'efaktur' => [],
+                'bppu' => ['document' => 'CommercialInvoice'],
+                'bp21' => ['document' => 'CommercialInvoice'],
+                'bpmp' => [],
+            ],
+        ],
+        'xlsx_max_rows' => (int) env('ACCOUNTING_EXPORT_XLSX_MAX_ROWS', 20000),
+        'pdf_max_rows' => (int) env('ACCOUNTING_EXPORT_PDF_MAX_ROWS', 3000),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Opening balances and legacy ledger import (5.0 G4, docs/adoption.md)
     |--------------------------------------------------------------------------
     |
