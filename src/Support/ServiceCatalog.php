@@ -39,8 +39,8 @@ class ServiceCatalog
     public function salesVat(): array
     {
         return [
-            $this->definition(AccountingServiceCode::SALES_CASH_VAT, 'Cash Sales with VAT 11%', 'SALES', 'Records cash sales that include output VAT at 11%, recognize cost of goods sold, and reduce inventory.'),
-            $this->definition(AccountingServiceCode::SALES_CREDIT_VAT, 'Credit Sales with VAT 11%', 'SALES', 'Records credit sales that include output VAT at 11%, recognize receivables, cost of goods sold, and inventory reduction.'),
+            $this->definition(AccountingServiceCode::SALES_CASH_VAT, 'Cash Sales with VAT', 'SALES', 'Records cash sales that include output VAT, recognize cost of goods sold, and reduce inventory.'),
+            $this->definition(AccountingServiceCode::SALES_CREDIT_VAT, 'Credit Sales with VAT', 'SALES', 'Records credit sales that include output VAT, recognize receivables, cost of goods sold, and inventory reduction.'),
         ];
     }
 
@@ -49,6 +49,8 @@ class ServiceCatalog
         return [
             $this->definition(AccountingServiceCode::PURCHASE_CASH, 'Cash Purchase', 'PURCHASE', 'Records purchases settled immediately using cash or bank funds.'),
             $this->definition(AccountingServiceCode::PURCHASE_CREDIT, 'Credit Purchase', 'PURCHASE', 'Records supplier purchases that create payable balances.'),
+            $this->definition(AccountingServiceCode::PURCHASE_CASH_VAT, 'Cash Purchase with VAT', 'PURCHASE', 'Records cash purchases with creditable input VAT.'),
+            $this->definition(AccountingServiceCode::PURCHASE_CREDIT_VAT, 'Credit Purchase with VAT', 'PURCHASE', 'Records credit purchases with creditable input VAT and trade payables.'),
             $this->definition(AccountingServiceCode::PURCHASE_RETURN, 'Purchase Return', 'PURCHASE', 'Records returned goods to vendors and reverses related purchase value.'),
         ];
     }
@@ -125,13 +127,24 @@ class ServiceCatalog
             $this->definition(AccountingServiceCode::TAX_INPUT, 'Tax Input', 'TAX', 'Records input tax generated from taxable purchases or expenses.'),
             $this->definition(AccountingServiceCode::VAT_PAYMENT, 'VAT Payment', 'TAX', 'Records settlement of output VAT payable to tax authorities.'),
             $this->definition(AccountingServiceCode::TAX_PAYMENT, 'Tax Payment', 'TAX', 'Records settlement of tax liabilities to tax authorities.'),
+            // 5.0 G3 tax templates (names per locale: lang/{id,en}/services.php)
+            $this->definition(AccountingServiceCode::TAX_SALES_PPN, 'Sales with VAT (Tax Template)', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_SALES_RETURN_PPN, 'Sales Return with Return Note', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PURCHASE_PPN, 'Purchase with VAT (Tax Template)', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PURCHASE_RETURN_PPN, 'Purchase Return with Return Note', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PPN_NETTING, 'Month-end VAT Netting', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_VENDOR_PAYMENT_WHT, 'Supplier Payment Net of Withholding Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_CUSTOMER_PAYMENT_WHT, 'Customer Receipt Net of Withholding Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PAYROLL_PPH21, 'Payroll with Income Tax Art. 21', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_PPH25_INSTALLMENT, 'Income Tax Art. 25 Instalment', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_CURRENT_INCOME_TAX, 'Current Tax and Income Tax Art. 29', 'TAX', 'Tax posting template, see docs/tax.md.'),
+            $this->definition(AccountingServiceCode::TAX_DEFERRED, 'Deferred Tax', 'TAX', 'Tax posting template, see docs/tax.md.'),
         ];
     }
 
     public function closing(): array
     {
         return [
-            $this->definition(AccountingServiceCode::MONTH_END_CLOSING, 'Month End Closing', 'CLOSING', 'Records accounting adjustments and transfers required during monthly closing.'),
             $this->definition(AccountingServiceCode::YEAR_END_CLOSING, 'Year End Closing', 'CLOSING', 'Records year-end closing entries including retained earnings transfer.'),
         ];
     }

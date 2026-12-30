@@ -9,7 +9,7 @@ trait HasUuid
     protected static function bootHasUuid()
     {
         static::creating(function ($model) {
-            if (empty($model->{$model->getKeyName()})) {
+            if (! $model->getIncrementing() && empty($model->{$model->getKeyName()})) {
                 $model->{$model->getKeyName()} = (string) Str::uuid();
             }
         });

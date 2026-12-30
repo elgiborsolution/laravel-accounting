@@ -122,8 +122,12 @@ class JournalIdempotencyTest extends TestCase
 
     public function test_keyless_call_works_before_the_migration_ran(): void
     {
+        if (self::databaseDriver() === 'mysql') {
+            $this->markTestSkipped('MySQL DDL commits the test transaction; covered on SQLite and PostgreSQL.');
+        }
+
         Schema::table('acc_journal_entries', function ($table) {
-            $table->dropUnique(['idempotency_key']);
+            $table->dropUnique('acc_journal_entries_tenant_idempotency_key_unique');
             $table->dropColumn('idempotency_key');
         });
 
@@ -133,14 +137,17 @@ class JournalIdempotencyTest extends TestCase
 
     public function test_idempotency_key_has_a_unique_index_and_the_migration_reruns(): void
     {
-        $unique = fn () => collect(Schema::getIndexes('acc_journal_entries'))
-            ->filter(fn ($index) => $index['unique'] && $index['columns'] === ['idempotency_key']);
-        $this->assertCount(1, $unique());
+        // 5.0: unique per tenant (tenant_id is '' in connection mode, so still one key per database).
+        $unique = fn (array $columns) => collect(Schema::getIndexes('acc_journal_entries'))
+            ->filter(fn ($index) => $index['unique'] && $index['columns'] === $columns);
+        $this->assertCount(1, $unique(['tenant_id', 'idempotency_key']));
+        $this->assertCount(0, $unique(['idempotency_key']));
 
-        $migration = require __DIR__.'/../../database/migrations/accounting/2026_12_26_000016_add_idempotency_key_to_acc_journal_entries_table.php';
+        $migration = require __DIR__.'/../../database/migrations/accounting/2026_12_30_000019_add_tenant_id_to_acc_tables.php';
         $migration->up();
 
-        $this->assertCount(1, $unique());
+        $this->assertCount(1, $unique(['tenant_id', 'idempotency_key']));
+        $this->assertCount(0, $unique(['idempotency_key']));
     }
 
     private function journal(mixed $key): JournalEntry

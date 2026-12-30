@@ -39,6 +39,8 @@ class LegacyResponsesTest extends TestCase
         });
         Carbon::setTestNow('2026-12-01 10:00:00');
         config(['app.debug' => false]);
+        // The 3.x contract is English: ACCOUNTING_LOCALE=en reproduces it; the 5.0 default (id) is Indonesian.
+        config(['accounting.locale' => 'en']);
 
         // Tenant access: user 1 may use tenant-a, nobody else (3.x gate gets the model, 4.x gate the key).
         Gate::define('accounting-tenant-access', fn ($user, $tenant) => (int) $user->id === 1 && $tenant->getKey() === 'tenant-a');
@@ -67,8 +69,40 @@ class LegacyResponsesTest extends TestCase
         $expected = json_decode(file_get_contents(self::FIXTURE), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame(array_keys($expected), array_keys($actual), 'same cases');
         foreach ($expected as $case => $response) {
-            $this->assertSame($response, $actual[$case], "legacy response changed: {$case}");
+            // The 404 text of a missing model comes from the framework's handler, not the package: Laravel 13.50
+            // answers "Not Found" instead of naming the model class. Compare that message up to the framework.
+            [$response, $actual[$case]] = array_map(self::frameworkNotFound(...), [$response, $actual[$case]]);
+            // Recorded on SQLite; MySQL/PostgreSQL order some columns differently (e.g. parent_id ->after()):
+            // there the decoded bodies must be equal up to key order.
+            self::databaseDriver() === 'sqlite'
+                ? $this->assertSame($response, $actual[$case], "legacy response changed: {$case}")
+                : $this->assertSame(self::sorted($response), self::sorted($actual[$case]), "legacy response changed: {$case}");
         }
+    }
+
+    private static function frameworkNotFound(array $response): array
+    {
+        if (($response['status'] ?? null) === 404 && is_string($response['body'] ?? null)) {
+            $response['body'] = preg_replace('/"message": "No query results for model \[[^\]]+\][^"]*"/', '"message": "Not Found"', $response['body']);
+        }
+
+        return $response;
+    }
+
+    private static function sorted(array $response): array
+    {
+        $sort = function ($value) use (&$sort) {
+            if (! is_array($value)) {
+                return $value;
+            }
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+
+            return array_map($sort, $value);
+        };
+
+        return ['status' => $response['status'], 'body' => $sort(json_decode($response['body'], true) ?? $response['body'])];
     }
 
     /**
@@ -85,7 +119,9 @@ class LegacyResponsesTest extends TestCase
         $this->assertSame(array_keys($legacy), array_keys($actual), 'same cases');
         foreach ($actual as $case => $response) {
             $this->assertSame($legacy[$case]['status'], $response['status'], "status unchanged: {$case}");
-            $this->assertSame(self::envelopeOf($legacy[$case]), json_decode($response['body'], true), "envelope: {$case}");
+            self::databaseDriver() === 'sqlite'
+                ? $this->assertSame(self::envelopeOf($legacy[$case]), json_decode($response['body'], true), "envelope: {$case}")
+                : $this->assertSame(self::sorted(['status' => 0, 'body' => json_encode(self::envelopeOf($legacy[$case]))]), self::sorted(['status' => 0, 'body' => $response['body']]), "envelope: {$case}");
         }
     }
 
@@ -251,7 +287,8 @@ class LegacyResponsesTest extends TestCase
         $this->actingAs($this->makeUser(1), 'api');
 
         // Server error from the database (package responder: own body in off mode)
-        Schema::drop('acc_services');
+        // Rename, not drop: MySQL/PostgreSQL refuse to drop a table other tables reference.
+        Schema::rename('acc_services', 'acc_services_gone');
         $rec('database_error_500', $this->getJson("{$p}/services/00000000-0000-4000-8000-999999999999"));
 
         return $out;

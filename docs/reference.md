@@ -174,14 +174,10 @@ Public methods:
 - `find(string|AccountingServiceCode $service)`
 - `normalizeCode(string|AccountingServiceCode $service)`
 
-### `ServiceAccountTemplateRegistry`
+### CoA templates and roles (5.0)
 
-File: [`src/Support/ServiceAccountTemplateRegistry.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceAccountTemplateRegistry.php)
-
-Public methods:
-
-- `all()`
-- `forService(string|AccountingServiceCode $serviceCode)`
+`ServiceAccountTemplateRegistry` was removed in 5.0. Templates, roles and service lines: [coa.md](coa.md)
+(`Support\Coa\CoaTemplate`, `Support\Coa\CoaInstaller`, `Services\AccountRoleService`, `Services\StatementService`).
 
 ## HTTP API Reference
 
@@ -1409,4 +1405,285 @@ Example response:
 - Categories, accounts, and services are master-data endpoints.
 - Journals and fiscal-period/balance logic are transaction-data endpoints and follow the application's active connection.
 - Route model binding is not used for these endpoints; the controllers read `id` manually and resolve tenant context through the `tenantId` route segment or `X-Tenant` header when present.
+
+
+## HTTP request and response samples
+
+Moved from the README in 5.0. Envelope off (default) shown; the schemas of every route are in [openapi.json](openapi.json).
+
+### Accounts API
+
+#### Create account
+
+`POST /api/accounting/accounts`
+
+Request body:
+
+```json
+{
+  "category_id": 12,
+  "code": "1002",
+  "name": "Bank BCA",
+  "is_postable": true,
+  "is_active": true
+}
+```
+
+Sample response:
+
+```json
+{
+  "status": 201,
+  "message": "Account created successfully",
+  "data": {
+    "id": 125,
+    "category_id": 12,
+    "code": "1002",
+    "name": "Bank BCA",
+    "is_postable": true,
+    "is_active": true
+  }
+}
+```
+
+#### List accounts
+
+`GET /api/accounting/accounts?search=1001`
+
+The documented design assumes each returned account includes its related category because every posting account must belong to exactly one category.
+
+### Services API
+
+#### Create service with mappings
+
+`POST /api/accounting/services`
+
+Request body:
+
+```json
+{
+  "service_code": "TEST_SERVICE",
+  "service_name": "Test Service",
+  "module_name": "TEST",
+  "mappings": [
+    {
+      "mapping_key": "test_d",
+      "mapping_name": "Test Debit",
+      "position": "D",
+      "account_id": 125
+    },
+    {
+      "mapping_key": "test_k",
+      "mapping_name": "Test Credit",
+      "position": "K",
+      "is_dynamic": true
+    }
+  ]
+}
+```
+
+Sample response:
+
+```json
+{
+  "status": 201,
+  "message": "Service created successfully",
+  "data": {
+    "id": "a11d8b76-1d6a-4d4c-b2cb-7e4f8d8f67c2",
+    "service_code": "TEST_SERVICE",
+    "service_name": "Test Service",
+    "module_name": "TEST",
+    "mappings": []
+  }
+}
+```
+
+### Journal API
+
+#### List journals
+
+`GET /api/accounting/journals`
+
+Query parameters supported by the controller:
+
+- `page`
+- `per_page`
+- `search`
+- `start_date`
+- `end_date`
+- `status`
+
+#### Get journal detail
+
+`GET /api/accounting/journals/{id}`
+
+The controller returns the journal header with loaded `details.account` and `service` relations.
+
+### Reports API
+
+#### General ledger
+
+`GET /api/accounting/reports/general-ledger?account_id={account_id}&start_date=2026-01-01&end_date=2026-01-31`
+
+Request validation requires:
+
+- `account_id` as a numeric account identifier
+- `start_date` as a date
+- `end_date` as a date that is on or after `start_date`
+
+Sample response shape:
+
+```json
+{
+  "status": 200,
+  "message": "General Ledger retrieved successfully",
+  "data": {
+    "account": {
+      "id": 101,
+      "code": "1000",
+      "name": "Kas",
+      "category_path": ["ASSET", "Current Asset", "Cash & Cash Equivalent"]
+    },
+    "opening_balance": "0.00",
+    "details": []
+  }
+}
+```
+
+#### Trial balance
+
+`GET /api/accounting/reports/trial-balance?year=2026&month=1`
+
+The report is structured by `acc_account_categories` and rolls balances from posting accounts into the category tree.
+
+Example shape:
+
+```json
+{
+  "data": [
+    {
+      "type": "ASSET",
+      "category_name": "Current Asset",
+      "balance": "175000000.00",
+      "children": [
+        {
+          "category_name": "Cash & Cash Equivalent",
+          "balance": "150000000.00",
+          "accounts": [
+            {"code": "1000", "name": "Kas", "balance": "10000000.00"},
+            {"code": "1010", "name": "Bank BCA", "balance": "90000000.00"},
+            {"code": "1011", "name": "Bank Mandiri", "balance": "50000000.00"}
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### Profit & loss
+
+`GET /api/accounting/reports/profit-loss?year=2026&month=1` (that month) or
+`GET /api/accounting/reports/profit-loss?start_date=2026-01-01&end_date=2026-03-31` (any range).
+
+Figures are the posted movement of revenue and expense accounts inside the period (not cumulative). Open months are included.
+
+Example shape:
+
+```json
+{
+  "data": {
+    "revenue": [
+      {
+        "category_name": "Sales Revenue",
+        "balance": "250000000.00",
+        "accounts": [
+          {"code": "4001", "name": "Penjualan Retail", "balance": "180000000.00"},
+          {"code": "4002", "name": "Penjualan Online", "balance": "70000000.00"}
+        ]
+      }
+    ],
+    "expense": [
+      {
+        "category_name": "Operating Expense",
+        "balance": "95000000.00",
+        "children": [
+          {"category_name": "Salary Expense", "balance": "60000000.00"},
+          {"category_name": "Electricity Expense", "balance": "20000000.00"},
+          {"category_name": "Water Expense", "balance": "15000000.00"}
+        ]
+      }
+    ],
+    "net_income": "155000000.00"
+  }
+}
+```
+
+#### Balance sheet
+
+`GET /api/accounting/reports/balance-sheet?year=2026&month=1`
+
+Balances as of the end of the month, including open months. Profit and loss that has not been closed into equity by a
+year-end close is reported as `retained_earnings` (unclosed years before the current fiscal year, see `fiscal.start_month`)
+and `current_year_earnings`; both are included in `total_equity`, so `total_assets` equals `total_liabilities_and_equity`.
+Closed years already sit in the retained-earnings equity account and are not counted again.
+
+Example shape:
+
+```json
+{
+  "data": {
+    "asset": [
+      {"category_name": "Current Asset", "balance": "175000000.00"},
+      {"category_name": "Fixed Asset", "balance": "320000000.00"}
+    ],
+    "liability": [
+      {"category_name": "Current Liability", "balance": "85000000.00"}
+    ],
+    "equity": [
+      {"category_name": "Owner Equity", "balance": "300000000.00"}
+    ],
+    "retained_earnings": "80000000.00",
+    "current_year_earnings": "30000000.00"
+  },
+  "total_assets": "495000000.00",
+  "total_liabilities": "85000000.00",
+  "total_equity": "410000000.00",
+  "total_liabilities_and_equity": "495000000.00"
+}
+```
+
+#### Cash flow
+
+`GET /api/accounting/reports/cash-flow?year=2026&month=1` or `?start_date=...&end_date=...`
+
+Indirect method, computed from posted lines (year-end closing journals excluded):
+
+- **Operating:** net income + changes in non-cash current assets/liabilities + non-cash adjustment accounts
+  (e.g. accumulated depreciation).
+- **Investing:** other (non-current) assets.
+- **Financing:** other liabilities and equity.
+
+Classification (5.0) uses each account's attributes: `cash_flow_tag = cash` marks cash and cash equivalents,
+`cash_flow_activity` / the tag's default activity picks the section, and non-cash adjustment tags (`depreciation`,
+`amortisation`, `impairment`, `deferred_tax`) go to operating adjustments. The 4.x `config('accounting.cash_flow')`
+lists are no longer read (the upgrade migration copies them onto the accounts once).
+
+```json
+{
+  "method": "indirect",
+  "period": {"start_date": "2026-01-01", "end_date": "2026-01-31"},
+  "data": {
+    "operating": {"net_income": "2100.00", "adjustments": [{"code": "1101", "name": "Accounts Receivable", "amount": "-2000.00"}], "total_operating": "1000.00"},
+    "investing": {"items": [{"code": "1230", "amount": "-4000.00"}], "total_investing": "-4000.00"},
+    "financing": {"items": [{"code": "3000", "amount": "10000.00"}], "total_financing": "12000.00"}
+  },
+  "net_change_in_cash": "9000.00",
+  "reconciliation": {"opening_cash": "0.00", "net_change_in_cash": "9000.00", "closing_cash": "9000.00", "difference": "0.00", "is_reconciled": true}
+}
+```
+
+`closing_cash` is computed independently from the cash accounts' own balance at the end date (closed snapshots + posted
+lines), not from the sections; `is_reconciled` is false when the ledger holds cash the classification cannot explain
+(e.g. imported snapshots without matching lines).
 

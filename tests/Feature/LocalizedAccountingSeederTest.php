@@ -3,80 +3,124 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
+use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\AccountCategory;
-use ESolution\LaravelAccounting\Models\ReportMapping;
+use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
-use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use ESolution\LaravelAccounting\Services\AccountRoleService;
 use ESolution\LaravelAccounting\Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
 
+/** AccountingSeeder (5.0 template): localisation, insert-missing idempotency, --sync, legacy guard. */
 class LocalizedAccountingSeederTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
+    use RefreshDatabase;
 
-        $this->configureSqliteConnection('testbench');
+    private function install(array $options = []): array
+    {
+        $seeder = (new AccountingSeeder)->withOptions($options);
+        $seeder->run();
+
+        return $seeder->report;
     }
 
     public function test_default_language_uses_indonesian_master_data(): void
     {
         Config::set('accounting.default_language', 'id');
+        $this->install();
 
-        $this->migrateAccounting('testbench');
-        $seeder = app(AccountingSeeder::class);
-        $seeder->setContainer(app());
-        $seeder->run();
-
-        $this->assertSame('Aset', AccountCategory::where('category_code', 'ASSET')->value('category_name'));
-        $this->assertSame('Kas', Account::where('code', '1000')->value('name'));
+        $this->assertSame('Aset', AccountCategory::where('category_code', '1')->value('category_name'));
+        $this->assertSame('Kas Besar', Account::where('code', '110101')->value('name'));
         $this->assertSame('Penjualan Tunai', Service::where('service_code', 'SALES_CASH')->value('service_name'));
-        $this->assertSame('Penjualan Tunai - Kas/Bank', ServiceAccount::where('mapping_key', 'sales_cash_cash_d')->value('mapping_name'));
-        $this->assertSame('Penjualan Tunai PPN 11%', Service::where('service_code', 'SALES_CASH_VAT')->value('service_name'));
-        $this->assertSame('Penjualan Kredit PPN 11%', Service::where('service_code', 'SALES_CREDIT_VAT')->value('service_name'));
-        $this->assertSame('Pembayaran PPN', Service::where('service_code', 'VAT_PAYMENT')->value('service_name'));
-        $this->assertSame('Penjualan Tunai PPN 11% - Harga Pokok Penjualan', ServiceAccount::where('mapping_key', 'sales_cash_vat_cogs_d')->value('mapping_name'));
-        $this->assertSame('Penjualan Kredit PPN 11% - Harga Pokok Penjualan', ServiceAccount::where('mapping_key', 'sales_credit_vat_cogs_d')->value('mapping_name'));
-        $cashAccountId = Account::where('code', '1000')->value('id');
-        $this->assertSame('Aset', ReportMapping::where('account_id', $cashAccountId)->value('report_group'));
+        $this->assertStringStartsWith('Penjualan Tunai - ', ServiceAccount::where('mapping_key', 'sales_cash_cash_d')->value('mapping_name'));
+        $this->assertSame('Penjualan Tunai dengan PPN', Service::where('service_code', 'SALES_CASH_VAT')->value('service_name'));
+        $this->assertNull(Service::where('service_code', 'MONTH_END_CLOSING')->first());
+        $this->assertSame([], app(AccountRoleService::class)->missingRequired());
     }
 
     public function test_configured_language_uses_english_master_data(): void
     {
         Config::set('accounting.default_language', 'en');
+        $this->install();
 
-        $this->migrateAccounting('testbench');
-        $seeder = app(AccountingSeeder::class);
-        $seeder->setContainer(app());
-        $seeder->run();
-
-        $this->assertSame('Asset', AccountCategory::where('category_code', 'ASSET')->value('category_name'));
-        $this->assertSame('Cash', Account::where('code', '1000')->value('name'));
+        $this->assertSame('Assets', AccountCategory::where('category_code', '1')->value('category_name'));
+        $this->assertSame('Cash on Hand', Account::where('code', '110101')->value('name'));
         $this->assertSame('Cash Sales', Service::where('service_code', 'SALES_CASH')->value('service_name'));
-        $this->assertSame('Cash Sales - Cash/Bank', ServiceAccount::where('mapping_key', 'sales_cash_cash_d')->value('mapping_name'));
-        $this->assertSame('Cash Sales with VAT 11%', Service::where('service_code', 'SALES_CASH_VAT')->value('service_name'));
-        $this->assertSame('Credit Sales with VAT 11%', Service::where('service_code', 'SALES_CREDIT_VAT')->value('service_name'));
-        $this->assertSame('VAT Payment', Service::where('service_code', 'VAT_PAYMENT')->value('service_name'));
-        $this->assertSame('Cash Sales with VAT 11% - Cost Of Goods Sold', ServiceAccount::where('mapping_key', 'sales_cash_vat_cogs_d')->value('mapping_name'));
-        $this->assertSame('Credit Sales with VAT 11% - Cost Of Goods Sold', ServiceAccount::where('mapping_key', 'sales_credit_vat_cogs_d')->value('mapping_name'));
-        $cashAccountId = Account::where('code', '1000')->value('id');
-        $this->assertSame('Asset', ReportMapping::where('account_id', $cashAccountId)->value('report_group'));
+        $this->assertSame('Cash Sales with VAT', Service::where('service_code', 'SALES_CASH_VAT')->value('service_name'));
     }
 
-    private function configureSqliteConnection(string $name): void
+    public function test_rerun_inserts_missing_only_and_sync_resets_template_rows(): void
     {
-        Config::set("database.connections.{$name}", [
-            'driver' => 'sqlite',
-            'database' => ':memory:',
-            'prefix' => '',
-            'foreign_key_constraints' => false,
-        ]);
+        $first = $this->install();
+        $this->assertNotEmpty($first['created']);
+        $counts = [Account::count(), AccountRole::count(), ServiceAccount::count()];
 
-        DB::purge($name);
-        DB::reconnect($name);
+        Account::where('code', '110101')->update(['name' => 'Kas Toko']);
+        $petty = Account::where('code', '110102')->value('id');
+        $line = ServiceAccount::where('mapping_key', 'sales_cash_cash_d')->first();
+        $line->update(['account_id' => $petty]);
+        Account::where('code', '6214')->delete(); // no role or mapping line points at it
+
+        $second = $this->install();
+        $this->assertSame($counts, [Account::count(), AccountRole::count(), ServiceAccount::count()]);
+        $this->assertSame('Kas Toko', Account::where('code', '110101')->value('name'));
+        $this->assertSame($petty, $line->fresh()->account_id);
+        $this->assertSame([], $second['conflicts']);
+
+        $this->install(['sync' => true]);
+        $this->assertSame('Kas Besar', Account::where('code', '110101')->value('name'));
+        $this->assertSame(Account::where('code', '110101')->value('id'), $line->fresh()->account_id);
     }
 
+    public function test_tier_and_entity_options_change_the_chart(): void
+    {
+        $this->install(['industry' => 'jasa', 'entity' => 'ud', 'tier' => 'sak_emkm']);
+
+        $this->assertNull(Account::where('code', '1209')->first()); // no deferred tax under SAK EMKM
+        $this->assertNull(Account::where('code', '110401')->first()); // no merchandise inventory for jasa
+        $this->assertNotNull(Account::where('template_key', 'like', '%')->first());
+    }
+
+    public function test_conflicting_code_is_reported_not_overwritten(): void
+    {
+        $this->install();
+        $account = Account::where('code', '7105')->first();
+        $account->forceFill(['template_key' => null, 'name' => 'Pendapatan Lain Toko'])->save();
+
+        $report = $this->install(['allow_legacy' => true]);
+
+        $this->assertSame('Pendapatan Lain Toko', $account->fresh()->name);
+        $this->assertContains('7105', array_column($report['conflicts'], 'code'));
+    }
+
+    public function test_refuses_a_legacy_chart_without_allow_legacy(): void
+    {
+        $this->artisan('db:seed', ['--class' => 'ESolution\\LaravelAccounting\\Database\\Seeders\\AccountCategorySeeder']);
+        $this->artisan('db:seed', ['--class' => 'ESolution\\LaravelAccounting\\Database\\Seeders\\AccountSeeder']);
+
+        $this->expectException(AccountingConfigurationException::class);
+        $this->install();
+    }
+
+    public function test_reports_a_required_role_it_cannot_map(): void
+    {
+        $this->install();
+        Account::where('code', '3104')->update(['template_key' => null]);
+        AccountRole::where('role_key', 'saldo_laba')->delete();
+
+        $report = $this->install(['allow_legacy' => true]);
+
+        $this->assertContains('saldo_laba', array_column($report['conflicts'], 'role'));
+    }
+
+    public function test_koperasi_statements_caption_the_result_sisa_hasil_usaha(): void
+    {
+        $this->install(['industry' => 'jasa', 'entity' => 'koperasi']);
+
+        $pl = app(\ESolution\LaravelAccounting\Services\StatementService::class)->profitOrLoss('2026-01-01', '2026-12-31');
+        $this->assertSame('Sisa Hasil Usaha Tahun Berjalan', collect($pl['rows'])->firstWhere('key', 'laba_tahun_berjalan')['label']);
+    }
 }

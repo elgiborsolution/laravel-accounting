@@ -9,6 +9,7 @@ use ESolution\LaravelAccounting\Models\ReportMapping;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
+/** @deprecated 5.0: the 4.x flat seed; use AccountingSeeder (Indonesian standard CoA templates). */
 class ReportMappingSeeder extends Seeder
 {
     use LoadsLocalizedSeederData;
@@ -29,7 +30,7 @@ class ReportMappingSeeder extends Seeder
             $categoryAccounts = $accountsByCategory->get($category->id, collect())->values();
 
             foreach ($categoryAccounts as $index => $account) {
-                ReportMapping::updateOrCreate(
+                $this->seedRow(ReportMapping::class,
                     ['account_id' => $account->id],
                     [
                         'report_type' => $mapping['report_type'],

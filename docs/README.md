@@ -4,6 +4,9 @@ This documentation is the main technical reference for the package. It now uses 
 
 ## Start Here
 
+- [Chart of accounts, roles, statements](./coa.md)
+- [Tax](./tax.md)
+- [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)
 - [Public API Reference](./reference.md)
@@ -17,7 +20,7 @@ This documentation is the main technical reference for the package. It now uses 
 
 - Facade: `Accounting`
 - Service classes: `AccountingService`, `JournalService`, `CoaService`, `MappingService`, `ClosingService`, `ReportService`
-- Support registries: `ServiceCatalog`, `ServiceAccountTemplateRegistry`
+- Support registries: `ServiceCatalog`; CoA templates `Support\Coa\CoaTemplate` / `CoaInstaller`; roles `AccountRoleService` (see [coa.md](coa.md))
 - Models: `AccountCategory`, `Account`, `Service`, `ServiceAccount`, `JournalEntry`, `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `ReportMapping`
 - Enums: `AccountingServiceCode`, `JournalStatus`, `NormalBalance`, `ReportType`
 - Traits: `ApiResponse`, `HasUuid`
@@ -35,15 +38,5 @@ This documentation is the main technical reference for the package. It now uses 
 
 ## Not Implemented In Source
 
-The package does not currently include:
-
-- Contracts / interfaces
-- Repositories
-- Action classes
-- DTO classes
-- Events
-- Listeners
-- Global helper functions
-
-These are documented as planned extension areas where relevant, not as implemented features.
-
+The package does not include repositories as public API, action classes, DTO classes or global helper functions.
+Contracts (`AccountRoleResolver`, `JournalApprovalGate`, `LegacyJournalSource`) and events (`Events\*`) exist since 5.0.

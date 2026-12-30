@@ -4,8 +4,10 @@ namespace ESolution\LaravelAccounting\Database\Seeders;
 
 use ESolution\LaravelAccounting\Database\Seeders\Concerns\LoadsLocalizedSeederData;
 use ESolution\LaravelAccounting\Models\AccountCategory;
+use ESolution\LaravelAccounting\Support\Coa\AccountAttributes;
 use Illuminate\Database\Seeder;
 
+/** @deprecated 5.0: the 4.x flat seed; use AccountingSeeder (Indonesian standard CoA templates). */
 class AccountCategorySeeder extends Seeder
 {
     use LoadsLocalizedSeederData;
@@ -19,7 +21,7 @@ class AccountCategorySeeder extends Seeder
                 ? AccountCategory::where('category_code', $category['parent_code'])->value('id')
                 : null;
 
-            AccountCategory::updateOrCreate(
+            $this->seedRow(AccountCategory::class,
                 ['category_code' => $category['category_code']],
                 [
                     'parent_id' => $parentId,
@@ -28,6 +30,7 @@ class AccountCategorySeeder extends Seeder
                     'report_type' => $category['report_type'],
                     'sequence_no' => $category['sequence_no'],
                     'status' => $category['status'] ?? true,
+                    'account_defaults' => AccountAttributes::LEGACY_CATEGORY_DEFAULTS[$category['category_code']] ?? null,
                 ]
             );
         }

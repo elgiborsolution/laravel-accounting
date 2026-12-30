@@ -10,9 +10,7 @@ All account examples below refer to leaf posting accounts. Hierarchy belongs to 
 
 - Service codes: [`src/Enums/AccountingServiceCode.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Enums/AccountingServiceCode.php)
 - Default service registry: [`src/Support/ServiceCatalog.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceCatalog.php)
-- Default mapping templates: [`src/Support/ServiceAccountTemplateRegistry.php`](/c:/laragon/www/package-custom/laravel-accounting/src/Support/ServiceAccountTemplateRegistry.php)
-- Seeder for services: [`database/seeders/DefaultAccountingServicesSeeder.php`](/c:/laragon/www/package-custom/laravel-accounting/database/seeders/DefaultAccountingServicesSeeder.php)
-- Seeder for mappings: [`database/seeders/DefaultServiceAccountMappingsSeeder.php`](/c:/laragon/www/package-custom/laravel-accounting/database/seeders/DefaultServiceAccountMappingsSeeder.php)
+- Default mapping lines (5.0, by account role): [`database/seeders/data/coa/services.php`](../database/seeders/data/coa/services.php), installed by `AccountingSeeder` / `accounting:coa:seed`; the current line list per service is in [coa.md](coa.md#services-and-mapping-lines). The per-service sections below describe the 4.x templates.
 
 ## How To Read The Templates
 
@@ -61,7 +59,7 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ### `SALES_CASH_VAT`
 
 - Service code: `SALES_CASH_VAT`
-- Description: Cash sales transaction with 11% output VAT.
+- Description: Cash sales transaction with output VAT (PPN 12% on DPP Nilai Lain 11/12 of the price, i.e. an effective 11%; see docs/tax.md).
 - Business purpose: Record cash sales at net revenue, recognize output VAT liability, recognize cost of goods sold, and reduce inventory.
 - Default journal template:
   - Debit: Cash/Bank
@@ -96,7 +94,7 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ### `SALES_CREDIT_VAT`
 
 - Service code: `SALES_CREDIT_VAT`
-- Description: Credit sales transaction with 11% output VAT.
+- Description: Credit sales transaction with output VAT (PPN 12% on DPP Nilai Lain 11/12 of the price, i.e. an effective 11%; see docs/tax.md).
 - Business purpose: Record credit sales at net revenue, recognize accounts receivable at gross invoice value, book output VAT liability, and record inventory release.
 - Default journal template:
   - Debit: Accounts Receivable
@@ -585,6 +583,8 @@ app(\ESolution\LaravelAccounting\Services\JournalService::class)->journalByMappi
 ## CLOSING
 
 ### `MONTH_END_CLOSING`
+
+Deprecated in 5.0 and no longer seeded (month closing posts no journal; the year-end close uses `ClosingService`).
 
 - Service code: `MONTH_END_CLOSING`
 - Description: Month-end closing transaction.

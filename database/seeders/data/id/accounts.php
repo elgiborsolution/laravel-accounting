@@ -18,9 +18,9 @@ return [
     ['category_code' => 'INVENTORY', 'code' => '1090', 'name' => 'Persediaan Dalam Perjalanan', 'is_postable' => true],
 
     ['category_code' => 'PREPAID_EXPENSE', 'code' => '1050', 'name' => 'Uang Muka Pembelian', 'is_postable' => true],
-    ['category_code' => 'PREPAID_EXPENSE', 'code' => '1060', 'name' => 'Pajak Dibayar Dimuka', 'is_postable' => true],
+    ['category_code' => 'PREPAID_EXPENSE', 'code' => '1060', 'name' => 'Pajak Dibayar di Muka', 'is_postable' => true],
     ['category_code' => 'PREPAID_EXPENSE', 'code' => '1080', 'name' => 'Deposit', 'is_postable' => true],
-    ['category_code' => 'PREPAID_EXPENSE', 'code' => '1301', 'name' => 'Beban Dibayar Dimuka', 'is_postable' => true],
+    ['category_code' => 'PREPAID_EXPENSE', 'code' => '1301', 'name' => 'Beban Dibayar di Muka', 'is_postable' => true],
 
     ['category_code' => 'FIXED_ASSET', 'code' => '1200', 'name' => 'Tanah', 'is_postable' => true],
     ['category_code' => 'FIXED_ASSET', 'code' => '1210', 'name' => 'Bangunan', 'is_postable' => true],
@@ -34,26 +34,26 @@ return [
 
     ['category_code' => 'OTHER_ASSET', 'code' => '1601', 'name' => 'PPN Masukan', 'is_postable' => true],
 
-    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2000', 'name' => 'Hutang Dagang', 'is_postable' => true],
-    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2001', 'name' => 'Hutang Usaha', 'is_postable' => true],
-    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2010', 'name' => 'Hutang Pajak', 'is_postable' => true],
-    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2030', 'name' => 'Hutang Operasional', 'is_postable' => true],
-    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2040', 'name' => 'Hutang Jangka Pendek', 'is_postable' => true],
+    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2000', 'name' => 'Utang Dagang', 'is_postable' => true],
+    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2001', 'name' => 'Utang Usaha', 'is_postable' => true],
+    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2010', 'name' => 'Utang Pajak', 'is_postable' => true],
+    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2030', 'name' => 'Utang Operasional', 'is_postable' => true],
+    ['category_code' => 'CURRENT_LIABILITY', 'code' => '2040', 'name' => 'Utang Jangka Pendek', 'is_postable' => true],
     ['category_code' => 'CURRENT_LIABILITY', 'code' => '2050', 'name' => 'Uang Muka Penjualan', 'is_postable' => true],
     ['category_code' => 'CURRENT_LIABILITY', 'code' => '2060', 'name' => 'Titipan Pelanggan', 'is_postable' => true],
     ['category_code' => 'CURRENT_LIABILITY', 'code' => '2101', 'name' => 'Gaji Terutang', 'is_postable' => true],
     ['category_code' => 'CURRENT_LIABILITY', 'code' => '2201', 'name' => 'Utang Pajak', 'is_postable' => true],
     ['category_code' => 'CURRENT_LIABILITY', 'code' => '2301', 'name' => 'PPN Keluaran', 'is_postable' => true],
 
-    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2200', 'name' => 'Hutang Bank', 'is_postable' => true],
-    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2210', 'name' => 'Hutang Leasing', 'is_postable' => true],
-    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2220', 'name' => 'Hutang Jangka Panjang', 'is_postable' => true],
+    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2200', 'name' => 'Utang Bank', 'is_postable' => true],
+    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2210', 'name' => 'Utang Leasing', 'is_postable' => true],
+    ['category_code' => 'LONG_TERM_LIABILITY', 'code' => '2220', 'name' => 'Utang Jangka Panjang', 'is_postable' => true],
 
-    ['category_code' => 'EQUITY', 'code' => '3000', 'name' => 'Modal Pemilik', 'is_postable' => true],
+    ['category_code' => 'EQUITY', 'code' => '3000', 'name' => 'Modal', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3001', 'name' => 'Ekuitas Saldo Awal', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3020', 'name' => 'Prive', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3030', 'name' => 'Saldo Laba Tahun Berjalan', 'is_postable' => true],
-    ['category_code' => 'EQUITY', 'code' => '3101', 'name' => 'Laba Ditahan', 'is_postable' => true],
+    ['category_code' => 'EQUITY', 'code' => '3101', 'name' => 'Saldo Laba', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3201', 'name' => 'Cadangan Revaluasi', 'is_postable' => true],
     ['category_code' => 'EQUITY', 'code' => '3301', 'name' => 'Ikhtisar Laba Rugi', 'is_postable' => true],
 
@@ -70,8 +70,8 @@ return [
     ['category_code' => 'OTHER_REVENUE', 'code' => '5601', 'name' => 'Diskon Penjualan', 'is_postable' => true],
     ['category_code' => 'OTHER_REVENUE', 'code' => '5701', 'name' => 'Retur Penjualan', 'is_postable' => true],
 
-    ['category_code' => 'COST_OF_GOODS_SOLD', 'code' => '5000', 'name' => 'Harga Pokok Penjualan', 'is_postable' => true],
-    ['category_code' => 'COST_OF_GOODS_SOLD', 'code' => '5001', 'name' => 'Harga Pokok Penjualan', 'is_postable' => true],
+    ['category_code' => 'COST_OF_GOODS_SOLD', 'code' => '5000', 'name' => 'Beban Pokok Penjualan', 'is_postable' => true],
+    ['category_code' => 'COST_OF_GOODS_SOLD', 'code' => '5001', 'name' => 'Beban Pokok Penjualan', 'is_postable' => true],
 
     ['category_code' => 'OPERATING_EXPENSE', 'code' => '5101', 'name' => 'Beban Gaji', 'is_postable' => true],
     ['category_code' => 'OPERATING_EXPENSE', 'code' => '5110', 'name' => 'Beban Listrik', 'is_postable' => true],

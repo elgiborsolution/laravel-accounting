@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Database\Seeders\Concerns\LoadsLocalizedSeederDa
 use ESolution\LaravelAccounting\Models\Service;
 use Illuminate\Database\Seeder;
 
+/** @deprecated 5.0: the 4.x flat seed; use AccountingSeeder (Indonesian standard CoA templates). */
 class ServiceSeeder extends Seeder
 {
     use LoadsLocalizedSeederData;
@@ -15,7 +16,7 @@ class ServiceSeeder extends Seeder
         $services = $this->loadLocalizedSeederData('services.php');
 
         foreach ($services as $service) {
-            Service::updateOrCreate(
+            $this->seedRow(Service::class,
                 ['service_code' => $service['service_code']],
                 [
                     'service_name' => $service['service_name'],

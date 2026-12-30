@@ -111,10 +111,5 @@ Balances roll up through the category tree at report time
 
 The package now includes repository-backed lookup for services, accounts, categories, mappings, and journals.
 
-There is still no dedicated resolver interface in the current source tree.
-
-If you need custom account resolution rules, the current extension path is to:
-
-- replace the `ServiceAccountTemplateRegistry`
-- replace the seeder
-- override the `JournalService` binding in your application
+Since 5.0 non-dynamic mapping lines resolve through account roles (`role_key`): a scoped role override for the payload's `entity_id` / `branch_id` / `counterparty_id` / `product_id` applies only while the line's `account_id` is empty or equals the role default (an explicit line account always wins); then the line's `account_id`, then the role default. Clear a line's `role_key` (services API, `mappings.*.role_key: null`) to opt it out of roles.
+Replace `Contracts\AccountRoleResolver` for custom rules. See [coa.md](coa.md#account-roles).

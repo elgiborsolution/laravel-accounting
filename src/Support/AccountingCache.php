@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Support;
 use Closure;
 use Illuminate\Cache\TaggableStore;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Tagged caching that degrades to "no caching" on stores without tag support
@@ -29,10 +30,17 @@ final class AccountingCache
         return $ttl === null ? $cache->rememberForever($key, $callback) : $cache->remember($key, $ttl, $callback);
     }
 
+    /**
+     * Flush after the surrounding database transaction commits (immediately when none is open): a reader between
+     * an early flush and the commit would re-cache pre-commit data. Discarded when the transaction rolls back.
+     */
     public static function flush(array $tags): void
     {
-        if (self::supportsTags()) {
-            Cache::tags(array_values(array_filter($tags)))->flush();
+        if (! self::supportsTags()) {
+            return;
         }
+
+        $tags = array_values(array_filter($tags));
+        DB::afterCommit(fn () => Cache::tags($tags)->flush());
     }
 }

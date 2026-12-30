@@ -2,11 +2,20 @@
 
 namespace ESolution\LaravelAccounting;
 
+use ESolution\LaravelAccounting\Contracts\AccountRoleResolver;
 use ESolution\LaravelAccounting\Services\AccountCategoryTreeService;
+use ESolution\LaravelAccounting\Services\AccountRoleService;
+use ESolution\LaravelAccounting\Services\StatementService;
+use ESolution\LaravelAccounting\Support\Coa\CoaInstaller;
+use ESolution\LaravelAccounting\Support\Roles\DatabaseAccountRoleResolver;
 use ESolution\LaravelAccounting\Services\AccountBalanceService;
 use ESolution\LaravelAccounting\Services\AccountingService;
 use ESolution\LaravelAccounting\Services\ClosingService;
+use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
 use ESolution\LaravelAccounting\Services\CoaService;
+use ESolution\LaravelAccounting\Services\DailyBalanceService;
+use ESolution\LaravelAccounting\Support\AllowAllJournalApprovalGate;
+use ESolution\LaravelAccounting\Support\LedgerDatabaseGuards;
 use ESolution\LaravelAccounting\Services\FiscalPeriodService;
 use ESolution\LaravelAccounting\Services\JournalService;
 use ESolution\LaravelAccounting\Services\MappingService;
@@ -20,7 +29,6 @@ use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingExceptionResponder;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
-use ESolution\LaravelAccounting\Support\ServiceAccountTemplateRegistry;
 use ESolution\LaravelAccounting\Support\ServiceCatalog;
 use ESolution\LaravelAccounting\Http\Middleware\HandleAccountingApiExceptions;
 use ElgiborSolution\Support\Config\LegacyConfig;
@@ -66,9 +74,21 @@ class AccountingServiceProvider extends ServiceProvider
         });
         $this->app->singleton(FiscalPeriodRepository::class, fn () => new FiscalPeriodRepository);
 
-        $this->app->singleton(ServiceAccountTemplateRegistry::class, function ($app) {
-            return new ServiceAccountTemplateRegistry;
-        });
+        // Account roles (Pemetaan Akun): bind your own AccountRoleResolver to change how roles resolve.
+        $this->app->singletonIf(AccountRoleResolver::class, DatabaseAccountRoleResolver::class);
+        $this->app->singleton(AccountRoleService::class, fn ($app) => new AccountRoleService($app->make(AccountRoleResolver::class)));
+        $this->app->singleton(CoaInstaller::class, fn () => new CoaInstaller);
+        $this->app->singleton(StatementService::class, fn () => new StatementService);
+        $this->app->singleton(DailyBalanceService::class, fn ($app) => new DailyBalanceService(
+            $app->make(AccountingConnectionResolver::class),
+            $app->make(AccountingTableResolver::class)
+        ));
+        $this->app->singleton(LedgerDatabaseGuards::class, fn ($app) => new LedgerDatabaseGuards(
+            $app->make(AccountingConnectionResolver::class),
+            $app->make(AccountingTableResolver::class)
+        ));
+        // No approval step by default; bind your own JournalApprovalGate to require one.
+        $this->app->bindIf(JournalApprovalGate::class, AllowAllJournalApprovalGate::class);
 
         // Register services
         $this->app->singleton(AccountingService::class, function ($app) {
@@ -158,12 +178,25 @@ class AccountingServiceProvider extends ServiceProvider
 
         $this->registerAccountingExceptionRendering();
 
+        // User-visible strings: Indonesian by default (lang/id), English in lang/en.
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'accounting');
+
         // Load routes
         $this->loadRoutesFrom(__DIR__.'/../routes/api.php');
 
         // Load migrations
         if ($this->app->runningInConsole()) {
-            $this->commands([Console\CloseYearCommand::class, Console\InstallCommand::class]);
+            $this->commands([
+                Console\CloseYearCommand::class,
+                Console\CloseMonthCommand::class,
+                Console\InstallCommand::class,
+                Console\RebuildBalancesCommand::class,
+                Console\SeedCoaCommand::class,
+                Console\MigrateCoaCommand::class,
+                Console\DoctorCommand::class,
+                Console\OpeningBalanceCommand::class,
+                Console\ImportLegacyCommand::class,
+            ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
 
@@ -171,6 +204,10 @@ class AccountingServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../config/accounting.php' => config_path('accounting.php'),
             ], 'accounting-config');
+
+            $this->publishes([
+                __DIR__.'/../lang' => $this->app->langPath('vendor/accounting'),
+            ], 'accounting-lang');
 
             // Publish migrations
             $this->publishes([
@@ -181,6 +218,8 @@ class AccountingServiceProvider extends ServiceProvider
 
     protected function registerAccountingExceptionRendering(): void
     {
+        // Typed as the contract: the concrete handler differs per app (and per analysis environment).
+        /** @var \Illuminate\Contracts\Debug\ExceptionHandler $handler */
         $handler = $this->app->make(\Illuminate\Contracts\Debug\ExceptionHandler::class);
         $responder = $this->app->make(AccountingExceptionResponder::class);
 

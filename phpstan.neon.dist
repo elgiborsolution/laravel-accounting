@@ -7,3 +7,7 @@ parameters:
     paths:
         - src
     tmpDir: .phpstan.cache
+    ignoreErrors:
+        # Consumer-test helper: no class in src uses it.
+        - identifier: trait.unused
+          path: src/Testing/InteractsWithLedger.php

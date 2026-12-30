@@ -2,11 +2,15 @@
 
 namespace ESolution\LaravelAccounting\Models;
 
+use ESolution\LaravelAccounting\Models\Concerns\Audited;
+
 use ESolution\LaravelAccounting\Enums\ReportType;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ReportMapping extends MasterDataModel
 {
+    use Audited;
+
     protected string $baseTable = 'report_mappings';
 
     protected $fillable = [

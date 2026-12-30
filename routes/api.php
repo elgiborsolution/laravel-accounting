@@ -2,10 +2,17 @@
 
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\TaxCodeController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\TaxReportController;
 use ElgiborSolution\Support\Http\PackageRoutes;
 use Illuminate\Support\Facades\Route;
 
@@ -43,9 +50,24 @@ $defineRoutes = function (bool $tenant) use ($can) {
 
     // Journals
     Route::post($prefix.'journals', [JournalController::class, 'store'])->name($name('journals.store'))->middleware($can('journals.create'));
+    Route::post($prefix.'journals/mapped', [JournalController::class, 'storeMapped'])->name($name('journals.store-mapped'))->middleware($can('journals.create'));
     Route::get($prefix.'journals', [JournalController::class, 'index'])->name($name('journals.index'))->middleware($can('journals.view'));
     Route::get($prefix.'journals/{id}', [JournalController::class, 'show'])->name($name('journals.show'))->middleware($can('journals.view'));
+    Route::match(['put', 'patch'], $prefix.'journals/{id}', [JournalController::class, 'update'])->name($name('journals.update'))->middleware($can('journals.edit'));
+    Route::delete($prefix.'journals/{id}', [JournalController::class, 'destroy'])->name($name('journals.destroy'))->middleware($can('journals.delete'));
+    Route::post($prefix.'journals/{id}/post', [JournalController::class, 'post'])->name($name('journals.post'))->middleware($can('journals.post'));
     Route::post($prefix.'journals/{id}/reverse', [JournalController::class, 'reverse'])->name($name('journals.reverse'))->middleware($can('journals.reverse'));
+
+    // Opening balances (saldo awal, 5.0 G4)
+    Route::post($prefix.'opening-balances', [OpeningBalanceController::class, 'store'])->name($name('opening-balances.store'))->middleware($can('opening_balances.create'));
+
+    // Fiscal periods (months)
+    Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));
+    Route::post($prefix.'periods/{year}/{month}/close', [PeriodController::class, 'close'])->name($name('periods.close'))->middleware($can('periods.close'));
+    Route::post($prefix.'periods/{year}/{month}/reopen', [PeriodController::class, 'reopen'])->name($name('periods.reopen'))->middleware($can('periods.reopen'));
+
+    // Audit trail
+    Route::get($prefix.'audit-logs', [AuditLogController::class, 'index'])->name($name('audit-logs.index'))->middleware($can('audit_logs.view'));
 
     // Fiscal years
     Route::post($prefix.'periods/{year}/close-year', [FiscalYearController::class, 'close'])->name($name('periods.close-year'))->middleware($can('periods.close_year'));
@@ -58,6 +80,35 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('profit-loss', [ReportController::class, 'profitLoss'])->name($name('reports.profit-loss'));
         Route::get('balance-sheet', [ReportController::class, 'balanceSheet'])->name($name('reports.balance-sheet'));
         Route::get('cash-flow', [ReportController::class, 'cashFlow'])->name($name('reports.cash-flow'));
+    });
+
+    // SAK statements (5.0); format=csv additionally checks reports.export in the controller
+    Route::prefix($prefix.'statements')->middleware($can('reports.view'))->group(function () use ($name) {
+        Route::get('/', [StatementController::class, 'index'])->name($name('statements.index'));
+        Route::get('financial-position', [StatementController::class, 'financialPosition'])->name($name('statements.financial-position'));
+        Route::get('profit-or-loss', [StatementController::class, 'profitOrLoss'])->name($name('statements.profit-or-loss'));
+        Route::get('changes-in-equity', [StatementController::class, 'changesInEquity'])->name($name('statements.changes-in-equity'));
+        Route::get('cash-flow', [StatementController::class, 'cashFlow'])->name($name('statements.cash-flow'));
+        Route::get('trial-balance', [StatementController::class, 'trialBalance'])->name($name('statements.trial-balance'));
+        Route::get('general-ledger', [StatementController::class, 'generalLedger'])->name($name('statements.general-ledger'));
+        Route::get('general-journal', [StatementController::class, 'generalJournal'])->name($name('statements.general-journal'));
+    });
+
+    // Account roles (Pemetaan Akun)
+    Route::get($prefix.'account-roles', [AccountRoleController::class, 'index'])->name($name('account-roles.index'))->middleware($can('roles.view'));
+    Route::put($prefix.'account-roles/{role}', [AccountRoleController::class, 'update'])->name($name('account-roles.update'))->middleware($can('roles.edit'));
+
+    // Tax (5.0 G3): date-effective tax codes and tax reports; format=csv additionally checks tax_reports.export
+    Route::get($prefix.'tax-codes', [TaxCodeController::class, 'index'])->name($name('tax-codes.index'))->middleware($can('tax_codes.view'));
+    Route::post($prefix.'tax-codes', [TaxCodeController::class, 'store'])->name($name('tax-codes.store'))->middleware($can('tax_codes.create'));
+    Route::get($prefix.'tax-codes/{id}', [TaxCodeController::class, 'show'])->name($name('tax-codes.show'))->middleware($can('tax_codes.view'));
+    Route::match(['put', 'patch'], $prefix.'tax-codes/{id}', [TaxCodeController::class, 'update'])->name($name('tax-codes.update'))->middleware($can('tax_codes.edit'));
+    Route::prefix($prefix.'tax/reports')->middleware($can('tax_reports.view'))->group(function () use ($name) {
+        Route::get('ppn-masa', [TaxReportController::class, 'ppnMasa'])->name($name('tax.reports.ppn-masa'));
+        Route::get('pph-masa', [TaxReportController::class, 'pphMasa'])->name($name('tax.reports.pph-masa'));
+        Route::get('bupot', [TaxReportController::class, 'bupotRegister'])->name($name('tax.reports.bupot'));
+        Route::get('fiscal-reconciliation', [TaxReportController::class, 'fiscalReconciliation'])->name($name('tax.reports.fiscal-reconciliation'));
+        Route::get('calendar', [TaxReportController::class, 'calendar'])->name($name('tax.reports.calendar'));
     });
 };
 

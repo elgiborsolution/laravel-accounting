@@ -3,8 +3,10 @@
 namespace ESolution\LaravelAccounting\Http\Controllers;
 
 use ElgiborSolution\Support\Exceptions\LegacyConfigException;
+use ESolution\LaravelAccounting\Support\Trans;
 use ElgiborSolution\Support\Tenancy\DefaultTenantResolver;
 use ElgiborSolution\Support\Tenancy\TenantResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Traits\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +37,15 @@ abstract class BaseController extends Controller
     {
         $request = request();
         $resolver = app(TenantResolver::class);
+
+        // Column tenancy: one shared database; the resolver checks access to a named tenant (403) and the
+        // models scope every query to TenantResolver::current() (TenantRequiredException when none).
+        if (AccountingTenancy::columnMode()) {
+            $resolver->current($request);
+
+            return null;
+        }
+
         $tenantIdentifier = $resolver->named($request);
 
         if ($tenantIdentifier === null) {
@@ -77,7 +88,7 @@ abstract class BaseController extends Controller
             : $key === (string) $request->attributes->get(DefaultTenantResolver::TRUSTED_ATTRIBUTE);
 
         if (! $allowed) {
-            throw new AuthorizationException('You do not have access to this tenant.');
+            throw new AuthorizationException(Trans::get('messages.tenant_access_denied'));
         }
 
         if (! tenancy()->initialized || tenancy()->tenant?->getKey() !== $tenant->getKey()) {
@@ -90,11 +101,7 @@ abstract class BaseController extends Controller
     /** Tenant key used to scope cache tags (canonical key of the initialized tenancy tenant). */
     protected function tenantTag($tenantId = null): ?string
     {
-        if (function_exists('tenancy') && tenancy()->initialized && tenancy()->tenant) {
-            return (string) $this->tenantKeyOf(tenancy()->tenant);
-        }
-
-        return null;
+        return AccountingTenancy::current();
     }
 
     protected function tenantKeyOf(object $tenant): mixed

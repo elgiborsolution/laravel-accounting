@@ -135,18 +135,17 @@ class UpgradeTest extends TestCase
         File::delete($target);
 
         try {
-            $this->artisan('accounting:install')
+            $this->artisan('accounting:install', ['--no-interaction' => true])
                 ->expectsOutputToContain('Accounting.Journals.Reverse')
-                ->expectsOutputToContain('AccountingSeeder')
-                ->expectsOutputToContain('elgibor.tenant-access')
+                ->expectsOutputToContain('accounting:doctor')
                 ->assertSuccessful();
             $this->assertFileExists($target);
 
             file_put_contents($target, "<?php return ['edited' => true];\n");
-            $this->artisan('accounting:install')->assertSuccessful();
+            $this->artisan('accounting:install', ['--no-interaction' => true])->assertSuccessful();
             $this->assertStringContainsString('edited', (string) file_get_contents($target));
 
-            $this->artisan('accounting:install', ['--force' => true])->assertSuccessful();
+            $this->artisan('accounting:install', ['--force' => true, '--no-interaction' => true])->assertSuccessful();
             $this->assertStringNotContainsString('edited', (string) file_get_contents($target));
         } finally {
             File::delete($target);

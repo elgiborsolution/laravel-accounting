@@ -170,7 +170,7 @@ class ManualJournalControllerTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['details.0.account_id']);
-        $this->assertSame("Account is inactive: {$debitAccount->id}", $response->json('errors')['details.0.account_id'][0]);
+        $this->assertSame("Akun {$debitAccount->id} tidak aktif.", $response->json('errors')['details.0.account_id'][0]);
     }
 
     public function test_it_rejects_non_postable_accounts(): void
@@ -210,7 +210,7 @@ class ManualJournalControllerTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['details.0.account_id']);
-        $this->assertSame("Account is not postable: {$debitAccount->id}", $response->json('errors')['details.0.account_id'][0]);
+        $this->assertSame("Akun {$debitAccount->id} adalah akun header dan tidak dapat diposting.", $response->json('errors')['details.0.account_id'][0]);
     }
 
     public function test_it_rejects_closed_fiscal_periods(): void

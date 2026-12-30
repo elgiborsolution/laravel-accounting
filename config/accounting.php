@@ -61,6 +61,107 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Language of messages and labels
+    |--------------------------------------------------------------------------
+    |
+    | Locale of the package's own messages and enum labels (lang/id, lang/en).
+    | Indonesian by default; null follows the app locale (id or en, else id).
+    |
+    */
+    'locale' => env('ACCOUNTING_LOCALE', 'id'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tenancy mode
+    |--------------------------------------------------------------------------
+    |
+    | - connection (default): one database (connection) per tenant, as in 4.x;
+    |   tenant_id stays '' on every row.
+    | - column: one shared database; every row carries tenant_id (the key from
+    |   laravel-support's TenantResolver::current()), every query is scoped to it
+    |   and every unique key is per tenant. No tenant resolved = refused
+    |   (TenantRequiredException), never "all tenants". Jobs and commands name the
+    |   tenant with TenantResolver::runAs() / --tenant.
+    |
+    */
+    'tenancy' => [
+        'mode' => env('ACCOUNTING_TENANCY_MODE', 'connection'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Dimensions and currency
+    |--------------------------------------------------------------------------
+    |
+    | Optional analysis dimensions stored on journals: header entity_id (legal
+    | entity / PT) and branch_id; line project_id, cost_center_id and
+    | counterparty_type + counterparty_id; line currency_code, exchange_rate and
+    | foreign amounts. Set a dimension to false to ignore it on input. Labels come
+    | from lang/{id,en}/dimensions.php (publish the lang files to rename them).
+    |
+    */
+    'dimensions' => [
+        'entity' => true,
+        'branch' => true,
+        'project' => true,
+        'cost_center' => true,
+        'counterparty' => true,
+        'currency' => true,
+    ],
+
+    'currency' => [
+        // ISO 4217 code of the ledger (book) currency. Debit/credit are always in this currency.
+        'base' => env('ACCOUNTING_BASE_CURRENCY', 'IDR'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Daily balances
+    |--------------------------------------------------------------------------
+    |
+    | acc_daily_balances holds posted debit/credit per account x date x the
+    | dimensions below, maintained when a journal is posted, so balances and
+    | reports never rescan journal lines. Allowed: entity, branch, project,
+    | cost_center. After changing this list run `php artisan accounting:rebuild-balances`.
+    | A report filtered by a dimension that is not listed reads journal lines.
+    |
+    */
+    'daily_balances' => [
+        'dimensions' => ['entity', 'branch'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Integrity
+    |--------------------------------------------------------------------------
+    |
+    | database_guards: on MySQL and PostgreSQL the migrations add CHECK
+    | constraints on journal line amounts and triggers that refuse UPDATE/DELETE
+    | of posted journals and their lines (SQLite: model guards only). MySQL with
+    | binary logging needs the TRIGGER privilege plus SUPER or
+    | log_bin_trust_function_creators=1; set false only if you cannot grant it.
+    |
+    */
+    'integrity' => [
+        'database_guards' => env('ACCOUNTING_DATABASE_GUARDS', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Seeding
+    |--------------------------------------------------------------------------
+    |
+    | Seeders only insert missing rows; existing accounts, names and mappings are
+    | never overwritten. `php artisan accounting:seed --sync` sets sync to true
+    | for that run and resets seeded rows to the package defaults.
+    |
+    */
+    'seeding' => [
+        'sync' => false,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Fiscal Settings
     |--------------------------------------------------------------------------
     |
@@ -73,37 +174,103 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Year-end Closing
+    | Chart of Accounts template (5.0)
     |--------------------------------------------------------------------------
     |
-    | Code of the equity account that receives the year's profit or loss when
-    | a fiscal year is closed. Must exist, be of type EQUITY, active and postable.
+    | Default template for AccountingSeeder / accounting:coa:seed (docs/coa.md):
+    | - industry: dagang | jasa | manufaktur
+    | - entity: pt | cv | ud | koperasi (the equity section differs)
+    | - tier: sak_indonesia | sak_ep | sak_emkm (reporting framework; also picks the statement set)
     |
     */
-    'closing' => [
-        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT', '3101'),
+    'coa' => [
+        'industry' => env('ACCOUNTING_COA_INDUSTRY', 'dagang'),
+        'entity' => env('ACCOUNTING_COA_ENTITY', 'pt'),
+        'tier' => env('ACCOUNTING_COA_TIER', 'sak_ep'),
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Cash Flow (indirect method)
+    | Account roles (Pemetaan Akun)
     |--------------------------------------------------------------------------
     |
-    | Classification by account category code (an account matches when its
-    | category or any ancestor category is listed) or by account code.
-    | - cash_categories: cash and cash equivalents.
-    | - current_asset_categories / current_liability_categories: working
-    |   capital, shown as operating adjustments.
-    | - noncash_adjustment_accounts: non-cash items added back in operating
-    |   (e.g. accumulated depreciation), although they sit in a non-current category.
-    | Other assets are investing; other liabilities and equity are financing.
+    | App-defined roles on top of the package roles, e.g.
+    | 'extra' => ['piutang_karyawan' => ['type' => 'asset', 'required' => false, 'label' => 'Piutang Karyawan']].
+    | type = statement element of the mapped account: asset|liability|equity|revenue|expense.
     |
     */
-    'cash_flow' => [
-        'cash_categories' => ['CASH_CASH_EQUIVALENT'],
-        'current_asset_categories' => ['CURRENT_ASSET'],
-        'current_liability_categories' => ['CURRENT_LIABILITY'],
-        'noncash_adjustment_accounts' => ['1251', '1252'],
+    'roles' => [
+        'extra' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Year-end Closing
+    |--------------------------------------------------------------------------
+    |
+    | The year's profit or loss closes into the account mapped to the `saldo_laba` role. Only a pure 4.x chart
+    | (no template accounts) falls back to retained_earnings_account (an account code; null = the 4.x seed's
+    | 3101). On a 5.0 chart an unmapped saldo_laba role is an error, never a code fallback (3101 is share
+    | capital there). The account must be active, postable equity. use_income_summary: close revenue/expense through the `ikhtisar_laba_rugi`
+    | role (Ikhtisar Laba Rugi) inside the same closing journal.
+    |
+    */
+    'closing' => [
+        'retained_earnings_account' => env('ACCOUNTING_RETAINED_EARNINGS_ACCOUNT'),
+        'use_income_summary' => env('ACCOUNTING_CLOSING_USE_INCOME_SUMMARY', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tax (5.0 G3, docs/tax.md)
+    |--------------------------------------------------------------------------
+    |
+    | rounding: whole-rupiah rounding of DPP / PPN / PPnBM / PPh (PER-11/PJ/2025 Ps. 129): half_up (default,
+    | >= 0,50 up), half_down (0,50 down), down, up. ppn_umum_kode_transaksi: kode transaksi for PPN_UMUM (11/12)
+    | sales, '04' (default, DPP Nilai Lain) or '01'; confirm with your tax adviser (compliance §9 item 6).
+    |
+    */
+    'tax' => [
+        'rounding' => env('ACCOUNTING_TAX_ROUNDING', 'half_up'),
+        'ppn_umum_kode_transaksi' => env('ACCOUNTING_TAX_PPN_KODE', '04'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Opening balances and legacy ledger import (5.0 G4, docs/adoption.md)
+    |--------------------------------------------------------------------------
+    |
+    | opening_balance.difference_role: account role that absorbs the difference of an unbalanced opening
+    | balance (e.g. 'ekuitas_saldo_awal'); null (default) refuses unbalanced input.
+    | legacy_sources: named database sources for `accounting:import-legacy <name>` (QueryLegacyJournalSource),
+    | e.g. a Financia-shaped ledger:
+    |   'financia' => [
+    |       'connection' => 'legacy',
+    |       'journals' => ['table' => 'es_journals', 'id' => 'id', 'date' => 'trx_date', 'description' => 'description',
+    |                      'entity_id' => 'perusahaan_id', 'branch_id' => 'cabang_id', 'soft_delete' => 'deleted_at'],
+    |       'lines' => ['table' => 'es_journal_details', 'journal_id' => 'journals_id', 'account_code' => 'gl_account_code',
+    |                   'debit' => 'total_debit', 'credit' => 'total_kredit', 'description' => 'description',
+    |                   'project_id' => 'project_id', 'soft_delete' => 'deleted_at'],
+    |   ],
+    |
+    */
+    'opening_balance' => [
+        'difference_role' => env('ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE'),
+    ],
+
+    'legacy_sources' => [],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Statements
+    |--------------------------------------------------------------------------
+    |
+    | max_per_page caps Buku Besar / Jurnal Umum pages. Cash-flow classification comes from each account's
+    | cash_flow_activity / cash_flow_tag (the 4.x `cash_flow` category lists were removed in 5.0).
+    |
+    */
+    'statements' => [
+        'max_per_page' => (int) env('ACCOUNTING_STATEMENTS_MAX_PER_PAGE', 500),
     ],
 
     /*
@@ -156,14 +323,42 @@ return [
         'journals' => [
             'view' => 'Accounting.Journals.View',
             'create' => 'Accounting.Journals.Create',
+            'edit' => 'Accounting.Journals.Edit',
+            'delete' => 'Accounting.Journals.Delete',
+            'post' => 'Accounting.Journals.Post',
             'reverse' => 'Accounting.Journals.Reverse',
         ],
         'reports' => [
             'view' => 'Accounting.Reports.View',
+            'export' => 'Accounting.Reports.Export',
+        ],
+        'roles' => [
+            'view' => 'Accounting.Roles.View',
+            'edit' => 'Accounting.Roles.Edit',
         ],
         'periods' => [
+            'view' => 'Accounting.Periods.View',
+            'close' => 'Accounting.Periods.Close',
+            'reopen' => 'Accounting.Periods.Reopen',
+            // Not a route: lets a user post into a soft-closed month (adjusting entries).
+            'post_soft_closed' => 'Accounting.Periods.PostSoftClosed',
             'close_year' => 'Accounting.Periods.CloseYear',
             'reopen_year' => 'Accounting.Periods.ReopenYear',
+        ],
+        'tax_codes' => [
+            'view' => 'Accounting.TaxCodes.View',
+            'create' => 'Accounting.TaxCodes.Create',
+            'edit' => 'Accounting.TaxCodes.Edit',
+        ],
+        'tax_reports' => [
+            'view' => 'Accounting.TaxReports.View',
+            'export' => 'Accounting.TaxReports.Export',
+        ],
+        'audit_logs' => [
+            'view' => 'Accounting.AuditLogs.View',
+        ],
+        'opening_balances' => [
+            'create' => 'Accounting.OpeningBalances.Create',
         ],
     ],
 

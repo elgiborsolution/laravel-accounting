@@ -222,6 +222,25 @@ class AccountingConnectionModesTest extends TestCase
             ->assertJsonPath('data.details.0.account.code', '1000');
     }
 
+    public function test_audit_log_endpoint_reads_master_and_transaction_connections(): void
+    {
+        $this->useTenantWithSharedMasterMode();
+        $this->migrateAccounting('tenant');
+
+        // Master data change: logged on the master connection.
+        $category = AccountCategory::create(['type' => 'ASSET', 'category_code' => 'CASH', 'category_name' => 'Kas', 'report_type' => 'BS', 'sequence_no' => 1, 'status' => true]);
+        // Draft journal edit: logged on the tenant (transaction) connection.
+        $journal = JournalEntry::create(['journal_no' => 'JV/2026/07/0009', 'trx_date' => now(), 'status' => JournalStatus::DRAFT]);
+        \ESolution\LaravelAccounting\Models\AuditLog::record($journal, 'updated', ['description' => null], ['description' => 'x']);
+
+        $this->assertSame(1, DB::connection('master')->table('acc_audit_logs')->count());
+        $this->assertSame(1, DB::connection('tenant')->table('acc_audit_logs')->count());
+
+        $this->getJson('/api/accounting/audit-logs')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/accounting/audit-logs?per_page=1&page=2')->assertOk()->assertJsonPath('total', 2)->assertJsonCount(1, 'data');
+        $this->assertNotNull($category);
+    }
+
     public function test_general_ledger_endpoint_uses_transaction_connection_in_shared_master_mode(): void
     {
         $this->useTenantWithSharedMasterMode();

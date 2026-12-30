@@ -61,11 +61,13 @@ class CashFlowTest extends TestCase
             ->assertJsonPath('data.reconciliation.is_reconciled', false);
     }
 
-    public function test_misconfigured_cash_categories_do_not_reconcile_against_actual_cash(): void
+    public function test_cash_set_comes_from_account_tags_and_still_reconciles(): void
     {
-        // Treat receivables as cash too: AR collections then look like internal transfers,
-        // but the closing balance of the configured "cash" set is still checked independently.
-        config()->set('accounting.cash_flow.cash_categories', ['CASH_CASH_EQUIVALENT', 'ACCOUNT_RECEIVABLE']);
+        // Tag receivables as cash too (X3: classification is per account tag, not config category lists):
+        // AR collections then look like internal transfers, and the closing balance of the tagged set is
+        // still checked independently.
+        // The account has postings: reclassifying goes through the explicit (audited) unlock path.
+        \ESolution\LaravelAccounting\Models\Account::withoutStructureLock(fn () => $this->acc['receivable']->update(['cash_flow_tag' => 'cash']));
 
         $this->getJson('/api/accounting/reports/cash-flow?year=2026&month=1')
             ->assertJsonPath('data.reconciliation.closing_cash', '11000.00')
