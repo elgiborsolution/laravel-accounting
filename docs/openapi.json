@@ -3931,7 +3931,7 @@
         },
         "/api/accounting/journals/{id}/reverse": {
             "post": {
-                "description": "`date`: original | today (default) | next_open_period | a date (YYYY-MM-DD).\n\nRequires permission: `Accounting.Journals.Reverse`.",
+                "description": "`date`: original | today | next_open_period | a date (YYYY-MM-DD). Default today; a journal with tax lines\ndefaults to original while its period is open, else next_open_period.\n\nRequires permission: `Accounting.Journals.Reverse`.",
                 "operationId": "journals.reverse",
                 "parameters": [
                     {
@@ -11403,7 +11403,7 @@
         },
         "/api/accounting/{tenantId}/journals/{id}/reverse": {
             "post": {
-                "description": "`date`: original | today (default) | next_open_period | a date (YYYY-MM-DD).\n\nRequires permission: `Accounting.Journals.Reverse`.",
+                "description": "`date`: original | today | next_open_period | a date (YYYY-MM-DD). Default today; a journal with tax lines\ndefaults to original while its period is open, else next_open_period.\n\nRequires permission: `Accounting.Journals.Reverse`.",
                 "operationId": "tenant.journals.reverse",
                 "parameters": [
                     {

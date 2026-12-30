@@ -160,7 +160,9 @@ class JournalService
                     : app(AccountRoleService::class)->accountForMapping($mapping, $this->roleContext($data, $item));
 
                 if (! $accountId) {
-                    throw new InvalidJournalLineException(Trans::get('messages.journal.mapping_account_required', ['key' => $mappingKey]));
+                    throw new InvalidJournalLineException(! $mapping->is_dynamic && $mapping->role_key
+                        ? Trans::get('messages.journal.mapping_role_unmapped', ['role' => $mapping->role_key, 'key' => $mappingKey])
+                        : Trans::get('messages.journal.mapping_account_required', ['key' => $mappingKey]));
                 }
 
                 $this->assertPostableAccount((string) $accountId, $mappingKey);

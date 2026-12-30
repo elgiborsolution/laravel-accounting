@@ -40,7 +40,7 @@ class MigrateCoaCommand extends Command
     ];
 
     protected $signature = 'accounting:coa:migrate
-        {--map= : CSV mapping file (see docs/coa.md; 4.x seed: database/seeders/data/coa/legacy-4x-map.csv)}
+        {--map= : CSV mapping file (see docs/coa.md; 4.x seed: database/seeders/data/coa/legacy-4x-map.csv, relative paths fall back to the package)}
         {--industry=} {--entity=} {--tier= : Template used to resolve template_code}
         {--dry-run : Validate and show the changes without writing}
         {--tenant= : Tenant id (stancl/tenancy) to run in}';
@@ -55,6 +55,10 @@ class MigrateCoaCommand extends Command
     protected function migrateInTenant(AccountRoleService $roles): int
     {
         $file = (string) $this->option('map');
+        // A relative path resolves from the app; fall back to the package so the shipped maps work as documented.
+        if ($file !== '' && ! is_file($file) && is_file(dirname(__DIR__, 2).'/'.$file)) {
+            $file = dirname(__DIR__, 2).'/'.$file;
+        }
         if ($file === '' || ! is_file($file)) {
             $this->error(__('accounting::messages.migrate.file_missing', ['file' => $file]));
 

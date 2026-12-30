@@ -255,8 +255,9 @@ codes.
 
 ### Jurnal balik (reversal)
 
-`POST journals/{id}/reverse` with `reason` and optional `date` (`today` default, `original`, `next_open_period` or
-`Y-m-d`) and `tax_document` (`{type: pembatalan|nota_retur, number, date}`) for tax lines. The original becomes
+`POST journals/{id}/reverse` with `reason` and optional `date` (`original`, `today`, `next_open_period` or
+`Y-m-d`; default `today`, but a journal with tax lines defaults to `original` while its period is open, else
+`next_open_period`) and `tax_document` (`{type: pembatalan|nota_retur, number, date}`) for tax lines. The original becomes
 `reversed`; both stay in the ledger. A journal is reversed once; closing journals only through reopen-year.
 
 ### Lifecycle, approval and source types
@@ -338,6 +339,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `balance_drift` | Daily balances match journal lines (last 3 months, `--deep` = whole ledger); fix with `accounting:rebuild-balances` |
 | `tax_codes` | Tax codes that should be effective today exist |
 | `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |
+| `closed_year_profit_loss` | No revenue/expense balance left after a closed fiscal year (fix: reopen that year with `reopen-year`, then close it again) |
 
 ### Tutup buku (closing)
 

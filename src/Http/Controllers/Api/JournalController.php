@@ -199,7 +199,8 @@ class JournalController extends BaseController
     /**
      * Reverse a posted journal with an opposite entry; the original becomes status `reversed`.
      *
-     * `date`: original | today (default) | next_open_period | a date (YYYY-MM-DD).
+     * `date`: original | today | next_open_period | a date (YYYY-MM-DD). Default today; a journal with tax lines
+     * defaults to original while its period is open, else next_open_period.
      */
     public function reverse(Request $request, $tenantId = null, $id = null)
     {
