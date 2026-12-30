@@ -783,18 +783,21 @@ class JournalService
             throw new InvalidArgumentException(Trans::get('messages.currency_invalid'));
         }
 
+        // Plain decimals only (no exponent): bcmath and Money reject "1e3", whose error text is not localized.
+        $decimal = fn ($v) => (is_int($v) || is_float($v) || is_string($v)) && preg_match('/^\+?(\d+(\.\d*)?|\.\d+)$/', trim((string) $v)) === 1;
         $rate = $item['exchange_rate'] ?? null;
         $foreign = $item['amount_foreign'] ?? null;
+        $rate = $rate !== null && $decimal($rate) ? trim((string) $rate) : $rate;
 
         if ($code === $base) {
-            if ($foreign !== null || ($rate !== null && (! is_numeric($rate) || bccomp((string) $rate, '1', 6) !== 0))) {
+            if ($foreign !== null || ($rate !== null && (! $decimal($rate) || bccomp((string) $rate, '1', 6) !== 0))) {
                 throw new InvalidArgumentException(Trans::get('messages.exchange_rate_base', ['currency' => $base]));
             }
 
             return [$attributes + ['currency_code' => $base, 'exchange_rate' => '1'], $amount];
         }
 
-        if (! is_numeric($rate) || bccomp((string) $rate, '0', 6) <= 0 || ! is_numeric($foreign) || Money::cmp(Money::of($foreign), '0') <= 0) {
+        if (! $decimal($rate) || bccomp((string) $rate, '0', 6) <= 0 || ! $decimal($foreign) || Money::cmp(Money::of($foreign), '0') <= 0) {
             throw new InvalidArgumentException(Trans::get('messages.exchange_rate_required', ['currency' => $code]));
         }
 

@@ -95,6 +95,10 @@ Full procedure: [UPGRADE.md](UPGRADE.md#from-4x-to-50).
 - Neraca Saldo leaves out accounts with no opening balance and no movement (e.g. P&L accounts closed earlier).
 - Upgrading a 4.x chart left 17 tax roles unmapped and `STOCK_TRANSFER` without mapping lines; `accounting:install`
   now adds template lines to services that have none.
+- 4.x seed category names "Kewajiban", "Kewajiban Lancar", "Kewajiban Jangka Panjang", "Harga Pokok Penjualan",
+  "Beban Dibayar Dimuka" are renamed to the SAK terms by `accounting:coa:migrate` (only while unchanged; audited).
+- A currency value with an exponent (`1e3`) in `exchange_rate` / `amount_foreign` returned an English (or 500) error;
+  it now gets the localized currency message.
 - Buku Besar / Jurnal Umum CSV export streamed only one page; it now streams every row, fetched page by page.
 - docs/services.md: VAT services described as PPN 12% on DPP Nilai Lain 11/12 (was "11% output VAT").
 

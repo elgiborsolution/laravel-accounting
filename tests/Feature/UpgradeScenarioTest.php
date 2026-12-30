@@ -3,6 +3,7 @@
 namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AccountCategory;
 use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
@@ -93,7 +94,14 @@ class UpgradeScenarioTest extends TestCase
         // 4.x names that 5.0 bans are renamed (audited); untouched names stay.
         $names = Account::pluck('name', 'code');
         $this->assertSame(['Utang Usaha', 'Saldo Laba', 'Beban Pokok Penjualan', 'Modal Disetor', 'Pajak Dibayar di Muka', 'Kas'], [$names['2001'], $names['3101'], $names['5001'], $names['3000'], $names['1060'], $names['1000']]);
-        $this->assertSame([], $names->filter(fn ($name) => preg_match('/Hutang|Harga Pokok|Laba Ditahan|Dibayar Dimuka/u', $name))->all());
+        // Decision 3: no banned term left in any account or category name after the documented procedure.
+        $banned = '/Hutang|Kewajiban|Harga Pokok|Laba Ditahan|Aktiva|Modal Pemilik|Dimuka/iu';
+        $this->assertSame([], $names->filter(fn ($name) => preg_match($banned, $name))->all());
+        $categories = AccountCategory::pluck('category_name', 'category_code');
+        $this->assertSame([], $categories->filter(fn ($name) => preg_match($banned, $name))->all());
+        $this->assertSame(['Liabilitas', 'Liabilitas Lancar', 'Beban Pokok Penjualan', 'Beban Dibayar di Muka'], [$categories['LIABILITY'], $categories['CURRENT_LIABILITY'], $categories['COST_OF_GOODS_SOLD'], $categories['PREPAID_EXPENSE']]);
+        $renamed = AuditLog::where('auditable_id', AccountCategory::where('category_code', 'LIABILITY')->value('id'))->where('event', 'updated')->get()->first(fn ($log) => isset($log->after['category_name']));
+        $this->assertSame(['Kewajiban', 'Liabilitas'], [$renamed?->before['category_name'], $renamed?->after['category_name']]);
         $rename = AuditLog::where('auditable_id', Account::where('code', '3101')->value('id'))->where('event', 'updated')->get()->first(fn ($log) => isset($log->after['name']));
         $this->assertSame(['Laba Ditahan', 'Saldo Laba'], [$rename?->before['name'], $rename?->after['name']]);
 

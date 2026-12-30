@@ -63,7 +63,18 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    | 3101 | Laba Ditahan | Saldo Laba |
    | 5000 / 5001 | Harga Pokok Penjualan | Beban Pokok Penjualan |
 
-   Category names ("Kewajiban", "Harga Pokok Penjualan") are not renamed by the map; rename them in the UI if wanted.
+   `coa:migrate` also renames the 4.x seed **categories** still carrying their 4.x name (same guard: only while the
+   name is unchanged; audited), so `GET categories` and the deprecated reports' `category_path` use SAK terms:
+
+   | Category code | 4.x name | 5.0 name |
+   |---|---|---|
+   | LIABILITY | Kewajiban | Liabilitas |
+   | CURRENT_LIABILITY | Kewajiban Lancar | Liabilitas Lancar |
+   | LONG_TERM_LIABILITY | Kewajiban Jangka Panjang | Liabilitas Jangka Panjang |
+   | COST_OF_GOODS_SOLD | Harga Pokok Penjualan | Beban Pokok Penjualan |
+   | PREPAID_EXPENSE | Beban Dibayar Dimuka | Beban Dibayar di Muka |
+
+   The English 4.x category seed has no banned terms and is left alone.
 
    `coa:migrate` also **adds the template accounts the `TAX_*` roles need** and a 4.x chart lacks (PPh 21/22/23/24/25/29,
    PPN kurang/lebih bayar, PPN dipungut, PPnBM, BPJS, deferred and current income tax: 17 accounts on the 4.x seed) and
@@ -166,7 +177,11 @@ Integration:
 - `accounting:install` now migrates, seeds and runs the doctor (4.x only published the config); it returns the
   doctor's exit code. Scripts that called it before their own `migrate` keep working (both are idempotent).
 
-Not breaking: the 4.x `reports/*` endpoints keep their responses (deprecated in favour of `statements/*`).
+Not breaking: the 4.x `reports/*` endpoints keep their responses (deprecated in favour of `statements/*`). Their trial
+balance and general ledger keep the 4.x shape and do **not** apply the 5.0 opening-balance rule (an `OPENING_BALANCE`
+journal inside the period shows as a movement there, not as opening balance); only `reports/cash-flow` does. Use
+`statements/trial-balance` and `statements/general-ledger` (Neraca Saldo, Buku Besar) for figures that treat the cut-over
+opening balance as saldo awal.
 
 ## From 3.x to 4.0
 

@@ -285,6 +285,9 @@ account (audited; allowed on posted accounts, the name is not a structural field
 name equals the optional `current_name` column (case-insensitive; empty = always), so customised or English names
 are kept. All rows are validated first (unknown accounts, template codes or roles, attribute rules), then applied in
 one transaction; `--dry-run` shows every rename as `old → new`.
+The 4.x seed categories still carrying a 4.x name 5.0 no longer uses (Kewajiban, Kewajiban Lancar, Kewajiban
+Jangka Panjang, Harga Pokok Penjualan, Beban Dibayar Dimuka) are renamed to the SAK terms in the same transaction
+(matched by category code and unchanged name; audited).
 
 Roles used by the template's `TAX_*` services that are still unmapped after the file (a 4.x chart has no PPh,
 PPN kurang/lebih bayar, PPnBM, BPJS or deferred-tax accounts) get their template account inserted with the template

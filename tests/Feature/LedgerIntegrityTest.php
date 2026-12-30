@@ -351,6 +351,23 @@ class LedgerIntegrityTest extends TestCase
         $this->getJson('/api/accounting/journals')->assertOk();
     }
 
+    public function test_mapping_line_currency_errors_are_fully_localized(): void
+    {
+        // Release re-review: the mapped-journal error embedded Money's English "Amount must be numeric.".
+        $this->seedSaleService();
+        try {
+            app(JournalService::class)->journalByMapping(['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'items' => [
+                ['mapping_key' => 'sale_cash_d', 'amount' => null, 'currency_code' => 'USD', 'exchange_rate' => '2', 'amount_foreign' => '1e1'],
+                ['mapping_key' => 'sale_revenue_k', 'amount' => 20],
+            ]]);
+            $this->fail('Exponent amount_foreign accepted.');
+        } catch (InvalidJournalLineException $e) {
+            $this->assertStringNotContainsString('Amount must be', $e->getMessage());
+            $this->assertStringContainsString('sale_cash_d', $e->getMessage());
+            $this->assertStringContainsString('Kurs', $e->getMessage());
+        }
+    }
+
     private function mappingJournal(mixed $debit, mixed $credit)
     {
         return app(JournalService::class)->journalByMapping([

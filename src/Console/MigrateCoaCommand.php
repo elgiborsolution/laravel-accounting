@@ -23,11 +23,21 @@ use InvalidArgumentException;
  * psak118_category). Optional `name` renames the account (audited; only when the current name equals the optional
  * `current_name` column, so customised or English names are kept). All rows are validated first, then applied in one
  * transaction. Roles of the template's TAX_* services that are still unmapped afterwards get their template account
- * inserted (insert-missing; never on a code already used by another account) and mapped.
+ * inserted (insert-missing; never on a code already used by another account) and mapped. 4.x seed categories still
+ * carrying a 4.x name 5.0 no longer uses (LEGACY_CATEGORY_NAMES) are renamed (audited; customised names are kept).
  */
 class MigrateCoaCommand extends Command
 {
     use RunsForTenant;
+
+    /** 4.x seed category code => [4.x name (current_name guard), 5.0 name]; decision 3 terms. */
+    public const LEGACY_CATEGORY_NAMES = [
+        'LIABILITY' => ['Kewajiban', 'Liabilitas'],
+        'CURRENT_LIABILITY' => ['Kewajiban Lancar', 'Liabilitas Lancar'],
+        'LONG_TERM_LIABILITY' => ['Kewajiban Jangka Panjang', 'Liabilitas Jangka Panjang'],
+        'COST_OF_GOODS_SOLD' => ['Harga Pokok Penjualan', 'Beban Pokok Penjualan'],
+        'PREPAID_EXPENSE' => ['Beban Dibayar Dimuka', 'Beban Dibayar di Muka'],
+    ];
 
     protected $signature = 'accounting:coa:migrate
         {--map= : CSV mapping file (see docs/coa.md; 4.x seed: database/seeders/data/coa/legacy-4x-map.csv)}
@@ -79,6 +89,10 @@ class MigrateCoaCommand extends Command
         foreach ($plan['skipped'] as $skipped) {
             $this->warn(__('accounting::coa_migrate.code_taken', $skipped));
         }
+        $categoryRenames = $this->categoryRenames();
+        foreach ($categoryRenames as [$category, $name]) {
+            $this->line(__('accounting::coa_migrate.category_renamed', ['code' => $category->category_code, 'from' => $category->category_name, 'to' => $name]));
+        }
 
         if ($this->option('dry-run')) {
             $this->info('Dry run: nothing written.');
@@ -87,7 +101,11 @@ class MigrateCoaCommand extends Command
         }
 
         try {
-            DB::connection((new Account)->getConnectionName())->transaction(function () use ($plan, $roles) {
+            DB::connection((new Account)->getConnectionName())->transaction(function () use ($plan, $roles, $categoryRenames) {
+                foreach ($categoryRenames as [$category, $name]) {
+                    // Not a structural field: allowed on used categories, written to the audit log.
+                    $category->update(['category_name' => $name]);
+                }
                 foreach ($plan['rows'] as $row) {
                     if ($row['attributes'] !== []) {
                         // Explicit reclassification from the mapping file: allowed on accounts with postings (audited).
@@ -121,6 +139,20 @@ class MigrateCoaCommand extends Command
         $this->info(count($plan['rows']).' accounts remapped.');
 
         return self::SUCCESS;
+    }
+
+    /** @return list<array{0: AccountCategory, 1: string}> categories still named as in the 4.x seed, with the 5.0 name */
+    protected function categoryRenames(): array
+    {
+        $renames = [];
+        foreach (AccountCategory::query()->whereIn('category_code', array_keys(self::LEGACY_CATEGORY_NAMES))->get() as $category) {
+            [$legacy, $name] = self::LEGACY_CATEGORY_NAMES[$category->category_code];
+            if (mb_strtolower(trim((string) $category->category_name)) === mb_strtolower($legacy)) {
+                $renames[] = [$category, $name];
+            }
+        }
+
+        return $renames;
     }
 
     /** @return array{rows: list<array{account: Account, attributes: array, name: ?string, roles: list<string>}>, inserts: list<array>, skipped: list<array>, errors: list<string>} */
