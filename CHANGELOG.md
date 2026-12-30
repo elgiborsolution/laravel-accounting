@@ -14,9 +14,12 @@ All notable changes to this project are documented here. The format is based on
   umur dapat diatur, default Belum Jatuh Tempo, 1-30, 31-60, 61-90, > 90 hari) dan Kartu Piutang / Kartu Utang
   (`Accounting::subledger()`, JSON + CSV), `accounting:open-items:backfill`, doctor `subledger_control` (warning).
   AR/AP open items, settlement, aging and statements of account from posted lines; posted lines stay untouched.
+  Alokasi/pelepasan tidak pernah bertanggal di periode tertutup (digeser ke hari pertama yang terbuka); pos terbuka
+  menyimpan `currency_code` + `amount_foreign` baris valas.
 - Rekonsiliasi bank (G5b, gap S4): `acc_bank_reconciliations`, `acc_bank_statement_lines`, `acc_bank_matches`,
   `acc_bank_match_lines`; impor rekening koran CSV dengan profil (`accounting.bank_reconciliation.profiles`, desimal
-  Indonesia `1.234.567,89`, debit/kredit atau jumlah bertanda), dedupe hash, pencocokan otomatis (jumlah + rentang
+  Indonesia `1.234.567,89`, debit/kredit atau jumlah bertanda, Windows-1252 dikonversi), dedupe hash (kemungkinan
+  duplikat dilaporkan, `allow_duplicates`), pencocokan otomatis (jumlah + rentang
   tanggal + referensi) dan manual (1:1, 1:n, n:1), jurnal penyesuaian lewat peran (biaya administrasi bank,
   pendapatan bunga, PPh final atas bunga), Laporan Rekonsiliasi Bank, tutup sesi (pencocokan terkunci).
   `Accounting::bankReconciliation()`; docs/bank-reconciliation.md includes the toko-bengkel migration path.

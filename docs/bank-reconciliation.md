@@ -46,8 +46,17 @@ $rec->close($session->id);                                              // diffe
 Shipped profiles: `default` (Tanggal, Keterangan, Referensi, Debit, Kredit, Saldo; `d/m/Y`; comma decimals) and `signed`
 (date, description, reference, amount, balance; `Y-m-d`; dot decimals). Add one per bank export in your config.
 Invalid rows are all reported (`rows.<line>`), lines outside the session period are refused, and nothing is stored
-unless the whole file is valid. Dedupe: `sha256(account, date, amount, description, reference, balance, occurrence)`;
-re-importing a file skips every line, while two identical fees on one day stay two lines.
+unless the whole file is valid.
+
+- **Encoding**: UTF-8 is read as is; anything else is converted from Windows-1252 (Excel's default export). A file
+  that is neither (bytes undefined in Windows-1252) is refused with 422 on `file`.
+- **Sign markers in `debit_credit` mode**: the column decides the direction, so a cell with `-`, `+`, `(...)` or a
+  `CR`/`DB`/`K`/`D` suffix is ambiguous and refused (`rows.<line>`); use the `signed` mode for such exports.
+- **Dedupe**: `sha256(account, date, amount, description, reference, balance, occurrence in the file)`. Two identical
+  fees on one day in one file stay two lines. When a line's hash already exists: with a running balance it is the
+  same line and is skipped (`duplicates`); without one it is only probably the same, so it is skipped but returned in
+  `possible_duplicates` ("Kemungkinan duplikat", with its file line) for review. Re-import with
+  `allow_duplicates: [<line>, ...]` (`importFile($id, $file, $profile, [2, 5])`) to store the confirmed ones.
 
 ### Matching
 
@@ -129,9 +138,16 @@ Steps (per tenant, `TenantResolver::runAs()` / `--tenant`):
 
 1. Upgrade to 5.1 and `php artisan migrate`.
 2. For each non-cancelled session ordered by `start_date`: `create()`, then `importLines()` with its statement rows
-   in their original order (the returned `lines` come back in that order: keep an old id -> new id map), then one
-   `match()` per match group. Then `close()` the completed ones; a historic session that does not balance stays open
-   and shows its difference.
+   keyed by their old id (`[$old->id => [...]]`): the returned `lines` are keyed the same way, so the old id -> new id
+   map comes from the keys, never from positions (rows skipped as duplicates are absent from it; look those up by
+   `hash_baris` / the (date, amount, description, reference) tuple in the earlier session). Pass every old id as
+   `allow_duplicates`: historic rows were already deduped by toko-bengkel. Then one `match()` per match group, then
+   `close()` the completed ones; a historic session that does not balance stays open and shows its difference.
+   - `start_date` null: use the earliest statement `trx_date` of the session (or `end_date` when it has none).
+   - Overlapping sessions on one account: 5.1 refuses overlaps; start the later one at the previous `end_date` + 1
+     day and move its rows dated before that into the previous session.
+   - Statement rows outside the session dates are refused by `importLines()`: widen the session period to cover
+     them, or move them to the session that covers their date.
 3. Switch reads: `is_reconciled` -> `whereIn('id', BankMatchLine::query()->select('journal_entry_detail_id'))`; the
    reconciliation screens read `report()` / `bookLines()`.
 4. Verify per account that the closed sessions' `report_snapshot.difference` is 0 and the counts of reconciled lines

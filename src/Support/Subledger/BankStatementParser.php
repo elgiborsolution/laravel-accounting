@@ -35,9 +35,21 @@ final class BankStatementParser
     public static function parseFile(string $path, string|array $profile): array
     {
         $profile = self::profile($profile);
-        if (! is_file($path) || ! is_readable($path) || ($handle = fopen($path, 'r')) === false) {
+        $content = is_file($path) && is_readable($path) ? file_get_contents($path) : false;
+        if ($content === false) {
             throw ValidationException::withMessages(['file' => [Trans::get('subledger.bank.file_unreadable')]]);
         }
+        // Bank exports from Windows/Excel are often Windows-1252, not UTF-8: convert (every byte is valid 1252 except
+        // five undefined ones, which mean the file is something else: refuse it).
+        if (! mb_check_encoding($content, 'UTF-8')) {
+            if (preg_match('/[\x81\x8D\x8F\x90\x9D]/', $content)) {
+                throw ValidationException::withMessages(['file' => [Trans::get('subledger.bank.encoding_invalid')]]);
+            }
+            $content = mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
+        }
+        $handle = fopen('php://temp', 'r+');
+        fwrite($handle, $content);
+        rewind($handle);
 
         $delimiter = (string) ($profile['delimiter'] ?? ',');
         $records = [];
@@ -105,6 +117,12 @@ final class BankStatementParser
                     [$amount, $sign] = self::amount((string) ($row['amount'] ?? ''), $decimal);
                     $amount = $sign < 0 ? Money::sub('0', $amount) : $amount;
                 } else {
+                    // The column already says the direction: a sign marker in it (-, (..), CR/DB, K/D) is ambiguous.
+                    foreach (['debit', 'credit'] as $side) {
+                        if (preg_match('/^\s*[-(+]|(CR|DB|K|D)\s*\)?\s*$/i', (string) ($row[$side] ?? ''))) {
+                            throw new InvalidArgumentException(Trans::get('subledger.bank.sign_ambiguous', ['value' => (string) $row[$side]]));
+                        }
+                    }
                     [$debit] = self::amount((string) ($row['debit'] ?? ''), $decimal);
                     [$credit] = self::amount((string) ($row['credit'] ?? ''), $decimal);
                     $amount = ($profile['debit_is_outflow'] ?? true) ? Money::sub($credit, $debit) : Money::sub($debit, $credit);

@@ -67,7 +67,7 @@ class BankReconciliationController extends BaseController
         ]);
     }
 
-    /** Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped. */
+    /** Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped; probable ones (no running balance) are listed in `possible_duplicates` — resend their line keys in `allow_duplicates` to import them. */
     public function import(Request $request)
     {
         $id = $this->routeId($request, 'id');
@@ -82,10 +82,12 @@ class BankReconciliationController extends BaseController
             'lines.*.balance' => 'nullable|numeric',
             'lines.*.description' => 'nullable|string|max:500',
             'lines.*.reference' => 'nullable|string|max:100',
+            'allow_duplicates' => 'nullable|array|max:5000',
+            'allow_duplicates.*' => 'integer|min:0',
         ]);
         $result = $request->hasFile('file')
-            ? $this->reconciliations->importFile($id, (string) $request->file('file')->getRealPath(), $data['profile'] ?? 'default')
-            : $this->reconciliations->importLines($id, $data['lines']);
+            ? $this->reconciliations->importFile($id, (string) $request->file('file')->getRealPath(), $data['profile'] ?? 'default', $data['allow_duplicates'] ?? [])
+            : $this->reconciliations->importLines($id, $data['lines'], $data['allow_duplicates'] ?? []);
 
         return $this->successResponse(Trans::get('subledger.messages.imported', ['imported' => $result['imported'], 'duplicates' => $result['duplicates']]), $result, 201);
     }

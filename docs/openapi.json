@@ -892,6 +892,12 @@
                     "amount": {
                         "type": "string"
                     },
+                    "amount_foreign": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "branch_id": {
                         "type": [
                             "string",
@@ -912,6 +918,12 @@
                     },
                     "created_at": {
                         "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency_code": {
                         "type": [
                             "string",
                             "null"
@@ -983,6 +995,8 @@
                     "side",
                     "amount",
                     "open_amount",
+                    "currency_code",
+                    "amount_foreign",
                     "created_at",
                     "updated_at"
                 ],
@@ -3554,6 +3568,17 @@
                         "multipart/form-data": {
                             "schema": {
                                 "properties": {
+                                    "allow_duplicates": {
+                                        "items": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "maxItems": 5000,
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
                                     "file": {
                                         "contentMediaType": "application/octet-stream",
                                         "description": "Maximum file size: 10240 kilobytes.",
@@ -3669,7 +3694,7 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped",
+                "summary": "Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped; probable ones (no running balance) are listed in `possible_duplicates` — resend their line keys in `allow_duplicates` to import them",
                 "tags": [
                     "BankReconciliation"
                 ],
@@ -13133,6 +13158,17 @@
                         "multipart/form-data": {
                             "schema": {
                                 "properties": {
+                                    "allow_duplicates": {
+                                        "items": {
+                                            "minimum": 0,
+                                            "type": "integer"
+                                        },
+                                        "maxItems": 5000,
+                                        "type": [
+                                            "array",
+                                            "null"
+                                        ]
+                                    },
                                     "file": {
                                         "contentMediaType": "application/octet-stream",
                                         "description": "Maximum file size: 10240 kilobytes.",
@@ -13248,7 +13284,7 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped",
+                "summary": "Import statement lines: CSV `file` with a `profile` (accounting.bank_reconciliation.profiles), or JSON `lines[]`. Duplicates are skipped; probable ones (no running balance) are listed in `possible_duplicates` — resend their line keys in `allow_duplicates` to import them",
                 "tags": [
                     "BankReconciliation"
                 ],

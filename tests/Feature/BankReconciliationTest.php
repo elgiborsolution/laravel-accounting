@@ -279,4 +279,39 @@ class BankReconciliationTest extends TestCase
         $this->assertSame(['t1', 't2'], DB::table('acc_bank_statement_lines')->orderBy('tenant_id')->pluck('tenant_id')->all());
         $this->assertSame(1, $as('t1', fn () => BankReconciliation::query()->count()));
     }
+
+    public function test_probable_duplicates_are_reported_and_importable_on_request_and_windows_1252_is_converted(): void
+    {
+        $this->install();
+        $session = $this->reconciliation('0');
+        $service = Accounting::bankReconciliation();
+        $service->importLines($session->id, [['date' => '2026-01-05', 'amount' => '-5000', 'description' => 'ADM']]);
+
+        // Same line again without a running balance: skipped but listed for review, imported when confirmed.
+        $again = $service->importLines($session->id, [['date' => '2026-01-05', 'amount' => '-5000', 'description' => 'ADM']]);
+        $this->assertSame([0, 0], [$again['imported'], $again['possible_duplicates'][0]['line']]);
+        $this->assertSame(1, $service->importLines($session->id, [['date' => '2026-01-05', 'amount' => '-5000', 'description' => 'ADM']], [0])['imported']);
+        // Returned lines keep the caller's keys (migration maps old ids by key, not position).
+        $this->assertSame(['old-7'], array_keys($service->importLines($session->id, ['old-7' => ['date' => '2026-01-08', 'amount' => '1']])['lines']));
+        // With a running balance the duplicate is certain: dropped, not listed.
+        $service->importLines($session->id, [['date' => '2026-01-06', 'amount' => '10', 'balance' => '10']]);
+        $this->assertSame([], $service->importLines($session->id, [['date' => '2026-01-06', 'amount' => '10', 'balance' => '10']])['possible_duplicates']);
+
+        // Windows-1252 export (e.g. an e-acute in the description) is converted to UTF-8.
+        $file = $this->csv("Tanggal,Keterangan,Referensi,Debit,Kredit,Saldo\n07/01/2026,CAF\xC9,,\"1,00\",,\n");
+        $this->assertSame('CAFÉ', $service->importFile($session->id, $file)['lines'][2]->description);
+        try {
+            BankStatementParser::parseFile($this->csv("Tanggal,Keterangan,Referensi,Debit,Kredit,Saldo\n07/01/2026,X\x81,,\"1,00\",,\n"), 'default');
+            $this->fail('Undecodable file accepted.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('file', $e->errors());
+        }
+        // A sign marker inside a debit/credit column is ambiguous.
+        try {
+            BankStatementParser::parseFile($this->csv("Tanggal,Keterangan,Referensi,Debit,Kredit,Saldo\n07/01/2026,X,,\"-1,00\",,\n"), 'default');
+            $this->fail('Signed debit cell accepted.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['rows.2'], array_keys($e->errors()));
+        }
+    }
 }

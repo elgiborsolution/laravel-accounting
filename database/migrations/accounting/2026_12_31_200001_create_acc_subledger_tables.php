@@ -36,6 +36,8 @@ return new class extends Migration
                 $table->char('side', 1);                             // D | K (side of the journal line)
                 $table->decimal('amount', 18, 2);                    // line amount, positive
                 $table->decimal('open_amount', 18, 2);               // amount minus active allocations
+                $table->char('currency_code', 3)->nullable();        // line currency (FX settlement / revaluation)
+                $table->decimal('amount_foreign', 18, 2)->nullable(); // line amount in that currency
                 $table->timestamps();
 
                 $table->unique(['tenant_id', 'journal_entry_detail_id'], $prefix.'open_items_tenant_detail_unique');

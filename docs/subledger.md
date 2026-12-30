@@ -13,6 +13,8 @@ Kartu Utang (statement of account), built from posted journal lines. Gap invento
 - The item copies the line's counterparty (`counterparty_type`, `counterparty_id`), the journal's `entity_id` /
   `branch_id` and date, and keeps `document_ref` (default the journal `reference_no`), `due_date` (default journal
   date + `accounting.subledger.default_due_days`, 30) and `open_amount`.
+- Foreign-currency lines: the item also copies `currency_code` and `amount_foreign` (the line's `debit_foreign` /
+  `credit_foreign`), both null for rupiah lines. Allocation and aging stay in rupiah (the ledger amount).
 - A **charge** raises the balance (debit on a receivable, credit on a payable: faktur penjualan, tagihan pemasok); the
   other side is a **settlement** (pembayaran, nota kredit, retur).
 - **Allocation** (`acc_open_item_allocations`): a debit item against a credit item of the same account and
@@ -30,6 +32,10 @@ Kartu Utang (statement of account), built from posted journal lines. Gap invento
 - **Explicit**: `Accounting::openItems()->allocate($debitItemId, $creditItemId, $amount = null)` (null = the smaller
   open amount), `release($allocationId, $date = null)`; HTTP `POST open-items/allocations`,
   `POST open-items/allocations/{id}/release`.
+- **Closed periods stay as reported**: an allocation's `effective_date` and a release's `released_on` never fall in a
+  closed fiscal period (`acc_fiscal_periods.is_closed`); they are moved to the first day after the closed months
+  (settling a December invoice in March after December was closed takes effect on the first open day, so the
+  December aging that was reported does not change). Reversal releases follow the same rule.
 - **Due date and reference after posting**: `Accounting::openItems()->describe($journalId, ['due_date' => '2026-02-28',
   'document_ref' => 'INV-001'])` (all items of the journal) or `update($itemId, [...])`, HTTP `PATCH open-items/{id}`.
   A new reference triggers settlement by reference.
@@ -59,6 +65,8 @@ Accounting::openItems()->describe($invoice->id, ['due_date' => '2026-02-28']);
   (`unapplied`, Pembayaran Belum Dialokasikan); `total` = charges - unapplied = the subledger balance.
 - As of a past date, an allocation counts when its `effective_date` (the later of the two items' dates) is on or
   before the date and it was not released by then.
+- Aging reads items and allocation totals in SQL (joined aggregate subqueries, streamed in chunks of 1,000), so the
+  query size does not grow with the number of items (no `IN (...)` id lists, safe for the PostgreSQL bind limit).
 - Counterparty names are the app's: the package returns `counterparty_type` / `counterparty_id`.
 
 ## Control account check and backfill

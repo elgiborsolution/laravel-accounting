@@ -19,6 +19,7 @@ use ESolution\LaravelAccounting\Support\Csv;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Subledger\BankStatementParser;
 use ESolution\LaravelAccounting\Support\Trans;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -82,20 +83,20 @@ class BankReconciliationService
     }
 
     /** Import a statement CSV with a profile (name in config or array). */
-    public function importFile(string $reconciliationId, string $path, string|array $profile = 'default'): array
+    public function importFile(string $reconciliationId, string $path, string|array $profile = 'default', array $allowDuplicates = []): array
     {
-        return $this->store($reconciliationId, BankStatementParser::parseFile($path, $profile));
+        return $this->store($reconciliationId, BankStatementParser::parseFile($path, $profile), $allowDuplicates);
     }
 
     /**
      * Import already-structured lines: date (Y-m-d), amount (signed, '.' decimal: money in > 0) or debit + credit
      * (bank view: debit = money out), description?, reference?, balance?.
      */
-    public function importLines(string $reconciliationId, array $lines): array
+    public function importLines(string $reconciliationId, array $lines, array $allowDuplicates = []): array
     {
         $signed = ['columns' => ['date' => 0, 'amount' => 0], 'date_format' => 'Y-m-d', 'decimal' => 'dot', 'amount' => 'signed'];
         $rows = [];
-        foreach (array_values($lines) as $i => $line) {
+        foreach ($lines as $i => $line) { // caller keys kept: returned lines and errors use them
             $line = is_array($line) ? array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $line) : [];
             $profile = ! isset($line['amount']) && (isset($line['debit']) || isset($line['credit']))
                 ? ['columns' => ['date' => 0, 'debit' => 0, 'credit' => 0], 'amount' => 'debit_credit', 'debit_is_outflow' => true] + $signed
@@ -103,7 +104,7 @@ class BankReconciliationService
             $rows += BankStatementParser::normalise([$i => $line], $profile);
         }
 
-        return $this->store($reconciliationId, $rows);
+        return $this->store($reconciliationId, $rows, $allowDuplicates);
     }
 
     /** Auto-match: unmatched statement lines to unreconciled book lines with the same amount inside the date window, reference hits first. */
@@ -370,9 +371,11 @@ class BankReconciliationService
     // ------------------------------------------------------------------ internals
 
     /** @param array<int, array{date: string, description: ?string, reference: ?string, amount: string, balance: ?string}> $rows */
-    protected function store(string $reconciliationId, array $rows): array
+    protected function store(string $reconciliationId, array $rows, array $allowDuplicates = []): array
     {
-        return $this->transaction(function () use ($reconciliationId, $rows) {
+        $allow = array_map(fn ($line) => (string) $line, $allowDuplicates);
+
+        return $this->transaction(function () use ($reconciliationId, $rows, $allow) {
             $session = $this->openSession($reconciliationId);
             $start = $session->period_start->toDateString();
             $end = $session->period_end->toDateString();
@@ -389,18 +392,30 @@ class BankReconciliationService
             $occurrences = [];
             $imported = [];
             $duplicates = 0;
-            foreach ($rows as $row) {
+            $possible = [];
+            foreach ($rows as $line => $row) {
                 $tuple = [$session->account_id, $row['date'], $row['amount'], mb_strtolower((string) $row['description']), (string) $row['reference'], (string) $row['balance']];
                 $key = json_encode($tuple);
                 $occurrences[$key] = ($occurrences[$key] ?? 0) + 1;
-                // Identical lines in one statement (two equal fees on a day) stay distinct by their occurrence number.
+                // Identical lines in one file (two equal fees on a day) stay distinct by their occurrence number.
                 $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key]]));
                 if (BankStatementLine::query()->where('account_id', $session->account_id)->where('line_hash', $hash)->exists()) {
-                    $duplicates++;
+                    if (in_array((string) $line, $allow, true)) {
+                        // Confirmed new transaction that looks like an earlier one: its own hash.
+                        $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key], (string) \Illuminate\Support\Str::uuid()]));
+                    } elseif ($row['balance'] !== null) {
+                        $duplicates++; // same running balance too: certainly the same line
 
-                    continue;
+                        continue;
+                    } else {
+                        // Without a running balance the match is only probable: skipped, but reported for review.
+                        $possible[] = ['line' => $line, 'date' => $row['date'], 'amount' => $row['amount'], 'description' => $row['description'],
+                            'reference' => $row['reference'], 'message' => Trans::get('subledger.bank.possible_duplicate')];
+
+                        continue;
+                    }
                 }
-                $imported[] = BankStatementLine::create([
+                $imported[$line] = BankStatementLine::create([
                     'reconciliation_id' => $session->id,
                     'account_id' => $session->account_id,
                     'line_date' => $row['date'],
@@ -412,7 +427,8 @@ class BankReconciliationService
                 ]);
             }
 
-            return ['imported' => count($imported), 'duplicates' => $duplicates, 'lines' => $imported];
+            // lines keyed by file line / input index, so callers map their rows by key, never by position.
+            return ['imported' => count($imported), 'duplicates' => $duplicates + count($possible), 'possible_duplicates' => $possible, 'lines' => $imported];
         });
     }
 
@@ -434,7 +450,12 @@ class BankReconciliationService
             $line->update(['match_id' => $match->id]);
         }
         foreach ($book as $line) {
-            BankMatchLine::create(['match_id' => $match->id, 'reconciliation_id' => $session->id, 'journal_entry_detail_id' => $line['id'], 'amount' => $line['amount']]);
+            try {
+                BankMatchLine::create(['match_id' => $match->id, 'reconciliation_id' => $session->id, 'journal_entry_detail_id' => $line['id'], 'amount' => $line['amount']]);
+            } catch (UniqueConstraintViolationException) {
+                // A concurrent match took the book line first (unique per tenant): 409, the caller's transaction rolls back.
+                throw new SubledgerStateException(Trans::get('subledger.bank.already_matched'));
+            }
         }
 
         return $match->load(['statementLines', 'bookLines']);

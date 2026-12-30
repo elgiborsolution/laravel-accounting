@@ -25,6 +25,8 @@ use ESolution\LaravelAccounting\Models\TransactionDataModel;
  * @property string $side
  * @property string $amount
  * @property string $open_amount
+ * @property string|null $currency_code
+ * @property string|null $amount_foreign
  */
 class OpenItem extends TransactionDataModel
 {
@@ -37,6 +39,7 @@ class OpenItem extends TransactionDataModel
     protected $fillable = [
         'journal_entry_id', 'journal_entry_detail_id', 'account_id', 'role_key', 'kind', 'counterparty_type',
         'counterparty_id', 'entity_id', 'branch_id', 'trx_date', 'due_date', 'document_ref', 'side', 'amount', 'open_amount',
+        'currency_code', 'amount_foreign',
     ];
 
     protected $casts = [
@@ -44,6 +47,7 @@ class OpenItem extends TransactionDataModel
         'due_date' => 'date',
         'amount' => 'decimal:2',
         'open_amount' => 'decimal:2',
+        'amount_foreign' => 'decimal:2',
     ];
 
     /** A charge (invoice / bill) raises the balance: debit on a receivable, credit on a payable. */

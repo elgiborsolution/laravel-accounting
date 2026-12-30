@@ -5,6 +5,7 @@ namespace ESolution\LaravelAccounting\Services\Subledger;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Exceptions\SubledgerStateException;
 use ESolution\LaravelAccounting\Models\AccountRole;
+use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Subledger\OpenItem;
@@ -55,7 +56,8 @@ class OpenItemService
     public function ready(): bool
     {
         $connection = $this->connection();
-        $key = $connection.'|'.(new OpenItem)->getTable();
+        // Per database, not per connection name: stancl reuses one connection name for every tenant database.
+        $key = $connection.'|'.DB::connection($connection)->getDatabaseName().'|'.(new OpenItem)->getTable();
 
         if (! empty(static::$ready[$key])) {
             return true;
@@ -106,6 +108,8 @@ class OpenItemService
                 'side' => $side,
                 'amount' => $amount,
                 'open_amount' => $amount,
+                'currency_code' => $line->currency_code,
+                'amount_foreign' => $line->getRawOriginal($side === 'D' ? 'debit_foreign' : 'credit_foreign'),
             ]);
             $item->due_date = $item->isCharge() ? $trxDate->copy()->addDays((int) config('accounting.subledger.default_due_days', 30)) : $trxDate->copy();
             $item->save();
@@ -195,6 +199,9 @@ class OpenItemService
     public function release(string $allocationId, ?string $date = null): OpenItemAllocation
     {
         return $this->transaction(function () use ($allocationId, $date) {
+            // Same lock order as pairReversal(): items (id order), then the allocation.
+            $peek = OpenItemAllocation::query()->findOrFail($allocationId);
+            OpenItem::query()->whereIn('id', [$peek->debit_item_id, $peek->credit_item_id])->orderBy('id')->lockForUpdate()->get();
             $allocation = OpenItemAllocation::query()->lockForUpdate()->findOrFail($allocationId);
             if ($allocation->released_on !== null) {
                 throw new SubledgerStateException(Trans::get('subledger.errors.allocation_released'));
@@ -217,13 +224,14 @@ class OpenItemService
         }
 
         $db = DB::connection($this->connection());
+        if (! $dryRun) {
+            return $this->runBackfill($from, $to, true) + ['dry_run' => false];
+        }
         $db->beginTransaction();
         try {
-            $report = $this->runBackfill($from, $to);
-            $dryRun ? $db->rollBack() : $db->commit();
-        } catch (\Throwable $e) {
+            $report = $this->runBackfill($from, $to, false);
+        } finally {
             $db->rollBack();
-            throw $e;
         }
 
         return $report + ['dry_run' => $dryRun];
@@ -231,7 +239,8 @@ class OpenItemService
 
     // ------------------------------------------------------------------ internals
 
-    protected function runBackfill(?string $from, ?string $to): array
+    /** $chunked: one transaction per 200 journals (a dry run wraps everything in one rolled-back transaction). */
+    protected function runBackfill(?string $from, ?string $to, bool $chunked): array
     {
         $accounts = array_keys($this->accounts());
         $journals = 0;
@@ -239,8 +248,10 @@ class OpenItemService
         $before = OpenItemAllocation::query()->count();
 
         foreach ([false, true] as $reversals) {
+            // Only journals with subledger lines that have no open item yet (a rerun is cheap).
             $query = JournalEntry::query()->whereIn('status', JournalStatus::ledgerValues())->where('is_reversal', $reversals)
-                ->whereIn('id', JournalEntryDetail::query()->select('journal_entry_id')->whereIn('account_id', $accounts))
+                ->whereIn('id', JournalEntryDetail::query()->select('journal_entry_id')->whereIn('account_id', $accounts)
+                    ->whereNotIn('id', OpenItem::query()->select('journal_entry_detail_id')))
                 ->orderBy('trx_date')->orderBy('created_at')->orderBy('id');
             if ($from !== null) {
                 $query->where('trx_date', '>=', Carbon::parse($from)->toDateString());
@@ -248,10 +259,16 @@ class OpenItemService
             if ($to !== null) {
                 $query->where('trx_date', '<', Carbon::parse($to)->addDay()->toDateString());
             }
-            foreach ($query->lazy(500) as $journal) {
-                $created = count($this->syncJournal($journal, 'backfill'));
-                $journals += $created > 0 ? 1 : 0;
-                $items += $created;
+            // Ids first: creating items changes the filter, so offset paging over the live query would skip rows.
+            foreach ($query->pluck('id')->chunk(200) as $ids) {
+                $run = function () use ($ids, &$journals, &$items) {
+                    foreach (JournalEntry::query()->whereIn('id', $ids->all())->orderBy('trx_date')->orderBy('created_at')->orderBy('id')->get() as $journal) {
+                        $created = count($this->syncJournal($journal, 'backfill'));
+                        $journals += $created > 0 ? 1 : 0;
+                        $items += $created;
+                    }
+                };
+                $chunked ? $this->transaction($run) : $run();
             }
         }
 
@@ -337,7 +354,7 @@ class OpenItemService
             'debit_item_id' => $debit->id,
             'credit_item_id' => $credit->id,
             'amount' => $amount,
-            'effective_date' => max($debit->trx_date, $credit->trx_date)->toDateString(),
+            'effective_date' => $this->openDate(max($debit->trx_date, $credit->trx_date))->toDateString(),
             'method' => $method,
             'created_by' => $this->userKey(),
         ]);
@@ -349,7 +366,23 @@ class OpenItemService
             $item->open_amount = Money::add(Money::of($item->open_amount), Money::of($allocation->amount));
             $item->save();
         }
-        $allocation->update(['released_on' => $date->toDateString(), 'released_by' => $this->userKey()]);
+        $allocation->update(['released_on' => $this->openDate($date)->toDateString(), 'released_by' => $this->userKey()]);
+    }
+
+    /**
+     * First day on/after $date outside a hard-closed month: an allocation or release made now never changes the
+     * aging of a closed period (its effect starts on the first open day).
+     */
+    protected function openDate(Carbon $date): Carbon
+    {
+        $date = $date->copy()->startOfDay();
+        $closed = FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month'])
+            ->map(fn ($p) => sprintf('%04d-%02d', $p->year, $p->month))->flip();
+        while ($closed->has($date->format('Y-m'))) {
+            $date = $date->addMonthNoOverflow()->startOfMonth();
+        }
+
+        return $date;
     }
 
     protected function applyMeta(OpenItem $item, array $meta): OpenItem

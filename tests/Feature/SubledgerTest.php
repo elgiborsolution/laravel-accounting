@@ -310,4 +310,74 @@ class SubledgerTest extends TestCase
         $this->assertSame('100.00', $as('t1', fn () => Accounting::subledger()->aging('receivable', '2026-01-31')['totals']['total']));
         $this->assertSame('-100.00', $as('t2', fn () => Accounting::subledger()->aging('receivable', '2026-01-31')['totals']['total']));
     }
+
+    public function test_table_readiness_is_cached_per_database_not_per_connection_name(): void
+    {
+        // stancl reuses one connection name for every tenant database: tenant A migrated, tenant B not yet.
+        [$a, $b] = [tempnam(sys_get_temp_dir(), 'tenA'), tempnam(sys_get_temp_dir(), 'tenB')];
+        $connect = function (string $file) {
+            config(['database.connections.tenant_db' => ['driver' => 'sqlite', 'database' => $file, 'prefix' => '']]);
+            DB::purge('tenant_db');
+        };
+        $this->app->instance(\ESolution\LaravelAccounting\Support\AccountingConnectionResolver::class, new class extends \ESolution\LaravelAccounting\Support\AccountingConnectionResolver
+        {
+            public function resolveTransactionDataConnection(?string $explicitConnection = null): ?string
+            {
+                return 'tenant_db';
+            }
+        });
+        $connect($a);
+        DB::connection('tenant_db')->getSchemaBuilder()->create('acc_open_items', fn ($table) => $table->uuid('id'));
+        $this->assertTrue(Accounting::openItems()->ready());
+        $connect($b);
+        $this->assertFalse(Accounting::openItems()->ready());
+        $connect($a);
+        $this->assertTrue(Accounting::openItems()->ready());
+    }
+
+    public function test_aging_binds_a_constant_number_of_parameters_whatever_the_item_count(): void
+    {
+        $this->install();
+        foreach (range(1, 30) as $i) {
+            $this->invoice('2026-01-10', '10', 'C'.($i % 3), 'INV-'.$i);
+            $this->payment('2026-01-11', '4', 'C'.($i % 3), 'INV-'.$i);
+        }
+        $bindings = [];
+        DB::listen(function ($query) use (&$bindings) {
+            $bindings[] = count($query->bindings);
+        });
+        $aging = Accounting::subledger()->aging('receivable', '2026-01-10');   // payments after the date: recomputed items
+        $this->assertSame('300.00', $aging['totals']['total']);
+        $this->assertSame('180.00', Accounting::subledger()->aging('receivable', '2026-01-31')['totals']['total']);
+        // No id lists (PostgreSQL caps a statement at 65,535 binds): allocation totals come from joined subqueries.
+        $this->assertLessThan(20, max($bindings));
+    }
+
+    public function test_allocations_and_releases_never_change_a_closed_month(): void
+    {
+        $this->install();
+        $invoice = $this->item($this->invoice('2026-01-10', '100', 'C1', null));
+        $payment = $this->item($this->payment('2026-01-20', '100', 'C1', null));
+        Accounting::closing()->closeMonth(2026, 1);
+
+        $allocation = Accounting::openItems()->allocate($invoice->id, $payment->id);
+        $this->assertSame('2026-02-01', $allocation->effective_date->toDateString());
+        // January stays as reported at close: both items still open on the 31st.
+        $this->assertSame('100.00', Accounting::subledger()->aging('receivable', '2026-01-31')['totals']['unapplied']);
+        $this->assertSame('0.00', Accounting::subledger()->aging('receivable', '2026-02-01')['totals']['unapplied']);
+
+        $released = Accounting::openItems()->release($allocation->id, '2026-01-25');
+        $this->assertSame('2026-02-01', $released->released_on->toDateString());
+    }
+
+    public function test_open_items_carry_line_currency(): void
+    {
+        $this->install();
+        $journal = Accounting::journal()->journalManual(['trx_date' => '2026-01-10', 'details' => [
+            ['account_id' => $this->role('piutang_usaha'), 'type' => 'D', 'amount' => '1600000', 'counterparty_id' => 'C1', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '100'],
+            ['account_id' => $this->role('pendapatan_penjualan'), 'type' => 'K', 'amount' => '1600000'],
+        ]]);
+        $item = $this->item($journal);
+        $this->assertSame(['USD', '100.00'], [$item->currency_code, $item->amount_foreign]);
+    }
 }

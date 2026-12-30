@@ -133,10 +133,11 @@ class SubledgerReportService
      */
     public function items(string $kind, array $filters = []): Builder
     {
-        $query = OpenItem::query()->where('kind', $this->kind($kind));
+        $query = OpenItem::query();
+        $query->where($query->qualifyColumn('kind'), $this->kind($kind));
         foreach (array_intersect_key($filters, array_flip(self::FILTERS)) as $column => $value) {
             if ($value !== null && $value !== '') {
-                $query->where($column, (string) $value);
+                $query->where($query->qualifyColumn($column), (string) $value);
             }
         }
 
@@ -186,42 +187,37 @@ class SubledgerReportService
 
     /**
      * Items open at $date with their open amount then: allocations count when effective on/before the date and not
-     * released by then. Only items whose open amount can differ from today's are recomputed.
+     * released by then. Only items whose open amount can differ from today's are read; allocation totals are summed
+     * in SQL (joined subqueries, no id lists: bind limits) and items stream in pages of 1000.
      *
-     * @return list<array{0: OpenItem, 1: string}>
+     * @return \Generator<int, array{0: OpenItem, 1: string}>
      */
-    protected function openAt(string $kind, Carbon $date, array $filters): array
+    protected function openAt(string $kind, Carbon $date, array $filters): \Generator
     {
         // Half-open bounds (SQLite stores dates with a time part): "> day" is ">= next", "<= day" is "< next".
         $next = $date->copy()->addDay()->toDateString();
         $changed = fn (string $column) => OpenItemAllocation::query()->select($column)
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('effective_date', '>=', $next)->whereNull('released_on'))
                 ->orWhere(fn ($q) => $q->where('released_on', '>=', $next)->where('effective_date', '<', $next)));
-
-        $items = $this->items($kind, $filters)->where('trx_date', '<', $next)
-            ->where(fn ($q) => $q->where('open_amount', '<>', 0)->orWhereIn('id', $changed('debit_item_id'))->orWhereIn('id', $changed('credit_item_id')))
-            ->orderBy('trx_date')->orderBy('id')->get();
-
-        $active = OpenItemAllocation::query()->where('effective_date', '<', $next)
+        $active = fn (string $column) => OpenItemAllocation::query()->where('effective_date', '<', $next)
             ->where(fn ($q) => $q->whereNull('released_on')->orWhere('released_on', '>=', $next))
-            ->where(fn ($q) => $q->whereIn('debit_item_id', $items->pluck('id'))->orWhereIn('credit_item_id', $items->pluck('id')))
-            ->get(['debit_item_id', 'credit_item_id', 'amount']);
-        $allocated = [];
-        foreach ($active as $allocation) {
-            foreach ([$allocation->debit_item_id, $allocation->credit_item_id] as $id) {
-                $allocated[$id] = Money::add($allocated[$id] ?? '0', Money::of($allocation->amount));
-            }
-        }
+            ->groupBy($column)->select($column.' as item_id')->selectRaw('SUM(amount) as allocated');
 
-        $out = [];
-        foreach ($items as $item) {
-            $open = Money::sub(Money::of($item->amount), $allocated[$item->id] ?? '0');
+        $table = (new OpenItem)->getTable();
+        $items = $this->items($kind, $filters)->where($table.'.trx_date', '<', $next)
+            ->where(fn ($q) => $q->where($table.'.open_amount', '<>', 0)->orWhereIn($table.'.id', $changed('debit_item_id'))->orWhereIn($table.'.id', $changed('credit_item_id')))
+            ->leftJoinSub($active('debit_item_id'), 'alloc_d', 'alloc_d.item_id', '=', $table.'.id')
+            ->leftJoinSub($active('credit_item_id'), 'alloc_c', 'alloc_c.item_id', '=', $table.'.id')
+            ->select($table.'.*')->selectRaw('alloc_d.allocated as allocated_debit, alloc_c.allocated as allocated_credit')
+            ->orderBy($table.'.trx_date')->orderBy($table.'.id');
+
+        foreach ($items->lazy(1000) as $item) {
+            $allocated = Money::of(($item->side === 'D' ? $item->getAttribute('allocated_debit') : $item->getAttribute('allocated_credit')) ?? 0);
+            $open = Money::sub(Money::of($item->amount), $allocated);
             if (! Money::isZero($open)) {
-                $out[] = [$item, $open];
+                yield [$item, $open];
             }
         }
-
-        return $out;
     }
 
     protected function signed(string $kind, OpenItem $item): string
