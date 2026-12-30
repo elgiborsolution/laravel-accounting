@@ -25,8 +25,8 @@ All notable changes to this project are documented here. The format is based on
   differences through the new role `laba_rugi_selisih_kurs_direalisasi`. New template accounts 7110 / 7111 (all
   templates; `accounting:coa:migrate` inserts them on 4.x charts). Reserved source types `FX_REVALUATION`,
   `FX_REVALUATION_REVERSAL`. Per-currency scale (C3) deferred. docs/fx.md. A zero-foreign residual is cleared with a journal line
-  in that currency with `amount_foreign` 0 and an explicit base `amount` (journal lines now accept that shape; the API rule
-  `amount_foreign` is `gte:0`).
+  in that currency with `amount_foreign` 0 and an explicit base `amount` (manual journals only, `journalManual` / API `details`
+  `amount_foreign` `gte:0`; mapped postings still refuse 0).
 - Ekspor XML Coretax (G5d, `docs/coretax.md`): e-Faktur Pajak Keluaran (`TaxInvoiceBulk`), e-Bupot Unifikasi BPPU
   (`BpuBulk`, PPh 22/23/4(2)/15), BP21 (`Bp21Bulk`) dan BPMP (`MmPayrollBulk`) satu masa dari `acc_journal_tax_lines`,
   mengikuti sampel dan XSD konverter DJP (dikutip dengan URL dan tanggal ambil; uji golden C14N + `schemaValidate`).

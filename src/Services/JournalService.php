@@ -702,7 +702,7 @@ class JournalService
             }
 
             try {
-                [$lineAttributes, $amount] = $this->lineAttributes($item, $amount, $isDebit);
+                [$lineAttributes, $amount] = $this->lineAttributes($item, $amount, $isDebit, true);
             } catch (InvalidArgumentException $e) {
                 $errors["details.{$index}.currency_code"][] = $e->getMessage();
 
@@ -760,7 +760,7 @@ class JournalService
      *
      * @throws InvalidArgumentException with a user-facing message
      */
-    protected function lineAttributes(array $item, ?string $amount, bool $isDebit): array
+    protected function lineAttributes(array $item, ?string $amount, bool $isDebit, bool $allowZeroForeign = false): array
     {
         $attributes = [];
 
@@ -800,8 +800,9 @@ class JournalService
             return [$attributes + ['currency_code' => $base, 'exchange_rate' => '1'], $amount];
         }
 
-        // amount_foreign 0 with an explicit base amount: a base-only correction kept in the currency (clears an FX residual).
-        $zeroForeign = $decimal($foreign) && Money::isZero(Money::of($foreign)) && $amount !== null && Money::cmp($amount, '0') > 0;
+        // Manual journals only: amount_foreign 0 with an explicit base amount = a base-only correction kept in the
+        // currency (clears an FX residual). Mapped postings keep refusing it (5.0 behaviour).
+        $zeroForeign = $allowZeroForeign && $decimal($foreign) && Money::isZero(Money::of($foreign)) && $amount !== null && Money::cmp($amount, '0') > 0;
         if (! $decimal($rate) || bccomp((string) $rate, '0', 6) <= 0 || ! $decimal($foreign) || (Money::cmp(Money::of($foreign), '0') <= 0 && ! $zeroForeign)) {
             throw new InvalidArgumentException(Trans::get('messages.exchange_rate_required', ['currency' => $code]));
         }

@@ -75,7 +75,8 @@ day, nearest earlier rate); difference = revalued - booked.
   `settlementLines()`) is a *realised* difference. It is not revalued (an unrealised entry would repeat every month);
   the result lists it under `residuals` and the command prints a warning. Clear it once with a journal whose line on
   that account keeps the currency with `amount_foreign` `0` and the residual as explicit `amount` (any `exchange_rate`
-  > 0; amount_foreign 0 is accepted only with an explicit amount), against the `laba_rugi_selisih_kurs_direalisasi`
+  > 0; amount_foreign 0 is accepted only with an explicit amount and only in `journalManual()` / manual API journals,
+  never in `journalByMapping()`), against the `laba_rugi_selisih_kurs_direalisasi`
   role, e.g. for a residual `booked` -1000000.00 (credit) on a USD receivable (realised gain):
   `['account_id' => $receivable, 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '0', 'amount' => '1000000']`
   plus `['account_id' => $realised, 'type' => 'K', 'amount' => '1000000']`. The pair then nets to zero in base and

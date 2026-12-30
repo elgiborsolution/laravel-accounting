@@ -257,7 +257,7 @@ class JournalController extends BaseController
             "{$lines}.*.counterparty_id" => 'nullable|string|max:64',
             "{$lines}.*.currency_code" => 'nullable|string|size:3|alpha',
             "{$lines}.*.exchange_rate" => 'nullable|numeric|gt:0',
-            "{$lines}.*.amount_foreign" => 'nullable|numeric|gte:0',
+            "{$lines}.*.amount_foreign" => $lines === 'details' ? 'nullable|numeric|gte:0' : 'nullable|numeric|gt:0',
         ];
     }
 
