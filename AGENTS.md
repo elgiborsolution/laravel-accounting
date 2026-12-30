@@ -136,7 +136,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `fiscal`: `start_month`.
 - `closing`: `retained_earnings_account` (equity account code, pure 4.x charts only; null = 4.x seed `3101`),
   `use_income_summary` (close through the `ikhtisar_laba_rugi` role).
-- `coa`: default template `industry`, `entity`, `tier`; `roles.extra`: app roles; `statements.max_per_page`.
+- `coa`: default template `industry`, `entity`, `tier`.
+- `roles.extra` (top-level `accounting.roles.extra`, not under `coa`): app roles; `statements.max_per_page` (also top-level).
 - `tax`: `rounding` (`half_up` default, `half_down`, `down`, `up`), `ppn_umum_kode_transaksi` (`04` default or `01`).
 - `tenancy.mode` (`connection`/`column`), `dimensions`, `currency.base`, `daily_balances.dimensions`,
   `integrity.database_guards`, `seeding.sync`, `locale`.

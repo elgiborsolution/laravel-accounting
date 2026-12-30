@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Tests\Feature;
 
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Models\AccountRole;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\Service;
@@ -13,6 +14,7 @@ use ESolution\LaravelAccounting\Models\ServiceAccount;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
 use ESolution\LaravelAccounting\Services\ClosingService;
 use ESolution\LaravelAccounting\Services\JournalService;
+use ESolution\LaravelAccounting\Support\Trans;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -159,6 +161,19 @@ class AccountRolesTest extends TestCase
         $this->putJson("/api/accounting/services/{$service->id}", $payload($lines))->assertOk();
         $this->assertNull(ServiceAccount::where('mapping_key', 'sales_cash_sales_k')->value('role_key'));
         $this->putJson("/api/accounting/services/{$service->id}", $payload([$line($mappings->first(), ['role_key' => 'no_such_role'])]))->assertStatus(422);
+    }
+
+    public function test_unmapped_role_on_a_fixed_mapping_line_names_the_role(): void
+    {
+        AccountRole::where('role_key', 'pendapatan_penjualan')->delete();
+        ServiceAccount::where('mapping_key', 'sales_cash_sales_k')->update(['account_id' => null]);
+
+        try {
+            $this->sale();
+            $this->fail('expected InvalidJournalLineException');
+        } catch (InvalidJournalLineException $e) {
+            $this->assertSame(Trans::get('messages.journal.mapping_role_unmapped', ['role' => 'pendapatan_penjualan', 'key' => 'sales_cash_sales_k']), $e->getMessage());
+        }
     }
 
     public function test_required_role_cannot_be_unmapped(): void

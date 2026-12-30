@@ -111,7 +111,7 @@ return [
         'mapping_amount_negative' => 'Jumlah untuk kunci pemetaan \':key\' tidak boleh negatif.',
         'mapping_tax_zero' => 'Baris pajak pada kunci pemetaan \':key\' memerlukan jumlah bukan nol; letakkan pada baris yang memiliki jumlah.',
         'mapping_account_required' => 'Kunci pemetaan dinamis \':key\' memerlukan account_id.',
-        'mapping_role_unmapped' => 'Peran akun \':role\' pada kunci pemetaan \':key\' belum dipetakan.',
+        'mapping_role_unmapped' => 'Peran akun \':role\' pada kunci pemetaan \':key\' belum dipetakan ke akun (Pemetaan Akun); petakan melalui PUT account-roles/:role.',
         'total_zero' => 'Total jurnal harus lebih besar dari 0.',
         'mapping_key_missing' => 'Kunci pemetaan wajib \':key\' tidak ada untuk layanan \':service\'.',
         'unbalanced' => 'Jurnal tidak seimbang. Total debit: :debit, total kredit: :credit.',

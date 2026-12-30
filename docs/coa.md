@@ -84,7 +84,7 @@ HTTP: `GET account-roles` (`Accounting.Roles.View`), `PUT account-roles/{role}` 
 (null removes), optional `scope_type` + `scope_id` (`Accounting.Roles.Edit`). Changing a default mapping also moves
 the service mapping lines that still point at the previous default. Apps add roles in `accounting.roles.extra`.
 
-Required roles (checked by `missingRequired()`, input for a future doctor command): `kas`, `bank`, `piutang_usaha`,
+Required roles (checked by `missingRequired()` and by `accounting:doctor` as `roles_required`): `kas`, `bank`, `piutang_usaha`,
 `persediaan`, `ppn_masukan`, `utang_usaha`, `ppn_keluaran`, `saldo_laba`, `pendapatan_penjualan`,
 `beban_pokok_penjualan`.
 
@@ -276,6 +276,9 @@ statements of the next year therefore open with no P&L balance. An unmapped role
 ```bash
 php artisan accounting:coa:migrate --map=database/seeders/data/coa/legacy-4x-map.csv [--industry= --entity= --tier=] [--dry-run] [--tenant=ID]
 ```
+
+A relative `--map` path that does not exist in the app falls back to the package directory (5.0.1+), so the shipped
+maps work from the app root; your own copy is read from the app path you give.
 
 The CSV has `account_code` plus `template_code` (copy that template account's attributes) and/or `roles` (`;` or `|`
 separated), and optional explicit attribute columns (`account_type`, `normal_balance`, `is_contra`,

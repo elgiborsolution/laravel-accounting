@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.0.1] - 2026-12-30
+
+### Fixed
+- `accounting:coa:migrate --map=`: path relatif yang tidak ada di aplikasi kini dicari di direktori paket, sehingga
+  peta bawaan (`database/seeders/data/coa/legacy-4x-map.csv`, `legacy-4x-map-emkm.csv`) di UPGRADE.md langkah 5
+  berjalan dari root aplikasi. A relative `--map` path missing in the app falls back to the package directory.
+- `journalByMapping()`: baris pemetaan non-dinamis yang perannya belum dipetakan kini melaporkan peran yang belum
+  dipetakan (`messages.journal.mapping_role_unmapped`, sama dengan `JournalServiceFake`) alih-alih pesan kunci dinamis
+  yang memerlukan `account_id`. Non-dynamic lines with an unmapped role now name the role.
+- Dokumentasi / docs: tabel doctor di README kini memuat 17 pemeriksaan (`closed_year_profit_loss`); docs/coa.md
+  merujuk `accounting:doctor` (`roles_required`) untuk peran wajib; README menjelaskan tanggal default jurnal balik
+  (`today`; jurnal dengan baris pajak: `original` selama periodenya terbuka, selain itu `next_open_period`);
+  AGENTS.md menempatkan `roles.extra` dan `statements` sebagai kunci tingkat atas `accounting.*`, bukan di bawah `coa`.
+
 ## [5.0.0] - 2026-12-30
 
 ### Breaking

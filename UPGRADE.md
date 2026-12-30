@@ -43,6 +43,10 @@ PHP ^8.3 with `ext-bcmath`, Laravel 12 or 13, `elgibor-solution/laravel-support`
    # SAK EMKM: --tier=sak_emkm --map=database/seeders/data/coa/legacy-4x-map-emkm.csv
    ```
 
+   A relative `--map` path that does not exist in the app falls back to the package directory, so the shipped maps
+   resolve from the app root (5.0.1+); on 5.0.0 pass
+   `vendor/elgibor-solution/laravel-accounting/database/seeders/data/coa/legacy-4x-map.csv` (or `-emkm.csv`).
+
    For a customised chart copy the CSV and edit it (columns in
    [docs/coa.md](docs/coa.md#migrating-a-4x-chart-accountingcoamigrate)). Renamed or custom accounts are not
    reclassified by name: check contra revenue and accumulated depreciation in the `--dry-run` table. Then make sure

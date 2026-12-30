@@ -111,7 +111,7 @@ return [
         'mapping_amount_negative' => 'Amount for mapping key \':key\' cannot be negative',
         'mapping_tax_zero' => 'Tax lines on mapping key \':key\' need a non-zero amount; put them on a line with an amount',
         'mapping_account_required' => 'Account mapping required but account_id not provided for dynamic key: :key',
-        'mapping_role_unmapped' => 'Account role \':role\' of mapping key \':key\' is not mapped',
+        'mapping_role_unmapped' => 'Account role \':role\' of mapping key \':key\' is not mapped to an account; map it with PUT account-roles/:role.',
         'total_zero' => 'Journal total must be greater than zero',
         'mapping_key_missing' => 'Required mapping key \':key\' is missing for service \':service\'',
         'unbalanced' => 'Journal is not balanced. Total debit: :debit, total credit: :credit.',

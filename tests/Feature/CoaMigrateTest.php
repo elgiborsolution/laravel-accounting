@@ -42,6 +42,19 @@ class CoaMigrateTest extends TestCase
         $this->assertSame([], app(AccountRoleService::class)->missingRequired());
     }
 
+    public function test_relative_map_path_falls_back_to_the_package(): void
+    {
+        $this->seedLegacy();
+        $cwd = getcwd();
+        chdir(sys_get_temp_dir()); // an app's cwd, where the shipped map path does not exist
+        try {
+            $this->artisan('accounting:coa:migrate', ['--map' => 'database/seeders/data/coa/legacy-4x-map.csv', '--dry-run' => true])->assertSuccessful();
+            $this->artisan('accounting:coa:migrate', ['--map' => 'database/seeders/data/coa/no-such-map.csv'])->assertFailed();
+        } finally {
+            chdir($cwd);
+        }
+    }
+
     public function test_invalid_rows_are_rejected_before_anything_is_written(): void
     {
         $this->seedLegacy();
