@@ -166,6 +166,8 @@ return [
         'pendapatan_lain_lain' => 'Pendapatan Lain-lain',
         'beban_bunga' => 'Beban Bunga',
         'rugi_selisih_kurs' => 'Rugi Selisih Kurs',
+        'laba_rugi_selisih_kurs_direalisasi' => 'Laba (Rugi) Selisih Kurs Direalisasi',
+        'laba_rugi_selisih_kurs_belum_direalisasi' => 'Laba (Rugi) Selisih Kurs Belum Direalisasi',
         'beban_administrasi_bank' => 'Beban Administrasi Bank',
         'rugi_pelepasan_aset_tetap' => 'Rugi Pelepasan Aset Tetap',
         'beban_pph_final' => 'Beban Pajak Penghasilan Final',

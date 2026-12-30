@@ -105,6 +105,7 @@ class AccountAttributes
             'psak118_category' => ['nullable', Rule::in(self::PSAK118)],
             'sak_tiers' => ['nullable', 'array'],
             'sak_tiers.*' => [Rule::in(self::TIERS)],
+            'is_monetary' => ['nullable', 'boolean'],
         ];
     }
 
@@ -170,6 +171,7 @@ class AccountAttributes
         self::onlyFor($account, $errors, $given, 'psak118_category', $isPl);
         self::onlyFor($account, $errors, $given, 'fiscal_treatment', $isPl);
         self::onlyFor($account, $errors, $given, 'oci_recycle', $element === 'equity');
+        self::onlyFor($account, $errors, $given, 'is_monetary', in_array($element, ['asset', 'liability'], true));
 
         if ($isPl) {
             $account->fiscal_treatment ??= $element === 'revenue' ? 'taxable' : 'deductible';

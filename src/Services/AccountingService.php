@@ -87,6 +87,24 @@ class AccountingService
         return app(Subledger\BankReconciliationService::class);
     }
 
+    /** Budgets (Anggaran): create, lines, approve/lock, copy, CSV, Laporan Anggaran vs Realisasi (5.1). */
+    public function budgets(): BudgetService
+    {
+        return app(BudgetService::class);
+    }
+
+    /** Exchange rates: rateFor($currency, $date, $source) (tax lines: 'kmk_pajak'), convert(), taxBase() (5.1). */
+    public function exchangeRates(): ExchangeRateService
+    {
+        return app(ExchangeRateService::class);
+    }
+
+    /** FX differences: unrealised month-end revalue(), realised settlementLines() (5.1). */
+    public function fx(): FxRevaluationService
+    {
+        return app(FxRevaluationService::class);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));

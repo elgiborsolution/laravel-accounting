@@ -5,6 +5,9 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
@@ -136,6 +139,27 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::delete($prefix.'bank-reconciliations/{id}/matches/{matchId}', [BankReconciliationController::class, 'unmatch'])->name($name('bank-reconciliations.unmatch'))->middleware($can('bank_reconciliations.match'));
     Route::post($prefix.'bank-reconciliations/{id}/adjustments', [BankReconciliationController::class, 'adjust'])->name($name('bank-reconciliations.adjust'))->middleware([...$can('bank_reconciliations.match'), ...$can('journals.create')]);
     Route::post($prefix.'bank-reconciliations/{id}/close', [BankReconciliationController::class, 'close'])->name($name('bank-reconciliations.close'))->middleware($can('bank_reconciliations.close'));
+    // Budgets (Anggaran, 5.1 G5c)
+    Route::get($prefix.'budgets', [BudgetController::class, 'index'])->name($name('budgets.index'))->middleware($can('budgets.view'));
+    Route::post($prefix.'budgets', [BudgetController::class, 'store'])->name($name('budgets.store'))->middleware($can('budgets.create'));
+    Route::post($prefix.'budgets/copy', [BudgetController::class, 'copy'])->name($name('budgets.copy'))->middleware($can('budgets.create'));
+    Route::get($prefix.'budgets/{id}', [BudgetController::class, 'show'])->name($name('budgets.show'))->middleware($can('budgets.view'));
+    Route::match(['put', 'patch'], $prefix.'budgets/{id}', [BudgetController::class, 'update'])->name($name('budgets.update'))->middleware($can('budgets.edit'));
+    Route::delete($prefix.'budgets/{id}', [BudgetController::class, 'destroy'])->name($name('budgets.destroy'))->middleware($can('budgets.delete'));
+    Route::put($prefix.'budgets/{id}/lines', [BudgetController::class, 'lines'])->name($name('budgets.lines'))->middleware($can('budgets.edit'));
+    Route::post($prefix.'budgets/{id}/import', [BudgetController::class, 'import'])->name($name('budgets.import'))->middleware($can('budgets.edit'));
+    Route::get($prefix.'budgets/{id}/export', [BudgetController::class, 'export'])->name($name('budgets.export'))->middleware($can('budgets.view'));
+    Route::post($prefix.'budgets/{id}/approve', [BudgetController::class, 'approve'])->name($name('budgets.approve'))->middleware($can('budgets.approve'));
+    Route::post($prefix.'budgets/{id}/lock', [BudgetController::class, 'lock'])->name($name('budgets.lock'))->middleware($can('budgets.approve'));
+    Route::get($prefix.'budgets/{id}/report', [BudgetController::class, 'report'])->name($name('budgets.report'))->middleware($can('budgets.view'));
+
+    // Exchange rates and FX revaluation (5.1 G5c)
+    Route::get($prefix.'exchange-rates', [ExchangeRateController::class, 'index'])->name($name('exchange-rates.index'))->middleware($can('exchange_rates.view'));
+    Route::get($prefix.'exchange-rates/lookup', [ExchangeRateController::class, 'lookup'])->name($name('exchange-rates.lookup'))->middleware($can('exchange_rates.view'));
+    Route::post($prefix.'exchange-rates', [ExchangeRateController::class, 'store'])->name($name('exchange-rates.store'))->middleware($can('exchange_rates.create'));
+    Route::match(['put', 'patch'], $prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'update'])->name($name('exchange-rates.update'))->middleware($can('exchange_rates.edit'));
+    Route::delete($prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'destroy'])->name($name('exchange-rates.destroy'))->middleware($can('exchange_rates.delete'));
+    Route::post($prefix.'fx/revaluations', [FxRevaluationController::class, 'store'])->name($name('fx.revaluations.store'))->middleware($can('fx.revalue'));
     // Coretax import XML (5.1 G5d): e-Faktur keluaran, e-Bupot BPPU / BP21 / BPMP
     Route::get($prefix.'tax/exports/coretax/{form}', [CoretaxExportController::class, 'show'])->name($name('tax.exports.coretax'))
         ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));

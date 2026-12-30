@@ -1031,10 +1031,12 @@ class JournalService
     }
 
     /** source_type values the package sets itself; a caller using them could e.g. hide revenue from P&L. */
-    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE', 'LEGACY_IMPORT'];
+    public const RESERVED_SOURCE_TYPES = [ClosingService::CLOSING_SOURCE_TYPE, 'MANUAL_JOURNAL', 'OPENING_BALANCE', 'LEGACY_IMPORT',
+        FxRevaluationService::SOURCE_TYPE, FxRevaluationService::REVERSAL_SOURCE_TYPE];
 
     /** Reserved types the package's own services post through journalManualForPackage(). */
-    public const PACKAGE_MANUAL_SOURCE_TYPES = ['OPENING_BALANCE', 'LEGACY_IMPORT'];
+    public const PACKAGE_MANUAL_SOURCE_TYPES = ['OPENING_BALANCE', 'LEGACY_IMPORT',
+        FxRevaluationService::SOURCE_TYPE, FxRevaluationService::REVERSAL_SOURCE_TYPE];
 
     public static function isReservedSourceType(mixed $sourceType): bool
     {

@@ -85,6 +85,9 @@ return [
     'pendapatan_bunga' => ['account' => 'pendapatan_bunga', 'type' => 'revenue'],
     'laba_selisih_kurs' => ['account' => 'laba_selisih_kurs', 'type' => 'revenue'],
     'rugi_selisih_kurs' => ['account' => 'rugi_selisih_kurs', 'type' => 'expense'],
+    // 5.1 FX (PSAK 221): one account each, gain credit / loss debit (FxRevaluationService)
+    'laba_rugi_selisih_kurs_direalisasi' => ['account' => 'laba_rugi_selisih_kurs_direalisasi', 'type' => 'revenue'],
+    'laba_rugi_selisih_kurs_belum_direalisasi' => ['account' => 'laba_rugi_selisih_kurs_belum_direalisasi', 'type' => 'revenue'],
     'laba_pelepasan_aset_tetap' => ['account' => 'laba_pelepasan_aset_tetap', 'type' => 'revenue'],
     'rugi_pelepasan_aset_tetap' => ['account' => 'rugi_pelepasan_aset_tetap', 'type' => 'expense'],
     'beban_bunga' => ['account' => 'beban_bunga', 'type' => 'expense'],

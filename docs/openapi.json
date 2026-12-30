@@ -165,6 +165,12 @@
                             "null"
                         ]
                     },
+                    "is_monetary": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
                     "is_postable": {
                         "type": "boolean"
                     },
@@ -243,7 +249,8 @@
                     "fiscal_line",
                     "psak118_category",
                     "sak_tiers",
-                    "template_key"
+                    "template_key",
+                    "is_monetary"
                 ],
                 "title": "Account",
                 "type": "object"
@@ -513,6 +520,156 @@
                     "updated_at"
                 ],
                 "title": "BankReconciliation",
+                "type": "object"
+            },
+            "Budget": {
+                "properties": {
+                    "approved_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "approved_by": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "branch_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "entity_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "fiscal_year": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "locked_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "notes": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/BudgetStatus"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "version": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "fiscal_year",
+                    "name",
+                    "version",
+                    "entity_id",
+                    "branch_id",
+                    "status",
+                    "notes",
+                    "approved_by",
+                    "approved_at",
+                    "locked_at",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "Budget",
+                "type": "object"
+            },
+            "BudgetStatus": {
+                "description": "Budget lifecycle: draft (editable) -> approved -> locked (final; a change is a new version).\n",
+                "enum": [
+                    "draft",
+                    "approved",
+                    "locked"
+                ],
+                "title": "BudgetStatus",
+                "type": "string"
+            },
+            "ExchangeRate": {
+                "properties": {
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "currency_code": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "rate": {
+                        "type": "string"
+                    },
+                    "rate_date": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "reference": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "source": {
+                        "type": "string"
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "currency_code",
+                    "rate_date",
+                    "rate",
+                    "source",
+                    "reference",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "ExchangeRate",
                 "type": "object"
             },
             "JournalEntry": {
@@ -1775,6 +1932,12 @@
                                             "null"
                                         ]
                                     },
+                                    "is_monetary": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
                                     "is_postable": {
                                         "type": [
                                             "boolean",
@@ -2261,6 +2424,12 @@
                                         ]
                                     },
                                     "is_contra": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "is_monetary": {
                                         "type": [
                                             "boolean",
                                             "null"
@@ -3701,6 +3870,1158 @@
                 "x-permission": "Accounting.BankReconciliations.Create"
             }
         },
+        "/api/accounting/budgets": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "budgets.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "fiscal_year",
+                        "schema": {
+                            "maximum": 2999,
+                            "minimum": 2000,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "draft",
+                                "approved",
+                                "locked",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "name",
+                        "schema": {
+                            "maxLength": 255,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/Budget"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List budgets (filters fiscal_year, status, name)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Create`.",
+                "operationId": "budgets.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "account_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amounts": {
+                                                    "items": {
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "annual": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "pattern": {
+                                                    "items": {
+                                                        "minimum": 0,
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "spread": {
+                                                    "enum": [
+                                                        "even",
+                                                        "pattern",
+                                                        null
+                                                    ],
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 20000,
+                                        "type": "array"
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "fiscal_year",
+                                    "name"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a draft budget (fiscal_year, name, entity_id?, branch_id?, notes?, lines?). The version is the next one for\nthe year and name. Lines: account_id | account_code, project_id?, cost_center_id?, and `amounts` (12 fiscal months)\nor `annual` + `spread` (even | pattern with 12 `pattern` weights)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Create"
+            }
+        },
+        "/api/accounting/budgets/copy": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Create`.",
+                "operationId": "budgets.copy",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "adjust_percent": {
+                                        "maximum": 1000,
+                                        "minimum": -100,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "include_balance_sheet": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "budget",
+                                            "actuals"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "source_budget_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source_fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "fiscal_year",
+                                    "name",
+                                    "source"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "New draft copied from a budget (`source` = budget, `source_budget_id`) or from the posted actuals of a fiscal\nyear (`source` = actuals, `source_fiscal_year`, `include_balance_sheet`?), times 1 + adjust_percent / 100",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Create"
+            }
+        },
+        "/api/accounting/budgets/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.Budgets.Delete`.",
+                "operationId": "budgets.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Delete a draft budget",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "budgets.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Show a budget with its lines",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "budgets.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Edit the header of a draft (name, entity_id, branch_id, notes)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/budgets/{id}/approve": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Approve`.",
+                "operationId": "budgets.approve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Approve a draft (records approved_by / approved_at)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Approve"
+            }
+        },
+        "/api/accounting/budgets/{id}/export": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "budgets.export",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Download the lines as CSV (same columns as the import)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            }
+        },
+        "/api/accounting/budgets/{id}/import": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "budgets.import",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "file": {
+                                        "contentMediaType": "application/octet-stream",
+                                        "description": "Maximum file size: 10240 kilobytes.",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "file"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace a draft's lines from a CSV file (columns account_code, project_id, cost_center_id, m01..m12)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/budgets/{id}/lines": {
+            "put": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "budgets.lines",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "account_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amounts": {
+                                                    "items": {
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "annual": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "pattern": {
+                                                    "items": {
+                                                        "minimum": 0,
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "spread": {
+                                                    "enum": [
+                                                        "even",
+                                                        "pattern",
+                                                        null
+                                                    ],
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 20000,
+                                        "type": "array"
+                                    }
+                                },
+                                "required": [
+                                    "lines"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace all lines of a draft",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/budgets/{id}/lock": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Approve`.",
+                "operationId": "budgets.lock",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Lock an approved budget (final; changes need a new version)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Approve"
+            }
+        },
+        "/api/accounting/budgets/{id}/report": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "budgets.report",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "maximum": 12,
+                            "minimum": 1,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "include_balance_sheet",
+                        "schema": {
+                            "type": [
+                                "boolean",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "format",
+                        "schema": {
+                            "enum": [
+                                "json",
+                                "csv",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "budget": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "period": {
+                                                    "type": "integer"
+                                                },
+                                                "period_end": {
+                                                    "type": "string"
+                                                },
+                                                "period_start": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "additionalProperties": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "type": "object"
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "ytd_start": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "budget",
+                                                "period",
+                                                "period_start",
+                                                "period_end",
+                                                "ytd_start",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Laporan Anggaran vs Realisasi: month `period` (1..12 of the fiscal year, default 12) and year to date, variance\namount and %, P&L accounts (+ balance-sheet lines with include_balance_sheet). format=json|csv",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            }
+        },
         "/api/accounting/categories": {
             "get": {
                 "description": "Requires permission: `Accounting.Categories.View`.",
@@ -4226,6 +5547,660 @@
                     "AccountCategory"
                 ],
                 "x-permission": "Accounting.Categories.Edit"
+            }
+        },
+        "/api/accounting/exchange-rates": {
+            "get": {
+                "description": "Requires permission: `Accounting.ExchangeRates.View`.",
+                "operationId": "exchange-rates.index",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "currency_code",
+                        "schema": {
+                            "maxLength": 3,
+                            "minLength": 3,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "enum": [
+                                "bi_jisdor",
+                                "bi_kurs_transaksi",
+                                "kmk_pajak",
+                                "bank",
+                                "manual",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "format": "date",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "format": "date",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/ExchangeRate"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List rates (filters currency_code, source, from, to; newest first, max 1000)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Create`.",
+                "operationId": "exchange-rates.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "currency_code": {
+                                        "pattern": "^[A-Z]{3}$",
+                                        "type": "string"
+                                    },
+                                    "rate": {
+                                        "maximum": 999999999999,
+                                        "type": "number"
+                                    },
+                                    "rate_date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "reference": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "bi_jisdor",
+                                            "bi_kurs_transaksi",
+                                            "kmk_pajak",
+                                            "bank",
+                                            "manual"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "currency_code",
+                                    "rate_date",
+                                    "source",
+                                    "rate"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExchangeRate"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Add a rate (one per currency, source and date: 422 when it exists, edit it instead)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Create"
+            }
+        },
+        "/api/accounting/exchange-rates/lookup": {
+            "get": {
+                "description": "Requires permission: `Accounting.ExchangeRates.View`.",
+                "operationId": "exchange-rates.lookup",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "currency_code",
+                        "required": true,
+                        "schema": {
+                            "maxLength": 3,
+                            "minLength": 3,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "date",
+                        "required": true,
+                        "schema": {
+                            "format": "date",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "bi_jisdor",
+                                "bi_kurs_transaksi",
+                                "kmk_pajak",
+                                "bank",
+                                "manual"
+                            ],
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "currency_code": {
+                                                    "type": "string"
+                                                },
+                                                "date": {
+                                                    "type": "string"
+                                                },
+                                                "rate": {
+                                                    "type": "string"
+                                                },
+                                                "rate_date": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "currency_code",
+                                                "date",
+                                                "source",
+                                                "rate",
+                                                "rate_date"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "The rate used on a date: nearest earlier rate of the source within accounting.fx.max_rate_age_days\n(422 EXCHANGE_RATE_NOT_FOUND otherwise). Tax lines: source=kmk_pajak",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.View"
+            }
+        },
+        "/api/accounting/exchange-rates/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Delete`.",
+                "operationId": "exchange-rates.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete a rate",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Delete"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Edit`.",
+                "operationId": "exchange-rates.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "rate": {
+                                        "maximum": 999999999999,
+                                        "type": "number"
+                                    },
+                                    "reference": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExchangeRate"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change a rate's value or reference (a revaluation already posted with it is not restated: rerun it with redo)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Edit"
+            }
+        },
+        "/api/accounting/fx/revaluations": {
+            "post": {
+                "description": "Requires permission: `Accounting.Fx.Revalue`.",
+                "operationId": "fx.revaluations.store",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "period": {
+                                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                        "type": "string"
+                                    },
+                                    "redo": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "bi_jisdor",
+                                            "bi_kurs_transaksi",
+                                            "kmk_pajak",
+                                            "bank",
+                                            "manual",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "period"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "properties": {
+                                                    "branch_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "entity_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "journal": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "lines": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "net": {
+                                                        "type": "string"
+                                                    },
+                                                    "period": {
+                                                        "type": "string"
+                                                    },
+                                                    "rate_date": {
+                                                        "type": "string"
+                                                    },
+                                                    "residuals": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "reversal": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "source": {
+                                                        "type": "string"
+                                                    },
+                                                    "status": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "status",
+                                                    "period",
+                                                    "entity_id",
+                                                    "branch_id",
+                                                    "source",
+                                                    "rate_date",
+                                                    "net",
+                                                    "lines",
+                                                    "residuals",
+                                                    "journal",
+                                                    "reversal"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity (x branch when the branch dimension is on) through the role\nlaba_rugi_selisih_kurs_belum_direalisasi, reversed on the first day of the next month (409 when that month is\nclosed). Idempotent per month x entity x branch (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id / branch_id absent = every one with foreign balances. `residuals`: base amounts left on zero foreign\nbalances (realised, settled without settlementLines), reported only",
+                "tags": [
+                    "FxRevaluation"
+                ],
+                "x-permission": "Accounting.Fx.Revalue"
             }
         },
         "/api/accounting/journals": {
@@ -7963,6 +9938,8 @@
                                                         "pendapatan_bunga",
                                                         "laba_selisih_kurs",
                                                         "rugi_selisih_kurs",
+                                                        "laba_rugi_selisih_kurs_direalisasi",
+                                                        "laba_rugi_selisih_kurs_belum_direalisasi",
                                                         "laba_pelepasan_aset_tetap",
                                                         "rugi_pelepasan_aset_tetap",
                                                         "beban_bunga",
@@ -8374,6 +10351,8 @@
                                                         "pendapatan_bunga",
                                                         "laba_selisih_kurs",
                                                         "rugi_selisih_kurs",
+                                                        "laba_rugi_selisih_kurs_direalisasi",
+                                                        "laba_rugi_selisih_kurs_belum_direalisasi",
                                                         "laba_pelepasan_aset_tetap",
                                                         "rugi_pelepasan_aset_tetap",
                                                         "beban_bunga",
@@ -9588,6 +11567,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -9670,6 +11651,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -10056,6 +12039,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -10138,6 +12123,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -11403,6 +13390,12 @@
                                             "null"
                                         ]
                                     },
+                                    "is_monetary": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
                                     "is_postable": {
                                         "type": [
                                             "boolean",
@@ -11921,6 +13914,12 @@
                                             "null"
                                         ]
                                     },
+                                    "is_monetary": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
                                     "is_postable": {
                                         "type": [
                                             "boolean",
@@ -12047,7 +14046,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_88",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_106",
                 "parameters": [
                     {
                         "in": "path",
@@ -13456,6 +15455,1186 @@
                 "x-permission": "Accounting.BankReconciliations.Create"
             }
         },
+        "/api/accounting/{tenantId}/budgets": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "tenant.budgets.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "fiscal_year",
+                        "schema": {
+                            "maximum": 2999,
+                            "minimum": 2000,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "enum": [
+                                "draft",
+                                "approved",
+                                "locked",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "name",
+                        "schema": {
+                            "maxLength": 255,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/Budget"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List budgets (filters fiscal_year, status, name)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Create`.",
+                "operationId": "tenant.budgets.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "account_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amounts": {
+                                                    "items": {
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "annual": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "pattern": {
+                                                    "items": {
+                                                        "minimum": 0,
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "spread": {
+                                                    "enum": [
+                                                        "even",
+                                                        "pattern",
+                                                        null
+                                                    ],
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 20000,
+                                        "type": "array"
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "fiscal_year",
+                                    "name"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Create a draft budget (fiscal_year, name, entity_id?, branch_id?, notes?, lines?). The version is the next one for\nthe year and name. Lines: account_id | account_code, project_id?, cost_center_id?, and `amounts` (12 fiscal months)\nor `annual` + `spread` (even | pattern with 12 `pattern` weights)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/copy": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Create`.",
+                "operationId": "tenant.budgets.copy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "adjust_percent": {
+                                        "maximum": 1000,
+                                        "minimum": -100,
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "include_balance_sheet": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "budget",
+                                            "actuals"
+                                        ],
+                                        "type": "string"
+                                    },
+                                    "source_budget_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source_fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "fiscal_year",
+                                    "name",
+                                    "source"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "New draft copied from a budget (`source` = budget, `source_budget_id`) or from the posted actuals of a fiscal\nyear (`source` = actuals, `source_fiscal_year`, `include_balance_sheet`?), times 1 + adjust_percent / 100",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.Budgets.Delete`.",
+                "operationId": "tenant.budgets.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Delete a draft budget",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Delete"
+            },
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "tenant.budgets.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Show a budget with its lines",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "tenant.budgets.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "fiscal_year": {
+                                        "maximum": 2999,
+                                        "minimum": 2000,
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "maxLength": 255,
+                                        "type": "string"
+                                    },
+                                    "notes": {
+                                        "maxLength": 1000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Edit the header of a draft (name, entity_id, branch_id, notes)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/approve": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Approve`.",
+                "operationId": "tenant.budgets.approve",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Approve a draft (records approved_by / approved_at)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Approve"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/export": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "tenant.budgets.export",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Download the lines as CSV (same columns as the import)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/import": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "tenant.budgets.import",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "file": {
+                                        "contentMediaType": "application/octet-stream",
+                                        "description": "Maximum file size: 10240 kilobytes.",
+                                        "format": "binary",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "file"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace a draft's lines from a CSV file (columns account_code, project_id, cost_center_id, m01..m12)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/lines": {
+            "put": {
+                "description": "Requires permission: `Accounting.Budgets.Edit`.",
+                "operationId": "tenant.budgets.lines",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "account_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "amounts": {
+                                                    "items": {
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "annual": {
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "pattern": {
+                                                    "items": {
+                                                        "minimum": 0,
+                                                        "type": "number"
+                                                    },
+                                                    "maxItems": 12,
+                                                    "minItems": 12,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "spread": {
+                                                    "enum": [
+                                                        "even",
+                                                        "pattern",
+                                                        null
+                                                    ],
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 20000,
+                                        "type": "array"
+                                    }
+                                },
+                                "required": [
+                                    "lines"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Replace all lines of a draft",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/lock": {
+            "post": {
+                "description": "Requires permission: `Accounting.Budgets.Approve`.",
+                "operationId": "tenant.budgets.lock",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Budget"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Lock an approved budget (final; changes need a new version)",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.Approve"
+            }
+        },
+        "/api/accounting/{tenantId}/budgets/{id}/report": {
+            "get": {
+                "description": "Requires permission: `Accounting.Budgets.View`.",
+                "operationId": "tenant.budgets.report",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "period",
+                        "schema": {
+                            "maximum": 12,
+                            "minimum": 1,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "include_balance_sheet",
+                        "schema": {
+                            "type": [
+                                "boolean",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "format",
+                        "schema": {
+                            "enum": [
+                                "json",
+                                "csv",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "budget": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "period": {
+                                                    "type": "integer"
+                                                },
+                                                "period_end": {
+                                                    "type": "string"
+                                                },
+                                                "period_start": {
+                                                    "type": "string"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "additionalProperties": {
+                                                            "type": [
+                                                                "string",
+                                                                "null"
+                                                            ]
+                                                        },
+                                                        "type": "object"
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "ytd_start": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "budget",
+                                                "period",
+                                                "period_start",
+                                                "period_end",
+                                                "ytd_start",
+                                                "rows",
+                                                "totals"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Laporan Anggaran vs Realisasi: month `period` (1..12 of the fiscal year, default 12) and year to date, variance\namount and %, P&L accounts (+ balance-sheet lines with include_balance_sheet). format=json|csv",
+                "tags": [
+                    "Budget"
+                ],
+                "x-permission": "Accounting.Budgets.View"
+            }
+        },
         "/api/accounting/{tenantId}/categories": {
             "get": {
                 "description": "Requires permission: `Accounting.Categories.View`.",
@@ -13960,7 +17139,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_82",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_100",
                 "parameters": [
                     {
                         "in": "path",
@@ -14022,6 +17201,696 @@
                     "AccountCategory"
                 ],
                 "x-permission": "Accounting.Categories.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/exchange-rates": {
+            "get": {
+                "description": "Requires permission: `Accounting.ExchangeRates.View`.",
+                "operationId": "tenant.exchange-rates.index",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "currency_code",
+                        "schema": {
+                            "maxLength": 3,
+                            "minLength": 3,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "schema": {
+                            "enum": [
+                                "bi_jisdor",
+                                "bi_kurs_transaksi",
+                                "kmk_pajak",
+                                "bank",
+                                "manual",
+                                null
+                            ],
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "from",
+                        "schema": {
+                            "format": "date",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "to",
+                        "schema": {
+                            "format": "date",
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/ExchangeRate"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "List rates (filters currency_code, source, from, to; newest first, max 1000)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.View"
+            },
+            "post": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Create`.",
+                "operationId": "tenant.exchange-rates.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "currency_code": {
+                                        "pattern": "^[A-Z]{3}$",
+                                        "type": "string"
+                                    },
+                                    "rate": {
+                                        "maximum": 999999999999,
+                                        "type": "number"
+                                    },
+                                    "rate_date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "reference": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "bi_jisdor",
+                                            "bi_kurs_transaksi",
+                                            "kmk_pajak",
+                                            "bank",
+                                            "manual"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "currency_code",
+                                    "rate_date",
+                                    "source",
+                                    "rate"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExchangeRate"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Add a rate (one per currency, source and date: 422 when it exists, edit it instead)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/exchange-rates/lookup": {
+            "get": {
+                "description": "Requires permission: `Accounting.ExchangeRates.View`.",
+                "operationId": "tenant.exchange-rates.lookup",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "currency_code",
+                        "required": true,
+                        "schema": {
+                            "maxLength": 3,
+                            "minLength": 3,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "date",
+                        "required": true,
+                        "schema": {
+                            "format": "date",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "source",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "bi_jisdor",
+                                "bi_kurs_transaksi",
+                                "kmk_pajak",
+                                "bank",
+                                "manual"
+                            ],
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "currency_code": {
+                                                    "type": "string"
+                                                },
+                                                "date": {
+                                                    "type": "string"
+                                                },
+                                                "rate": {
+                                                    "type": "string"
+                                                },
+                                                "rate_date": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "source": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "currency_code",
+                                                "date",
+                                                "source",
+                                                "rate",
+                                                "rate_date"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "The rate used on a date: nearest earlier rate of the source within accounting.fx.max_rate_age_days\n(422 EXCHANGE_RATE_NOT_FOUND otherwise). Tax lines: source=kmk_pajak",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.View"
+            }
+        },
+        "/api/accounting/{tenantId}/exchange-rates/{id}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Delete`.",
+                "operationId": "tenant.exchange-rates.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    }
+                },
+                "summary": "Delete a rate",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Delete"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.ExchangeRates.Edit`.",
+                "operationId": "tenant.exchange-rates.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "rate": {
+                                        "maximum": 999999999999,
+                                        "type": "number"
+                                    },
+                                    "reference": {
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ExchangeRate"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change a rate's value or reference (a revaluation already posted with it is not restated: rerun it with redo)",
+                "tags": [
+                    "ExchangeRate"
+                ],
+                "x-permission": "Accounting.ExchangeRates.Edit"
+            }
+        },
+        "/api/accounting/{tenantId}/fx/revaluations": {
+            "post": {
+                "description": "Requires permission: `Accounting.Fx.Revalue`.",
+                "operationId": "tenant.fx.revaluations.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "period": {
+                                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                                        "type": "string"
+                                    },
+                                    "redo": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "source": {
+                                        "enum": [
+                                            "bi_jisdor",
+                                            "bi_kurs_transaksi",
+                                            "kmk_pajak",
+                                            "bank",
+                                            "manual",
+                                            null
+                                        ],
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "period"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "properties": {
+                                                    "branch_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "entity_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "journal": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "lines": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "net": {
+                                                        "type": "string"
+                                                    },
+                                                    "period": {
+                                                        "type": "string"
+                                                    },
+                                                    "rate_date": {
+                                                        "type": "string"
+                                                    },
+                                                    "residuals": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "reversal": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "journal_no": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "journal_no"
+                                                        ],
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "source": {
+                                                        "type": "string"
+                                                    },
+                                                    "status": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "status",
+                                                    "period",
+                                                    "entity_id",
+                                                    "branch_id",
+                                                    "source",
+                                                    "rate_date",
+                                                    "net",
+                                                    "lines",
+                                                    "residuals",
+                                                    "journal",
+                                                    "reversal"
+                                                ],
+                                                "type": "object"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity (x branch when the branch dimension is on) through the role\nlaba_rugi_selisih_kurs_belum_direalisasi, reversed on the first day of the next month (409 when that month is\nclosed). Idempotent per month x entity x branch (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id / branch_id absent = every one with foreign balances. `residuals`: base amounts left on zero foreign\nbalances (realised, settled without settlementLines), reported only",
+                "tags": [
+                    "FxRevaluation"
+                ],
+                "x-permission": "Accounting.Fx.Revalue"
             }
         },
         "/api/accounting/{tenantId}/journals": {
@@ -18024,6 +21893,8 @@
                                                         "pendapatan_bunga",
                                                         "laba_selisih_kurs",
                                                         "rugi_selisih_kurs",
+                                                        "laba_rugi_selisih_kurs_direalisasi",
+                                                        "laba_rugi_selisih_kurs_belum_direalisasi",
                                                         "laba_pelepasan_aset_tetap",
                                                         "rugi_pelepasan_aset_tetap",
                                                         "beban_bunga",
@@ -18135,7 +22006,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_94",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_112",
                 "parameters": [
                     {
                         "in": "path",
@@ -18471,6 +22342,8 @@
                                                         "pendapatan_bunga",
                                                         "laba_selisih_kurs",
                                                         "rugi_selisih_kurs",
+                                                        "laba_rugi_selisih_kurs_direalisasi",
+                                                        "laba_rugi_selisih_kurs_belum_direalisasi",
                                                         "laba_pelepasan_aset_tetap",
                                                         "rugi_pelepasan_aset_tetap",
                                                         "beban_bunga",
@@ -19781,6 +23654,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -19863,6 +23738,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -20249,6 +24126,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",
@@ -20331,6 +24210,8 @@
                                             "pendapatan_bunga",
                                             "laba_selisih_kurs",
                                             "rugi_selisih_kurs",
+                                            "laba_rugi_selisih_kurs_direalisasi",
+                                            "laba_rugi_selisih_kurs_belum_direalisasi",
                                             "laba_pelepasan_aset_tetap",
                                             "rugi_pelepasan_aset_tetap",
                                             "beban_bunga",

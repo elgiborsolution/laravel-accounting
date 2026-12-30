@@ -396,7 +396,7 @@ class OpenItemService
         return $date;
     }
 
-    /** @var array<string, array<string, true>> closed months per connection|database|tenant */
+    /** @var array<string, array<string, bool>> closed months per connection|database|tenant */
     protected array $closedMonths = [];
 
     protected bool $watchingPeriods = false;
