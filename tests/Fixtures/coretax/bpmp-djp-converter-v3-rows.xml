@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rows 1-2 of the DATA sheet of DJP "BPMP Excel to XML v.3.xlsx" (https://pajak.go.id/media/bpmp-excel-to-xml-v-3-0d913cdb,
+     retrieved 2026-12-30), written in the element order of its embedded XSD (MmPayrollType); the empty passport is
+     xsi:nil (nillable in that XSD). DJP publishes no BPMP sample XML. -->
+<MmPayrollBulk xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<TIN>3172022407981234</TIN>
+	<ListOfMmPayroll>
+		<MmPayroll>
+			<TaxPeriodMonth>1</TaxPeriodMonth>
+			<TaxPeriodYear>2025</TaxPeriodYear>
+			<CounterpartOpt>Resident</CounterpartOpt>
+			<CounterpartPassport xsi:nil="true"/>
+			<CounterpartTin>3172024806201234</CounterpartTin>
+			<StatusTaxExemption>TK/0</StatusTaxExemption>
+			<Position>IRT</Position>
+			<TaxCertificate>N/A</TaxCertificate>
+			<TaxObjectCode>21-100-01</TaxObjectCode>
+			<Gross>6300001</Gross>
+			<Rate>1</Rate>
+			<IDPlaceOfBusinessActivity>3172022407981234000000</IDPlaceOfBusinessActivity>
+			<WithholdingDate>2025-01-01</WithholdingDate>
+		</MmPayroll>
+		<MmPayroll>
+			<TaxPeriodMonth>1</TaxPeriodMonth>
+			<TaxPeriodYear>2025</TaxPeriodYear>
+			<CounterpartOpt>Resident</CounterpartOpt>
+			<CounterpartPassport xsi:nil="true"/>
+			<CounterpartTin>3172024806201234</CounterpartTin>
+			<StatusTaxExemption>K/2</StatusTaxExemption>
+			<Position>IRT</Position>
+			<TaxCertificate>DTP</TaxCertificate>
+			<TaxObjectCode>21-100-01</TaxObjectCode>
+			<Gross>14000000</Gross>
+			<Rate>5</Rate>
+			<IDPlaceOfBusinessActivity>3172022407981234000000</IDPlaceOfBusinessActivity>
+			<WithholdingDate>2025-01-01</WithholdingDate>
+		</MmPayroll>
+	</ListOfMmPayroll>
+</MmPayrollBulk>

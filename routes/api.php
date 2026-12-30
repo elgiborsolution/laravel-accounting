@@ -5,6 +5,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
@@ -135,6 +136,9 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::delete($prefix.'bank-reconciliations/{id}/matches/{matchId}', [BankReconciliationController::class, 'unmatch'])->name($name('bank-reconciliations.unmatch'))->middleware($can('bank_reconciliations.match'));
     Route::post($prefix.'bank-reconciliations/{id}/adjustments', [BankReconciliationController::class, 'adjust'])->name($name('bank-reconciliations.adjust'))->middleware([...$can('bank_reconciliations.match'), ...$can('journals.create')]);
     Route::post($prefix.'bank-reconciliations/{id}/close', [BankReconciliationController::class, 'close'])->name($name('bank-reconciliations.close'))->middleware($can('bank_reconciliations.close'));
+    // Coretax import XML (5.1 G5d): e-Faktur keluaran, e-Bupot BPPU / BP21 / BPMP
+    Route::get($prefix.'tax/exports/coretax/{form}', [CoretaxExportController::class, 'show'])->name($name('tax.exports.coretax'))
+        ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.

@@ -8,6 +8,8 @@ This documentation is the main technical reference for the package. It now uses 
 - [Tax](./tax.md)
 - [AR/AP subledger: open items, aging, Kartu Piutang/Utang](./subledger.md) (5.1)
 - [Bank reconciliation](./bank-reconciliation.md) (5.1)
+- [Coretax XML export](./coretax.md) (5.1)
+- [XLSX / PDF exports](./exports.md) (5.1)
 - [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)

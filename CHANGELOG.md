@@ -25,6 +25,25 @@ All notable changes to this project are documented here. The format is based on
   `Accounting::bankReconciliation()`; docs/bank-reconciliation.md includes the toko-bengkel migration path.
 - Permissions `Accounting.Receivables.View`, `Accounting.Payables.View`, `Accounting.OpenItems.Allocate`,
   `Accounting.BankReconciliations.{View,Create,Match,Close}`; error code `ACCOUNTING_SUBLEDGER_STATE` (409).
+- Ekspor XML Coretax (G5d, `docs/coretax.md`): e-Faktur Pajak Keluaran (`TaxInvoiceBulk`), e-Bupot Unifikasi BPPU
+  (`BpuBulk`, PPh 22/23/4(2)/15), BP21 (`Bp21Bulk`) dan BPMP (`MmPayrollBulk`) satu masa dari `acc_journal_tax_lines`,
+  mengikuti sampel dan XSD konverter DJP (dikutip dengan URL dan tanggal ambil; uji golden C14N + `schemaValidate`).
+  `accounting:coretax:export {form} --masa=`, `GET tax/exports/coretax/{form}` (`Accounting.TaxReports.Export`),
+  `Services\CoretaxExportService`. Fail closed: 422 berisi semua masalah per baris pajak; rupiah penuh; baris bernomor
+  dan dibatalkan dilewati; NSFP tidak pernah dibuat. Data di luar buku besar lewat kontrak baru
+  `Contracts\TaxExportDataProvider` (default membaca `accounting.exports`). BPNR (PPh 26) dan BPA1 ditunda.
+  *Coretax import XML for e-Faktur, BPPU, BP21 and BPMP from the tax lines.*
+- XLSX dan PDF laporan keuangan dan laporan pajak (G5d, `docs/exports.md`): `?format=xlsx|pdf` pada `statements/*` dan
+  `tax/reports/*` (izin sama dengan CSV) dan `accounting:export {report}`; pustaka opsional (`suggest`)
+  phpoffice/phpspreadsheet dan dompdf/dompdf (501 `EXPORT_LIBRARY_MISSING` bila tidak ada); kepala nama/NPWP/periode,
+  format angka Indonesia (kurung untuk negatif), nomor halaman PDF, batas baris `exports.xlsx_max_rows` /
+  `exports.pdf_max_rows` (422). *XLSX/PDF statements and tax reports.*
+- Config `accounting.exports` (taxpayer, per-tenant `tenants`, coretax defaults, row caps); `TaxService::bracketRate()` is
+  now public.
+
+### Changed
+- `StatementController`: the tabular builder behind CSV is now `table()` (shared with XLSX/PDF); the protected
+  `csv()` stays as a deprecated wrapper for subclasses.
 
 ## [5.0.1] - 2026-12-30
 
