@@ -133,10 +133,12 @@ Each tenant's close also fires the usual `PeriodClosed` / `YearClosed` inside th
 
 ### Custom TenantRunner
 
-`Contracts\TenantRunner::run(string $tenantKey, Closure $callback): mixed` enters a tenant and restores the previous
-context afterwards (also on error). The default `Support\DefaultTenantRunner` uses `TenantResolver::runAs()` in column
-tenancy and initializes the stancl/tenancy tenant (`tenancy.tenant_model`) in connection tenancy; an unknown tenant
-fails that item (`ACCOUNTING_TENANT_REQUIRED` message). Bind your own for another tenancy package:
+Closing runs use the same `Contracts\TenantRunner` as the combined reports ([consolidated-reports.md](consolidated-reports.md)):
+`run(string $key, Closure $callback): mixed` enters a tenant and restores the previous context afterwards (also on
+error); `keys()` lists the tenants of a run created without an explicit list. Defaults:
+`Support\Consolidation\StanclTenantRunner` (connection tenancy, `tenancy.tenant_model`) and `ColumnTenantRunner`
+(column tenancy, `TenantResolver::runAs()`; only tenants with a chart of accounts). An unknown tenant fails that item
+(`ACCOUNTING_TENANT_REQUIRED` message). Bind your own for another tenancy package:
 
 ```php
 $this->app->bind(\ESolution\LaravelAccounting\Contracts\TenantRunner::class, MyTenantRunner::class);

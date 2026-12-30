@@ -33,8 +33,8 @@ class ClosingRunService
     public function __construct(protected ClosingService $closing) {}
 
     /**
-     * Record a run (status pending) with one pending item per tenant. $tenants null = every tenant (stancl tenant
-     * model in connection tenancy; tenant keys found in acc_accounts in column tenancy).
+     * Record a run (status pending) with one pending item per tenant. $tenants null = every tenant
+     * (Contracts\TenantRunner::keys(): stancl tenant model in connection tenancy; tenants with a chart in column tenancy).
      *
      * @param  array{close_year?: bool, cutoff_date?: string|null, requested_by?: string|int|null}  $options
      *
@@ -307,19 +307,7 @@ class ClosingRunService
     /** @return list<string> */
     protected function allTenantKeys(): array
     {
-        if (AccountingTenancy::columnMode()) {
-            return DB::connection(app(\ESolution\LaravelAccounting\Support\AccountingConnectionResolver::class)->resolveMasterDataConnection())
-                ->table(config('accounting.table_prefix', 'acc_').'accounts')
-                ->where(AccountingTenancy::COLUMN, '<>', '')->distinct()->orderBy(AccountingTenancy::COLUMN)
-                ->pluck(AccountingTenancy::COLUMN)->map(fn ($key) => (string) $key)->all();
-        }
-
-        $model = config('tenancy.tenant_model');
-        if (! is_string($model) || ! class_exists($model)) {
-            return [];
-        }
-
-        return $model::query()->get()->map(fn ($tenant) => (string) (method_exists($tenant, 'getTenantKey') ? $tenant->getTenantKey() : $tenant->getKey()))->all();
+        return app(TenantRunner::class)->keys();
     }
 
     /** Inside the tenant: true when closed now, false when nothing was left to close (already closed). */

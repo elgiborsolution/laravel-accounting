@@ -24,6 +24,9 @@ class StatementController extends BaseController
 {
     use ExportsDocuments, StreamsCsv;
 
+    /** accounting.permissions key checked for format=csv|xlsx|pdf. */
+    protected string $exportPermission = 'reports.export';
+
     public function __construct(protected StatementService $statements) {}
 
     /**
@@ -171,7 +174,7 @@ class StatementController extends BaseController
         }
 
         if (config('accounting.routes.authorize', true)) {
-            $ability = config('accounting.permissions.reports.export');
+            $ability = config('accounting.permissions.'.$this->exportPermission);
             Gate::authorize(is_string($ability) && $ability !== '' ? $ability : 'accounting-unconfigured-permission');
         }
 

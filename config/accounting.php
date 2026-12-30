@@ -90,6 +90,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Migrations
+    |--------------------------------------------------------------------------
+    |
+    | autoload: register the package migrations on the default migrate path
+    | (default true). Database per tenant (stancl/tenancy): set false so the
+    | central `php artisan migrate` does not list them, and run them per tenant
+    | (accounting:install, or tenants:migrate --path=vendor/elgibor-solution/
+    | laravel-accounting/database/migrations/accounting), or publish them into
+    | the tenant migrations folder (vendor:publish --tag=accounting-migrations).
+    |
+    */
+    'migrations' => [
+        'autoload' => (bool) env('ACCOUNTING_MIGRATIONS_AUTOLOAD', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Dimensions and currency
     |--------------------------------------------------------------------------
     |
@@ -322,6 +339,26 @@ return [
     */
     'statements' => [
         'max_per_page' => (int) env('ACCOUNTING_STATEMENTS_MAX_PER_PAGE', 500),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Combined (cross-tenant) reports (5.2 G7a, docs/consolidated-reports.md)
+    |--------------------------------------------------------------------------
+    |
+    | tenants: tenant keys the consolidated/* and summary/* routes may combine, or '*' = every tenant of the
+    | TenantRunner; each must also pass TenantResolver::allows() (the elgibor.tenant-access Gate). Empty (default)
+    | = none: the routes answer 403 (fail closed). Bind Contracts\ConsolidationScope for per-user rules.
+    | tenant_keys: column tenancy, tenants of '*' (default: every tenant_id with a chart of accounts).
+    | max_tenants: per request (422 above). cache_ttl: seconds a tenant's result is cached (tagged cache stores
+    | only; flushed when that tenant posts or reverses a journal); null/0 = no caching.
+    |
+    */
+    'consolidation' => [
+        'tenants' => [],
+        'tenant_keys' => [],
+        'max_tenants' => (int) env('ACCOUNTING_CONSOLIDATION_MAX_TENANTS', 100),
+        'cache_ttl' => env('ACCOUNTING_CONSOLIDATION_CACHE_TTL'),
     ],
 
     /*
@@ -560,6 +597,11 @@ return [
             'view' => 'Accounting.ClosingRuns.View',
             'create' => 'Accounting.ClosingRuns.Create',
             'retry' => 'Accounting.ClosingRuns.Retry',
+        ],
+        // 5.2 combined (cross-tenant) reports: consolidated/* and summary/*
+        'consolidated_reports' => [
+            'view' => 'Accounting.ConsolidatedReports.View',
+            'export' => 'Accounting.ConsolidatedReports.Export',
         ],
     ],
 

@@ -18,7 +18,6 @@ use ESolution\LaravelAccounting\Models\FiscalYearClosing;
 use ESolution\LaravelAccounting\Services\ClosingRunService;
 use ESolution\LaravelAccounting\Services\ClosingService;
 use ESolution\LaravelAccounting\Services\DoctorService;
-use ESolution\LaravelAccounting\Support\DefaultTenantRunner;
 use ESolution\LaravelAccounting\Tests\Support\SeedsLedger;
 use ESolution\LaravelAccounting\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -178,6 +177,11 @@ class ClosingRunsTest extends TestCase
 
         app()->instance(TenantRunner::class, new class implements TenantRunner
         {
+            public function keys(): array
+            {
+                return [];
+            }
+
             public function run(string $tenantKey, Closure $callback): mixed
             {
                 $connection = 'db_'.str_replace('-', '_', $tenantKey);
@@ -384,6 +388,11 @@ class ClosingRunsTest extends TestCase
         {
             public function __construct(private TenantRunner $inner, private string $itemId, private ClosingRun $run) {}
 
+            public function keys(): array
+            {
+                return $this->inner->keys();
+            }
+
             public function run(string $tenantKey, Closure $callback): mixed
             {
                 ClosingRunItem::query()->whereKey($this->itemId)->update(['started_at' => now()->subHours(3)]);
@@ -417,6 +426,11 @@ class ClosingRunsTest extends TestCase
         $this->registerTenant('t1');
         app()->instance(TenantRunner::class, new class implements TenantRunner
         {
+            public function keys(): array
+            {
+                return ['t1'];
+            }
+
             public function run(string $tenantKey, Closure $callback): mixed
             {
                 return $callback();
@@ -426,7 +440,7 @@ class ClosingRunsTest extends TestCase
         $this->seedLedgerAccounts();
 
         $run = $this->runs()->start($this->runs()->create('2026-01'), true);
-        $this->assertSame(['t1'], $run->items()->pluck('tenant_key')->all(), 'every tenant of tenancy.tenant_model');
+        $this->assertSame(['t1'], $run->items()->pluck('tenant_key')->all(), 'every tenant of TenantRunner::keys()');
         $this->assertSame(1, DB::connection('testbench')->table('acc_closing_runs')->count());
 
         // ACCOUNTING_CLOSING_RUNS_CONNECTION: tables are created and written there instead.
@@ -437,34 +451,5 @@ class ClosingRunsTest extends TestCase
         $this->runs()->create('2026-02', ['t1']);
         $this->assertSame(1, DB::connection('runs')->table('acc_closing_runs')->count());
         $this->assertSame(1, DB::connection('testbench')->table('acc_closing_runs')->count());
-    }
-
-    // ---------------------------------------------------------------- default tenant runner
-
-    public function test_default_runner_enters_and_restores_the_stancl_tenant(): void
-    {
-        $this->registerTenant('t1');
-        $this->registerTenant('t0');
-        $runner = new DefaultTenantRunner;
-
-        $this->assertSame('t1', $runner->run('t1', fn () => tenancy()->tenant->getKey()));
-        $this->assertFalse(tenancy()->initialized, 'ended afterwards');
-
-        tenancy()->initialize(\ESolution\LaravelAccounting\Tests\Support\FakeTenant::query()->find('t0'));
-        try {
-            $runner->run('t1', fn () => throw new \RuntimeException('boom'));
-        } catch (\RuntimeException) {
-        }
-        $this->assertSame('t0', tenancy()->tenant->getKey(), 'previous tenant restored, also on error');
-
-        $this->expectException(TenantRequiredException::class);
-        $runner->run('missing', fn () => null);
-    }
-
-    public function test_default_runner_uses_the_tenant_resolver_in_column_mode(): void
-    {
-        config(['accounting.tenancy.mode' => 'column']);
-
-        $this->assertSame('t9', (new DefaultTenantRunner)->run('t9', fn () => app(TenantResolver::class)->current()));
     }
 }

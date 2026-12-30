@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ClosingRunController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ConsolidatedReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
@@ -193,10 +194,24 @@ $defineRoutes = function (bool $tenant) use ($can) {
         ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
+// Combined (cross-tenant) reports, 5.2 G7a: central only (no {tenantId}/ variant); tenants via ConsolidationScope.
+$defineCombinedRoutes = function () use ($can) {
+    Route::middleware($can('consolidated_reports.view'))->group(function () {
+        Route::get('consolidated/tenants', [ConsolidatedReportController::class, 'tenants'])->name('consolidated.tenants');
+        Route::get('consolidated/financial-position', [ConsolidatedReportController::class, 'financialPosition'])->name('consolidated.financial-position');
+        Route::get('consolidated/profit-or-loss', [ConsolidatedReportController::class, 'profitOrLoss'])->name('consolidated.profit-or-loss');
+        Route::get('consolidated/trial-balance', [ConsolidatedReportController::class, 'trialBalance'])->name('consolidated.trial-balance');
+        Route::get('summary/profit-or-loss', [ConsolidatedReportController::class, 'summary'])->name('summary.profit-or-loss');
+        Route::get('summary/profit-or-loss/{tenant}', [ConsolidatedReportController::class, 'summaryDetail'])->name('summary.profit-or-loss.show');
+        Route::get('summary/account-breakdown', [ConsolidatedReportController::class, 'accountBreakdown'])->name('summary.account-breakdown');
+    });
+};
+
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.
-PackageRoutes::api('accounting', function () use ($defineRoutes) {
+PackageRoutes::api('accounting', function () use ($defineRoutes, $defineCombinedRoutes) {
     $defineRoutes(false);
     $defineRoutes(true);
+    $defineCombinedRoutes();
 }, [
     'middleware' => array_values(array_unique(array_merge(
         (array) config('accounting.routes.middleware', ['api', 'auth:api']),

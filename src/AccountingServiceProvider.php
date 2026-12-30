@@ -90,8 +90,6 @@ class AccountingServiceProvider extends ServiceProvider
         ));
         // No approval step by default; bind your own JournalApprovalGate to require one.
         $this->app->bindIf(JournalApprovalGate::class, AllowAllJournalApprovalGate::class);
-        // 5.2: tenant context for cross-tenant work (closing runs); bind your own TenantRunner for other tenancy packages.
-        $this->app->bindIf(Contracts\TenantRunner::class, Support\DefaultTenantRunner::class);
         $this->app->singleton(Services\ClosingRunService::class);
 
         // Register services
@@ -167,6 +165,11 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(Services\Subledger\OpenItemService::class);
         $this->app->singleton(Services\Subledger\SubledgerReportService::class);
         $this->app->singleton(Services\Subledger\BankReconciliationService::class);
+
+        // 5.2 G7a combined reports: tenant runner (by tenancy mode, read when resolved) and who may see which tenants.
+        $this->app->bindIf(Contracts\TenantRunner::class, fn () => Support\AccountingTenancy::columnMode()
+            ? new Support\Consolidation\ColumnTenantRunner : new Support\Consolidation\StanclTenantRunner);
+        $this->app->bindIf(Contracts\ConsolidationScope::class, Support\Consolidation\ConfigConsolidationScope::class);
     }
 
     public function boot()
@@ -202,6 +205,22 @@ class AccountingServiceProvider extends ServiceProvider
             }
         });
 
+        // 5.2 G7a: a posted or reversed journal invalidates that tenant's cached combined-report results.
+        $this->app['events']->listen([Events\JournalPosted::class, Events\JournalReversed::class], function (Events\JournalPosted|Events\JournalReversed $event) {
+            if ((int) config('accounting.consolidation.cache_ttl')) {
+                $this->app->make(Services\ConsolidatedStatementService::class)->forget($event->tenantId);
+            }
+        });
+        // Account (name, code, type) and role-mapping edits change row labels and matching.
+        $this->app['events']->listen([
+            'eloquent.saved: '.Models\Account::class, 'eloquent.deleted: '.Models\Account::class,
+            'eloquent.saved: '.Models\AccountRole::class, 'eloquent.deleted: '.Models\AccountRole::class,
+        ], function (\Illuminate\Database\Eloquent\Model $model) {
+            if ((int) config('accounting.consolidation.cache_ttl')) {
+                $this->app->make(Services\ConsolidatedStatementService::class)->forgetFor($model);
+            }
+        });
+
         // User-visible strings: Indonesian by default (lang/id), English in lang/en.
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'accounting');
 
@@ -228,7 +247,9 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\CloseRunCommand::class,
             ]);
 
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
+            if (config('accounting.migrations.autoload', true)) {
+                $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');
+            }
 
             // Publish configuration
             $this->publishes([

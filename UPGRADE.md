@@ -29,6 +29,34 @@ Behaviour notes:
   `ClosingRunService` + `accounting:close-run`; `BeforeApiHook` reconciliation lock on `journals.reverse` ->
   a `JournalGuard` (`docs/closing-runs.md`); app reopen history -> `acc_period_reopen_histories` (per tenant).
 
+Combined (cross-tenant) reports (G7a), [docs/consolidated-reports.md](docs/consolidated-reports.md):
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`. No migration for these reports.
+2. Published `config/accounting.php`: the `consolidation` block falls back to the defaults (no tenant visible = the
+   `consolidated/*` and `summary/*` routes answer 403); set `consolidation.tenants` (list or `'*'`) or bind
+   `Contracts\ConsolidationScope`. Add `consolidated_reports` (`view`, `export`) to your `permissions` block (it
+   replaces the package's as a whole; missing = deny), then rerun `accounting:install` to sync
+   `Accounting.ConsolidatedReports.View` / `.Export`.
+3. Connection tenancy needs stancl/tenancy (`tenancy.tenant_model`) or your own `Contracts\TenantRunner`.
+4. Apps on the fork branch `chore/package-stabilization` (`TenantReportRunner`, `ConsolidatedReportService`,
+   `ProfitLossSummaryService`): map the calls with the table at the end of the doc; the KPI no longer needs
+   `profit_loss_summary` account/category mappings (classification comes from `account_type`). Reports are labelled
+   "Gabungan" (no eliminations), not "konsolidasi".
+
+## From 5.1.x to 5.1.2
+
+No PHP API change. **Behaviour change for database-per-tenant apps (stancl/tenancy, `tenancy.mode=connection`):**
+`accounting:install` no longer runs the central `php artisan migrate` (it created `acc_*` tables in the central
+database). It runs `tenants:migrate --path=<package migrations> --realpath` instead: with `--tenants` (every tenant)
+or `--tenant=<id>` (that tenant), or after a confirmation when interactive; `--no-interaction` without those only
+prints the command (deploy scripts: add `--tenants`). A failing `tenants:migrate` stops the install (exit 1). Without
+`--tenant=` the doctor is skipped (run `accounting:doctor --tenant=<id>`). Pass `--central` to keep migrating the
+central database too, `--no-migrate` to run no migration. Apps without stancl and column mode are unchanged.
+
+Optional: set `ACCOUNTING_MIGRATIONS_AUTOLOAD=false` (config `accounting.migrations.autoload`) so the central
+`migrate` stops listing the package migrations as pending; see `docs/adoption.md` section 9. Central `acc_*` tables
+created by an earlier install are not used in connection tenancy with stancl; drop them after checking they are empty.
+
 ## From 5.0 to 5.1
 
 No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=` / `tenants:migrate`):

@@ -13,6 +13,7 @@ This documentation is the main technical reference for the package. It now uses 
 - [Coretax XML export](./coretax.md) (5.1)
 - [XLSX / PDF exports](./exports.md) (5.1)
 - [Closing runs across tenants, reopen history, JournalGuard](./closing-runs.md) (5.2)
+- [Combined cross-tenant reports (laporan gabungan, KPI per tenant)](./consolidated-reports.md) (5.2)
 - [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)

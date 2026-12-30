@@ -18,8 +18,8 @@ All notable changes to this project are documented here. The format is based on
   only; create/show/retry/cancel need access to every tenant of the run, the list shows only such runs); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
   doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
   `CloseTenantMonthJob` / closing runs.
-- `Contracts\TenantRunner` (`run(string $tenantKey, Closure $callback): mixed`) with `Support\DefaultTenantRunner`
-  (column: `TenantResolver::runAs`; connection: stancl tenant, previous tenant restored).
+- Closing runs enter tenants through G7a's `Contracts\TenantRunner` (`keys()` = tenants of a run without an explicit
+  list, `run()`); one contract and one default binding for both workstreams.
 - Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
   `ClosingService::reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (`reopenMonth()` keeps
   its signature and delegates without a reason; no history when the table is not migrated yet); `reason` on
@@ -30,6 +30,51 @@ All notable changes to this project are documented here. The format is based on
   `ACCOUNTING_JOURNAL_GUARDED` with the guard's message. Replaces the fork's `BeforeApiHook` use for the
   reconciliation lock (E-030); no generic API mutation hooks.
 - Strings in `lang/{id,en}/closing_runs.php` and `journal_guard.php`.
+- Laporan gabungan antar-tenant (G7a, docs/consolidated-reports.md): `Services\ConsolidatedStatementService`
+  (`financialPosition`, `profitOrLoss`, `trialBalance` across tenants with per-tenant columns and a total, rows matched
+  by account code or role (`group_by`), comparative column, `forEachTenant()` for any report), `Services\ProfitLossSummaryService`
+  (KPI per tenant: pendapatan, beban pokok, laba kotor, beban usaha, laba usaha, laba bersih, margins, MoM/YoY; detail;
+  account breakdown). Contracts `TenantRunner` (defaults: stancl for connection tenancy, `TenantResolver::runAs` for
+  column tenancy) and `ConsolidationScope` (default `accounting.consolidation.tenants` + `elgibor.tenant-access`,
+  fail closed). A failing tenant is reported per tenant (`status: failed`, `complete: false`), never dropped. Optional
+  per-tenant cache (`consolidation.cache_ttl`) flushed on `JournalPosted` / `JournalReversed`. Central routes
+  `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}`
+  (JSON, CSV, XLSX, PDF), permissions `Accounting.ConsolidatedReports.View` / `.Export`, lang `consolidation.php` (id/en).
+  Labelled "Gabungan" (combined): simple aggregation without intra-group eliminations is not PSAK 110 consolidation.
+  Combined trial-balance rows are keyed by account type + code (a legacy 4xx-equity chart never merges into another
+  tenant's 4xx revenue) with `type_conflict` / `name_conflict` flags; the cache is also cleared on `Account` /
+  `AccountRole` saves.
+  *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
+
+## [5.1.2] - 2026-12-30
+
+### Changed
+- `accounting:install` pada database per tenant (stancl/tenancy, mode `connection`) tidak lagi menjalankan `migrate`
+  pusat yang membuat tabel `acc_*` di database pusat. `tenants:migrate` dengan jalur migrasi paket dijalankan dengan
+  `--tenants` / `--tenant=` (hanya tenant itu), atau setelah konfirmasi (bawaan ya) bila interaktif; dengan
+  `--no-interaction` tanpa opsi itu perintahnya hanya dicetak. Kegagalan `tenants:migrate` menghentikan instalasi.
+  Tanpa `--tenant=` doctor dilewati (database pusat tak punya tabel `acc_*`) dan `accounting:doctor --tenant=<id>`
+  dicetak. Opsi baru `--central` (ikut memigrasi pusat) dan `--no-migrate`. With stancl the installer migrates the
+  tenants (flag or confirmation) instead of the central database, stops when `tenants:migrate` fails, and skips the
+  central doctor without `--tenant=`; new `--central` and `--no-migrate`.
+- Konfigurasi baru `accounting.migrations.autoload` (env `ACCOUNTING_MIGRATIONS_AUTOLOAD`, bawaan `true`): `false`
+  berhenti mendaftarkan migrasi paket di jalur `migrate` bawaan, sehingga `migrate` pusat tidak menampilkan migrasi
+  `acc_*` sebagai pending. New config to stop autoloading the package migrations (default true, unchanged).
+
+### Deprecated
+- `ClosingService::journalTableRaw()` / `journalDetailTableRaw()` (protected, tidak dipakai lagi; nama mentah sudah ber-prefix,
+  jangan diteruskan ke `wrapTable()`). No longer used internally; kept for subclasses.
+
+### Fixed
+- Prefix tabel koneksi (mis. `'prefix' => 'es_'`, stancl / Financia) kini dihormati oleh semua SQL mentah: kontrol
+  subledger (`SubledgerReportService::controlDifferences()`, cek doctor `subledger_control` yang crash di tenant
+  ber-prefix begitu peran AR/AP dipetakan), saldo buku rekonsiliasi bank (`BankReconciliationService::bookBalance()`),
+  validasi/aktivitas tutup bulan (`ClosingService::closeMonth()`, sebelumnya prefix ganda) dan umur piutang/utang,
+  laporan per tanggal (`SubledgerReportService::openAt()`, alias subquery). Raw SQL now honours the connection table
+  prefix (subledger control check, bank reconciliation book balance, month close, aging / as-of reports). CI runs the
+  full suite with `ACCOUNTING_TEST_PREFIX=es_` on SQLite, MySQL and PostgreSQL.
+- Dokumentasi / docs: `docs/adoption.md` bagian "DB-per-tenant (stancl)" (hak `TRIGGER` + `SUPER` atau
+  `log_bin_trust_function_creators=1` di MySQL dengan binlog, langkah pasang per tenant, dukungan prefix).
 
 ## [5.1.1] - 2026-12-30
 

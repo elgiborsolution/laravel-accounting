@@ -72,9 +72,12 @@ php artisan accounting:install
 
 1. Asks (or takes `--industry=`, `--entity=`, `--tier=`, `--tenancy=connection|column`, `--locale=id|en`; with
    `--no-interaction` it uses `config/accounting.php`) and prints the `.env` lines for the choices.
-2. Publishes `config/accounting.php` (`--force` overwrites) and runs `migrate --force`. Migrations are auto-loaded;
+2. Publishes `config/accounting.php` (`--force` overwrites) and runs `migrate --force` (`--no-migrate` skips it).
+   Migrations are auto-loaded (`accounting.migrations.autoload`, default true);
    `php artisan vendor:publish --tag=accounting-migrations` copies them only if you want them in your app.
-3. **stancl/tenancy (database per tenant):** prints the `tenants:migrate` command, or runs it with `--tenants`. Seed
+3. **stancl/tenancy (database per tenant):** runs `tenants:migrate` with the package migrations with `--tenants` /
+   `--tenant=` (only that tenant) or after a confirmation (`--no-interaction` alone only prints it), and skips the
+   central `migrate` unless `--central` and the central doctor without `--tenant=` (since 5.1.2). Seed
    each tenant with `php artisan accounting:install --tenant=<id> --no-interaction` (or
    `accounting:coa:seed --tenant=<id>`).
 4. Seeds the chart of accounts template, account roles, service catalog and tax codes (insert-missing only; a 4.x
@@ -98,6 +101,7 @@ Everything lives in [`config/accounting.php`](config/accounting.php); no env key
 | `master_data.use_shared_database`, `.connection` | `ACCOUNTING_USE_SHARED_DATABASE`, `ACCOUNTING_MASTER_CONNECTION` | false | Accounts, categories and services in one shared database (edits affect **all tenants**) |
 | `journal.auto_post`, `.number_format` | | true, `JV/{YEAR}/{MONTH}/{SEQ}` | Post mapped journals at once; numbering (`{SEQ}` required) |
 | `tenancy.mode` | `ACCOUNTING_TENANCY_MODE` | `connection` | `connection` or `column` |
+| `migrations.autoload` | `ACCOUNTING_MIGRATIONS_AUTOLOAD` | `true` | Register the package migrations on the default `migrate` path; `false` for database per tenant (see [docs/adoption.md](docs/adoption.md)) |
 | `dimensions.*` | | all on | `false` ignores that journal dimension |
 | `currency.base` | `ACCOUNTING_BASE_CURRENCY` | `IDR` | Book currency |
 | `daily_balances.dimensions` | | entity, branch | Dimensions kept in `acc_daily_balances` |
@@ -197,6 +201,8 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | GET | `closing-runs`, `closing-runs/{id}` | `Accounting.ClosingRuns.View` | Tutup buku lintas tenant (5.2, central only) |
 | POST | `closing-runs`, `closing-runs/{id}/cancel` | `Accounting.ClosingRuns.Create` | Start / cancel a closing run |
 | POST | `closing-runs/{id}/retry` | `Accounting.ClosingRuns.Retry` | Retry failed tenants |
+| GET | `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}` (central only) | `Accounting.ConsolidatedReports.View` (+ `Accounting.ConsolidatedReports.Export` for CSV/XLSX/PDF) | Laporan gabungan antar-tenant (5.2) |
+| GET | `summary/profit-or-loss`, `summary/profit-or-loss/{tenant}`, `summary/account-breakdown` (central only) | `Accounting.ConsolidatedReports.View` (+ `.Export`) | Ringkasan Laba Rugi per tenant, rincian akun (5.2) |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -405,6 +411,22 @@ $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
 
 Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.
 Details: [docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+
+### Laporan gabungan antar-tenant (combined reports, 5.2)
+
+```php
+$c = app(\ESolution\LaravelAccounting\Services\ConsolidatedStatementService::class);
+$c->profitOrLoss(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31');   // per-tenant columns + total
+$c->financialPosition($tenants, '2026-01-31', null, [], ['group_by' => 'role']);
+app(\ESolution\LaravelAccounting\Services\ProfitLossSummaryService::class)->summary($tenants, '2026-01-01', '2026-01-31'); // KPI, MoM/YoY
+```
+
+Each tenant's own statement, run through `Contracts\TenantRunner` (stancl in connection mode, `TenantResolver::runAs`
+in column mode) and added up by account code or role. Labelled **"Gabungan"**: no intra-group eliminations, so not
+PSAK 110 consolidation. A failing tenant is listed with `status: failed` (`complete: false`), never dropped. HTTP routes
+`consolidated/*`, `summary/*` see only the tenants of `Contracts\ConsolidationScope` (default
+`accounting.consolidation.tenants` + the `elgibor.tenant-access` Gate; empty = 403). Optional cache invalidated on
+posting. Details: [docs/consolidated-reports.md](docs/consolidated-reports.md).
 
 ### Ekspor XLSX, PDF dan XML Coretax (exports)
 
