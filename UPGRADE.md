@@ -1,5 +1,15 @@
 # Upgrade guide
 
+## From 5.0 to 5.1
+
+No breaking change. `php artisan migrate` adds the subledger tables (G5b: `acc_open_items`, `acc_open_item_allocations`,
+`acc_bank_*`); `php artisan accounting:install` (or `accounting:open-items:backfill`) creates the AR/AP open items of
+lines posted before 5.1 and syncs the new permissions. Until then the doctor check `subledger_control` warns. A
+published `config/accounting.php` falls back to the package defaults for the new `subledger` / `bank_reconciliation`
+blocks; copy them only to change them. Its `permissions` block replaces the package's as a whole: add the keys
+`receivables`, `payables`, `open_items`, `bank_reconciliations` (see the package config), else those routes deny
+(fail closed).
+
 ## From 4.x to 5.0
 
 One procedure for every 5.0 change (chart of accounts, ledger core, tax, integration). Requirements are unchanged:

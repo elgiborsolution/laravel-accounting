@@ -76,6 +76,7 @@ class DoctorService
         $this->balanceDrift($deep);
         $this->taxCodes();
         $this->taxServices();
+        $this->subledgerControl();
 
         return $this->findings;
     }
@@ -443,6 +444,30 @@ class DoctorService
         $missing = array_values(array_diff($names, $existing));
 
         $this->add('permissions', $missing === [] ? 'ok' : 'warning', ['count' => count($missing), 'names' => implode(', ', array_slice($missing, 0, 10))], ['missing' => $missing]);
+    }
+
+    /** 5.1 G5b: AR/AP open items add up to each subledger control account (warning only, never an error). */
+    protected function subledgerControl(): void
+    {
+        $finding = fn (string $severity, ?string $message, ?string $hint, array $details) => $this->findings[] = [
+            'code' => 'subledger_control', 'severity' => $severity, 'title' => Trans::get('subledger.doctor.title'),
+            'message' => $message ?? Trans::get('integration.doctor.ok'), 'hint' => $hint, 'details' => $details,
+        ];
+        if (! app(Subledger\OpenItemService::class)->ready()) {
+            $finding('warning', Trans::get('subledger.doctor.not_migrated_message'), Trans::get('subledger.doctor.not_migrated_hint'), []);
+
+            return;
+        }
+
+        $differences = app(Subledger\SubledgerReportService::class)->controlDifferences();
+        if ($differences === []) {
+            $finding('ok', null, null, []);
+
+            return;
+        }
+        $codes = Account::query()->whereIn('id', array_column($differences, 'account_id'))->pluck('code', 'id');
+        $finding('warning', Trans::get('subledger.doctor.message', ['accounts' => collect($differences)->map(fn ($d) => $codes[$d['account_id']] ?? $d['account_id'])->take(10)->implode(', ')]),
+            Trans::get('subledger.doctor.hint'), ['accounts' => $differences]);
     }
 
     // ------------------------------------------------------------------ helpers

@@ -4,6 +4,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
@@ -17,6 +18,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\StatementController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\SubledgerController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\TaxCodeController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\TaxReportController;
 use ElgiborSolution\Support\Http\PackageRoutes;
@@ -132,6 +134,28 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('calendar', [TaxReportController::class, 'calendar'])->name($name('tax.reports.calendar'));
     });
 
+    // AR/AP subledger (5.1 G5b): aging, Kartu Piutang/Utang, open items, allocations; format=csv also checks reports.export
+    Route::get($prefix.'receivables/aging', [SubledgerController::class, 'receivableAging'])->name($name('receivables.aging'))->middleware($can('receivables.view'));
+    Route::get($prefix.'receivables/statement', [SubledgerController::class, 'receivableStatement'])->name($name('receivables.statement'))->middleware($can('receivables.view'));
+    Route::get($prefix.'receivables/open-items', [SubledgerController::class, 'receivableItems'])->name($name('receivables.open-items'))->middleware($can('receivables.view'));
+    Route::get($prefix.'payables/aging', [SubledgerController::class, 'payableAging'])->name($name('payables.aging'))->middleware($can('payables.view'));
+    Route::get($prefix.'payables/statement', [SubledgerController::class, 'payableStatement'])->name($name('payables.statement'))->middleware($can('payables.view'));
+    Route::get($prefix.'payables/open-items', [SubledgerController::class, 'payableItems'])->name($name('payables.open-items'))->middleware($can('payables.view'));
+    Route::post($prefix.'open-items/allocations', [SubledgerController::class, 'allocate'])->name($name('open-items.allocate'))->middleware($can('open_items.allocate'));
+    Route::post($prefix.'open-items/allocations/{id}/release', [SubledgerController::class, 'release'])->name($name('open-items.release'))->middleware($can('open_items.allocate'));
+    Route::patch($prefix.'open-items/{id}', [SubledgerController::class, 'updateItem'])->name($name('open-items.update'))->middleware($can('open_items.allocate'));
+
+    // Bank reconciliation (5.1 G5b)
+    Route::get($prefix.'bank-reconciliations', [BankReconciliationController::class, 'index'])->name($name('bank-reconciliations.index'))->middleware($can('bank_reconciliations.view'));
+    Route::post($prefix.'bank-reconciliations', [BankReconciliationController::class, 'store'])->name($name('bank-reconciliations.store'))->middleware($can('bank_reconciliations.create'));
+    Route::get($prefix.'bank-reconciliations/{id}', [BankReconciliationController::class, 'show'])->name($name('bank-reconciliations.show'))->middleware($can('bank_reconciliations.view'));
+    Route::get($prefix.'bank-reconciliations/{id}/report', [BankReconciliationController::class, 'report'])->name($name('bank-reconciliations.report'))->middleware($can('bank_reconciliations.view'));
+    Route::post($prefix.'bank-reconciliations/{id}/statement-lines', [BankReconciliationController::class, 'import'])->name($name('bank-reconciliations.import'))->middleware($can('bank_reconciliations.create'));
+    Route::post($prefix.'bank-reconciliations/{id}/auto-match', [BankReconciliationController::class, 'autoMatch'])->name($name('bank-reconciliations.auto-match'))->middleware($can('bank_reconciliations.match'));
+    Route::post($prefix.'bank-reconciliations/{id}/matches', [BankReconciliationController::class, 'match'])->name($name('bank-reconciliations.match'))->middleware($can('bank_reconciliations.match'));
+    Route::delete($prefix.'bank-reconciliations/{id}/matches/{matchId}', [BankReconciliationController::class, 'unmatch'])->name($name('bank-reconciliations.unmatch'))->middleware($can('bank_reconciliations.match'));
+    Route::post($prefix.'bank-reconciliations/{id}/adjustments', [BankReconciliationController::class, 'adjust'])->name($name('bank-reconciliations.adjust'))->middleware([...$can('bank_reconciliations.match'), ...$can('journals.create')]);
+    Route::post($prefix.'bank-reconciliations/{id}/close', [BankReconciliationController::class, 'close'])->name($name('bank-reconciliations.close'))->middleware($can('bank_reconciliations.close'));
     // Budgets (Anggaran, 5.1 G5c)
     Route::get($prefix.'budgets', [BudgetController::class, 'index'])->name($name('budgets.index'))->middleware($can('budgets.view'));
     Route::post($prefix.'budgets', [BudgetController::class, 'store'])->name($name('budgets.store'))->middleware($can('budgets.create'));

@@ -170,6 +170,14 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code or new version |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Edit a code without tax lines |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for CSV) | Laporan pajak |
+| GET | `receivables/{aging,statement,open-items}` | `Accounting.Receivables.View` (+ `Accounting.Reports.Export` for CSV) | Umur Piutang, Kartu Piutang, pos terbuka (5.1) |
+| GET | `payables/{aging,statement,open-items}` | `Accounting.Payables.View` (+ `Accounting.Reports.Export` for CSV) | Umur Utang, Kartu Utang, pos terbuka (5.1) |
+| POST, PATCH | `open-items/allocations`, `open-items/allocations/{id}/release`, PATCH `open-items/{id}` | `Accounting.OpenItems.Allocate` | Alokasi pelunasan, jatuh tempo / no. dokumen (5.1) |
+| GET | `bank-reconciliations`, `bank-reconciliations/{id}`, `.../{id}/report` | `Accounting.BankReconciliations.View` | Rekonsiliasi bank, Laporan Rekonsiliasi Bank (5.1) |
+| POST | `bank-reconciliations`, `.../{id}/statement-lines` | `Accounting.BankReconciliations.Create` | New session, import rekening koran (CSV profile or `lines[]`) |
+| POST, DELETE | `.../{id}/auto-match`, `.../{id}/matches`, DELETE `.../{id}/matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
+| POST | `.../{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Jurnal penyesuaian bank (through roles) |
+| POST | `.../{id}/close` | `Accounting.BankReconciliations.Close` | Close a reconciled session |
 | GET | `fixed-asset-categories`, `fixed-asset-categories/{id}`, `fixed-assets`, `fixed-assets/{id}` (Kartu Aset), `fixed-assets/register` (Daftar Aset Tetap) | `Accounting.FixedAssets.View` | Aset tetap (5.1) |
 | POST | `fixed-asset-categories`, `fixed-assets` | `Accounting.FixedAssets.Create` | Create |
 | PUT/PATCH | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Edit` | Update |
@@ -440,6 +448,17 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 - [docs/tax.md](docs/tax.md): tax codes, tax lines, calculator (`Accounting::tax()`), posting templates
   (`Accounting::taxPosting()`), PPN/PPh reports (`Accounting::taxReports()`).
 
+### Piutang, utang dan rekonsiliasi bank (5.1)
+
+- [docs/subledger.md](docs/subledger.md): every posted line on a `piutang_usaha` / `utang_usaha` account (config
+  `accounting.subledger.roles`) is an open item with counterparty, `document_ref` and due date; payments settle by
+  document reference or `Accounting::openItems()->allocate()`, reversals reopen what they settled. Umur Piutang /
+  Utang and Kartu Piutang / Utang via `Accounting::subledger()`. After upgrading run
+  `php artisan accounting:open-items:backfill`.
+- [docs/bank-reconciliation.md](docs/bank-reconciliation.md): `Accounting::bankReconciliation()` sessions, CSV import
+  profiles (Indonesian `1.234.567,89`), auto/manual matching, adjusting journals through roles, Laporan Rekonsiliasi
+  Bank, close.
+
 ### Aset tetap (fixed assets)
 
 Since 5.1, `Accounting::fixedAssets()`: asset categories and register, commercial depreciation (garis lurus, saldo
@@ -461,7 +480,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT` |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE` |
 | 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
 | 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
@@ -470,7 +489,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
 `accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
+`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
 
 ## Events
 
