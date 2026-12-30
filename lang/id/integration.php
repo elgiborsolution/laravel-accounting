@@ -66,7 +66,7 @@ return [
         'tenants_migrate_failed' => 'tenants:migrate gagal (kode keluar :code); instalasi dihentikan.',
         'doctor_per_tenant' => 'Database per tenant: doctor dilewati di database pusat. Periksa setiap tenant:',
         'column_needs_tenant' => 'Mode column: data awal (bagan akun, peran akun, kode pajak) diisi per tenant. Jalankan untuk setiap tenant:',
-        'legacy_coa' => 'Bagan akun 4.x terdeteksi; template tidak dipasang. Lihat UPGRADE.md (accounting:coa:migrate).',
+        'legacy_coa' => 'Bagan akun tanpa template terdeteksi; template tidak dipasang. Bagan 4.x: lihat UPGRADE.md (accounting:coa:migrate). Bagan milik aplikasi: accounting:coa:import + accounting:roles:map (docs/adoption.md).',
         'permissions_synced' => 'Hak akses disinkronkan lewat authentication:sync-permissions.',
         'permissions_manual' => 'laravel-authentication tidak terpasang: definisikan Gate untuk hak akses berikut:',
         'next_steps' => 'Langkah berikutnya / Next steps:',
@@ -107,7 +107,11 @@ return [
         'roles_required' => [
             'title' => 'Peran akun wajib dipetakan',
             'message' => 'Peran akun wajib belum dipetakan: :roles.',
-            'hint' => 'Petakan lewat PUT api/accounting/account-roles/{role} atau Accounting::roles()->assign(), atau jalankan accounting:coa:seed.',
+            'hint' => 'Petakan lewat PUT api/accounting/account-roles/{role} atau Accounting::roles()->assign(), sekaligus dari CSV dengan accounting:roles:map, atau jalankan accounting:coa:seed.',
+            'empty_chart' => [
+                'message' => 'Bagan akun masih kosong (accounting:install --chart=none): peran akun wajib belum dipetakan: :roles.',
+                'hint' => 'Langkah 2: impor bagan akun Anda (php artisan accounting:coa:import bagan-akun.csv). Langkah 3: petakan peran (php artisan accounting:roles:template --output=peran.csv, isi account_code, lalu php artisan accounting:roles:map peran.csv).',
+            ],
         ],
         'mapped_accounts' => [
             'title' => 'Akun pada pemetaan',

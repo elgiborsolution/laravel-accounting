@@ -6,6 +6,8 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ClosingRunController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ConsolidatedReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
@@ -88,6 +90,16 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));
     Route::post($prefix.'periods/{year}/{month}/close', [PeriodController::class, 'close'])->name($name('periods.close'))->middleware($can('periods.close'));
     Route::post($prefix.'periods/{year}/{month}/reopen', [PeriodController::class, 'reopen'])->name($name('periods.reopen'))->middleware($can('periods.reopen'));
+    Route::get($prefix.'periods/reopen-history', [PeriodController::class, 'reopenHistory'])->name($name('periods.reopen-history'))->middleware($can('periods.view'));
+
+    // Closing runs (5.2): close a month across tenants; central only (no {tenantId} variant)
+    if (! $tenant) {
+        Route::get('closing-runs', [ClosingRunController::class, 'index'])->name('closing-runs.index')->middleware($can('closing_runs.view'));
+        Route::post('closing-runs', [ClosingRunController::class, 'store'])->name('closing-runs.store')->middleware($can('closing_runs.create'));
+        Route::get('closing-runs/{id}', [ClosingRunController::class, 'show'])->name('closing-runs.show')->middleware($can('closing_runs.view'));
+        Route::post('closing-runs/{id}/retry', [ClosingRunController::class, 'retry'])->name('closing-runs.retry')->middleware($can('closing_runs.retry'));
+        Route::post('closing-runs/{id}/cancel', [ClosingRunController::class, 'cancel'])->name('closing-runs.cancel')->middleware($can('closing_runs.create'));
+    }
 
     // Audit trail
     Route::get($prefix.'audit-logs', [AuditLogController::class, 'index'])->name($name('audit-logs.index'))->middleware($can('audit_logs.view'));
@@ -182,10 +194,24 @@ $defineRoutes = function (bool $tenant) use ($can) {
         ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
+// Combined (cross-tenant) reports, 5.2 G7a: central only (no {tenantId}/ variant); tenants via ConsolidationScope.
+$defineCombinedRoutes = function () use ($can) {
+    Route::middleware($can('consolidated_reports.view'))->group(function () {
+        Route::get('consolidated/tenants', [ConsolidatedReportController::class, 'tenants'])->name('consolidated.tenants');
+        Route::get('consolidated/financial-position', [ConsolidatedReportController::class, 'financialPosition'])->name('consolidated.financial-position');
+        Route::get('consolidated/profit-or-loss', [ConsolidatedReportController::class, 'profitOrLoss'])->name('consolidated.profit-or-loss');
+        Route::get('consolidated/trial-balance', [ConsolidatedReportController::class, 'trialBalance'])->name('consolidated.trial-balance');
+        Route::get('summary/profit-or-loss', [ConsolidatedReportController::class, 'summary'])->name('summary.profit-or-loss');
+        Route::get('summary/profit-or-loss/{tenant}', [ConsolidatedReportController::class, 'summaryDetail'])->name('summary.profit-or-loss.show');
+        Route::get('summary/account-breakdown', [ConsolidatedReportController::class, 'accountBreakdown'])->name('summary.account-breakdown');
+    });
+};
+
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.
-PackageRoutes::api('accounting', function () use ($defineRoutes) {
+PackageRoutes::api('accounting', function () use ($defineRoutes, $defineCombinedRoutes) {
     $defineRoutes(false);
     $defineRoutes(true);
+    $defineCombinedRoutes();
 }, [
     'middleware' => array_values(array_unique(array_merge(
         (array) config('accounting.routes.middleware', ['api', 'auth:api']),

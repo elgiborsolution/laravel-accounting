@@ -1,5 +1,56 @@
 # Upgrade guide
 
+## From 5.1 to 5.2
+
+No breaking change to the PHP API or the routes (existing signatures unchanged). Steps:
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`.
+2. `php artisan migrate` (central) and, per tenant, `tenants:migrate` / `--tenant=`: `acc_period_reopen_histories` (per
+   tenant) and `acc_closing_runs` / `acc_closing_run_items` (central connection only; skipped while a stancl tenant is
+   initialized). Connection tenancy without stancl's `tenancy.database.central_connection`: set
+   `ACCOUNTING_CLOSING_RUNS_CONNECTION` before migrating. All rerun-safe. Reopening a month in a tenant that is not migrated
+   yet still works, but no history row is kept (a warning is logged): migrate every tenant before relying on it.
+3. `php artisan accounting:install` (rerunnable) syncs the new permissions `Accounting.ClosingRuns.{View,Create,Retry}`.
+   A published `config/accounting.php` replaces the `permissions` block as a whole: copy the new
+   `permissions.closing_runs` keys or the closing-run routes deny (fail closed). The top-level `closing_runs` settings
+   block is merged from the package default when absent.
+4. Optional: queue settings `ACCOUNTING_CLOSING_RUNS_QUEUE_CONNECTION` / `ACCOUNTING_CLOSING_RUNS_QUEUE` for the
+   per-tenant jobs; a worker must run unless you use `--sync`.
+
+Behaviour notes:
+- `ClosingService::reopenMonth($year, $month, $userId = null)` keeps its signature and records a history row without a
+  reason; the new `reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` adds the reason (the API
+  and `accounting:close-month --reopen` use it when a reason is given; without one they, and
+  `reopenMonthWithReason()` itself, call `reopenMonth()`, so a subclass override of it keeps running).
+- `JournalService` calls tagged `Contracts\JournalGuard`s; with none registered nothing changes.
+- The doctor reports one more finding (`closing_runs`), `ok` unless a closing run has failed tenants or tenants stuck
+  in `running` longer than `closing_runs.stale_after_minutes`.
+- From the toko-bengkel fork (`dev-chore/package-stabilization`): `CloseTenantMonthJob` / closing runs ->
+  `ClosingRunService` + `accounting:close-run`; `BeforeApiHook` reconciliation lock on `journals.reverse` ->
+  a `JournalGuard` (`docs/closing-runs.md`); app reopen history -> `acc_period_reopen_histories` (per tenant).
+
+Combined (cross-tenant) reports (G7a), [docs/consolidated-reports.md](docs/consolidated-reports.md):
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`. No migration for these reports.
+2. Published `config/accounting.php`: the `consolidation` block falls back to the defaults (no tenant visible = the
+   `consolidated/*` and `summary/*` routes answer 403); set `consolidation.tenants` (list or `'*'`) or bind
+   `Contracts\ConsolidationScope`. Add `consolidated_reports` (`view`, `export`) to your `permissions` block (it
+   replaces the package's as a whole; missing = deny), then rerun `accounting:install` to sync
+   `Accounting.ConsolidatedReports.View` / `.Export`.
+3. Connection tenancy needs stancl/tenancy (`tenancy.tenant_model`) or your own `Contracts\TenantRunner`.
+4. Apps on the fork branch `chore/package-stabilization` (`TenantReportRunner`, `ConsolidatedReportService`,
+   `ProfitLossSummaryService`): map the calls with the table at the end of the doc; the KPI no longer needs
+   `profit_loss_summary` account/category mappings (classification comes from `account_type`). Reports are labelled
+   "Gabungan" (no eliminations), not "konsolidasi".
+
+Bring your own chart (G7c): new commands only, no migration, no new permission.
+
+1. Nothing to do for existing installs: `accounting:install` keeps seeding the template (`--chart=template` is the
+   default). Apps that adopt the package with their own chart run `accounting:install --chart=none`, then
+   `accounting:coa:import`, `accounting:roles:map` and `accounting:doctor` ([docs/coa.md](docs/coa.md#bring-your-own-chart-accountingcoaimport-52)).
+2. New messages live in `lang/{id,en}/adoption.php` and `integration.doctor.roles_required.empty_chart`; published
+   `lang/vendor/accounting` overrides keep working (missing keys fall back to the package).
+
 ## From 5.1.x to 5.1.2
 
 No PHP API change. **Behaviour change for database-per-tenant apps (stancl/tenancy, `tenancy.mode=connection`):**

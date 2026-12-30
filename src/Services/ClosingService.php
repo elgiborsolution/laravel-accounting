@@ -24,6 +24,7 @@ use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
+use ESolution\LaravelAccounting\Models\PeriodReopenHistory;
 use ESolution\LaravelAccounting\Models\MonthlyBalance;
 use ESolution\LaravelAccounting\Repositories\AccountCategoryRepository;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
@@ -281,13 +282,34 @@ class ClosingService
     }
 
     /**
-     * Reopen a soft-closed or closed month (to open).
+     * Reopen a soft-closed or closed month (to open). Same as reopenMonthWithReason() without a reason.
      *
      * @throws PeriodStateException|FiscalYearClosedException
      */
     public function reopenMonth($year, $month, $userId = null)
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
+        return $this->reopenMonthRecording($year, $month, $userId, null);
+    }
+
+    /**
+     * Reopen a soft-closed or closed month (to open) and record who, when and why in acc_period_reopen_histories
+     * (5.2, see reopenHistory()).
+     *
+     * @throws PeriodStateException|FiscalYearClosedException
+     */
+    public function reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)
+    {
+        // No reason: reopenMonth(), so a subclass overriding it is still honoured.
+        if ($reason === null || trim($reason) === '') {
+            return $this->reopenMonth($year, $month, $userId);
+        }
+
+        return $this->reopenMonthRecording($year, $month, $userId, $reason);
+    }
+
+    protected function reopenMonthRecording($year, $month, $userId, ?string $reason)
+    {
+        return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId, $reason) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
             $period = $this->lockPeriod($year, $month);
 
@@ -301,6 +323,8 @@ class ClosingService
             if ($previous === PeriodStatus::OPEN) {
                 throw new PeriodStateException(Trans::get('messages.period_not_closed', ['period' => $this->label($year, $month)]));
             }
+
+            $this->recordReopen($period, $previous, $userId, $reason);
 
             if ($previous === PeriodStatus::SOFT_CLOSED) {
                 $period->update(['soft_closed_at' => null, 'soft_closed_by' => null]);
@@ -345,6 +369,45 @@ class ClosingService
 
             return $period;
         });
+    }
+
+    /**
+     * Reopen history (newest first), optionally of one year or month.
+     *
+     * @return \Illuminate\Support\Collection<int, PeriodReopenHistory>
+     */
+    public function reopenHistory(?int $year = null, ?int $month = null): \Illuminate\Support\Collection
+    {
+        return PeriodReopenHistory::query()
+            ->when($year !== null, fn ($q) => $q->where('year', $year))
+            ->when($month !== null, fn ($q) => $q->where('month', $month))
+            ->orderByDesc('reopened_at')->orderByDesc('created_at')
+            ->get();
+    }
+
+    protected function recordReopen(FiscalPeriod $period, PeriodStatus $previous, $userId, ?string $reason): void
+    {
+        $history = new PeriodReopenHistory;
+        // Tenant not migrated to 5.2 yet: the reopen still works, only its history is not kept.
+        if (! \Illuminate\Support\Facades\Schema::connection($history->getConnectionName())->hasTable($history->getTable())) {
+            \Illuminate\Support\Facades\Log::warning('laravel-accounting: acc_period_reopen_histories is missing (run the 5.2 migrations); month reopen not recorded.', [
+                'period' => $this->label($period->year, $period->month), 'tenant' => AccountingTenancy::current(),
+            ]);
+
+            return;
+        }
+
+        $closed = $previous === PeriodStatus::CLOSED;
+        PeriodReopenHistory::create([
+            'year' => (int) $period->year,
+            'month' => (int) $period->month,
+            'previous_status' => $previous->value,
+            'closed_at' => $closed ? $period->closed_at : $period->soft_closed_at,
+            'closed_by' => $closed ? $period->closed_by : $period->soft_closed_by,
+            'reopened_at' => now(),
+            'reopened_by' => $userId === null ? null : (string) $userId,
+            'reason' => $reason === null || trim($reason) === '' ? null : trim($reason),
+        ]);
     }
 
     /**

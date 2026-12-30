@@ -77,6 +77,7 @@ class DoctorService
         $this->taxCodes();
         $this->taxServices();
         $this->subledgerControl();
+        $this->closingRuns();
 
         return $this->findings;
     }
@@ -143,8 +144,10 @@ class DoctorService
     {
         $roles = app(AccountRoleService::class);
         $unmapped = array_values(array_filter($roles->requiredRoles(), fn ($role) => $roles->resolve($role) === null));
+        // 5.2 `install --chart=none`: no chart yet is a setup step to finish (coa:import, roles:map), not a broken ledger.
+        $empty = $unmapped !== [] && ! Account::query()->exists();
 
-        $this->add('roles_required', $unmapped === [] ? 'ok' : 'error', ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped]);
+        $this->add('roles_required', $unmapped === [] ? 'ok' : ($empty ? 'warning' : 'error'), ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped], $empty ? 'empty_chart' : null);
     }
 
     protected function mappedAccounts(): void
@@ -205,7 +208,8 @@ class DoctorService
 
     protected function retainedEarningsFallback(): void
     {
-        if (Account::query()->whereNotNull('template_key')->exists() || app(AccountRoleService::class)->resolve('saldo_laba') !== null) {
+        // No chart at all (5.2 install --chart=none): roles_required already says what to do.
+        if (! Account::query()->exists() || Account::query()->whereNotNull('template_key')->exists() || app(AccountRoleService::class)->resolve('saldo_laba') !== null) {
             $this->add('retained_earnings_fallback', 'ok');
 
             return;
@@ -468,6 +472,42 @@ class DoctorService
         $codes = Account::query()->whereIn('id', array_column($differences, 'account_id'))->pluck('code', 'id');
         $finding('warning', Trans::get('subledger.doctor.message', ['accounts' => collect($differences)->map(fn ($d) => $codes[$d['account_id']] ?? $d['account_id'])->take(10)->implode(', ')]),
             Trans::get('subledger.doctor.hint'), ['accounts' => $differences]);
+    }
+
+    /**
+     * 5.2: tenants whose month close failed in a closing run that was not retried successfully, or that stay `running`
+     * longer than closing_runs.stale_after_minutes (crashed worker: the period stays locked to that run). Warning only.
+     */
+    protected function closingRuns(): void
+    {
+        $prefix = config('accounting.table_prefix', 'acc_');
+        $db = DB::connection(\ESolution\LaravelAccounting\Models\ClosingRun::connectionName());
+        try {
+            if (! $db->getSchemaBuilder()->hasTable($prefix.'closing_run_items')) {
+                return;
+            }
+            $failed = $db->table($prefix.'closing_run_items as i')
+                ->join($prefix.'closing_runs as r', 'r.id', '=', 'i.closing_run_id')
+                ->where(fn ($q) => $q->where('i.status', 'failed')->orWhere(fn ($q) => $q->where('i.status', 'running')
+                    ->where('i.started_at', '<', now()->subMinutes(max(1, (int) config('accounting.closing_runs.stale_after_minutes', 60))))))
+                ->where('r.status', '<>', 'cancelled')
+                // Run for one tenant (column tenancy, or an initialized stancl tenant): only its items.
+                ->when(AccountingTenancy::current() !== null, fn ($q) => $q->where('i.tenant_key', AccountingTenancy::current()))
+                ->orderBy('r.period')->orderBy('i.tenant_key')
+                ->limit(100)->get(['r.id as run_id', 'r.period', 'i.tenant_key', 'i.status', 'i.attempts', 'i.started_at', 'i.last_error']);
+        } catch (Throwable) {
+            return;
+        }
+
+        $this->findings[] = [
+            'code' => 'closing_runs', 'severity' => $failed->isEmpty() ? 'ok' : 'warning', 'title' => Trans::get('closing_runs.doctor.title'),
+            'message' => $failed->isEmpty() ? Trans::get('integration.doctor.ok') : Trans::get('closing_runs.doctor.message', [
+                'count' => $failed->count(),
+                'list' => $failed->take(10)->map(fn ($f) => $f->period.' '.$f->tenant_key)->implode(', '),
+            ]),
+            'hint' => $failed->isEmpty() ? null : Trans::get('closing_runs.doctor.hint'),
+            'details' => ['failed' => $failed->map(fn ($f) => (array) $f)->all()],
+        ];
     }
 
     // ------------------------------------------------------------------ helpers

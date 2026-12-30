@@ -82,7 +82,9 @@ php artisan accounting:install
    `accounting:coa:seed --tenant=<id>`).
 4. Seeds the chart of accounts template, account roles, service catalog and tax codes (insert-missing only; a 4.x
    chart is left alone, see [UPGRADE.md](UPGRADE.md)). **Column mode:** pass `--tenant=<id>`; without it the seed is
-   skipped with a hint, because nothing is ever written without a tenant.
+   skipped with a hint, because nothing is ever written without a tenant. **Your own chart (5.2):** `--chart=none`
+   seeds no template account or category, only tax codes and the services with role-keyed lines; then
+   `accounting:coa:import` and `accounting:roles:map` (see [Bring your own chart](docs/coa.md#bring-your-own-chart-accountingcoaimport-52)).
 5. With [laravel-authentication](https://github.com/elgiborsolution) installed, runs
    `authentication:sync-permissions` for every `Accounting.*` permission; otherwise prints the list to define as Gates.
 6. Runs `accounting:doctor` and prints the next steps (Indonesian and English). The exit code is the doctor's.
@@ -134,7 +136,8 @@ Every route needs an authenticated user (`auth:api`) and the ability below (`can
 v2 they resolve through role permissions (`accounting:install` creates them); otherwise define Gates, e.g.
 `Gate::define('Accounting.Journals.Reverse', fn ($user) => $user->isAccountant());`.
 
-Paths are under `api/accounting/` and each one also exists under `api/accounting/{tenantId}/`.
+Paths are under `api/accounting/` and each one also exists under `api/accounting/{tenantId}/`, except the central
+`closing-runs` routes (5.2).
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
@@ -160,7 +163,8 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `opening-balances` | `Accounting.OpeningBalances.Create` | Saldo awal (JSON `lines[]` or CSV `file`) |
 | GET | `periods` | `Accounting.Periods.View` | Month statuses of a fiscal year |
 | POST | `periods/{year}/{month}/close` | `Accounting.Periods.Close` | Tutup buku bulanan (`mode=soft` for a soft close) |
-| POST | `periods/{year}/{month}/reopen` | `Accounting.Periods.Reopen` | Reopen a month |
+| POST | `periods/{year}/{month}/reopen` | `Accounting.Periods.Reopen` | Reopen a month (`reason` kept in the reopen history) |
+| GET | `periods/reopen-history` | `Accounting.Periods.View` | Riwayat buka kembali periode (5.2) |
 | POST | `periods/{year}/close-year` | `Accounting.Periods.CloseYear` | Tutup buku tahunan |
 | POST | `periods/{year}/reopen-year` | `Accounting.Periods.ReopenYear` | Reverse the year-end close |
 | (none) | posting into a soft-closed month | `Accounting.Periods.PostSoftClosed` | Adjusting entries |
@@ -196,6 +200,11 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Kurs (5.1) |
 | POST / PUT/PATCH / DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
 | POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Revaluasi selisih kurs belum direalisasi |
+| GET | `closing-runs`, `closing-runs/{id}` | `Accounting.ClosingRuns.View` | Tutup buku lintas tenant (5.2, central only) |
+| POST | `closing-runs`, `closing-runs/{id}/cancel` | `Accounting.ClosingRuns.Create` | Start / cancel a closing run |
+| POST | `closing-runs/{id}/retry` | `Accounting.ClosingRuns.Retry` | Retry failed tenants |
+| GET | `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}` (central only) | `Accounting.ConsolidatedReports.View` (+ `Accounting.ConsolidatedReports.Export` for CSV/XLSX/PDF) | Laporan gabungan antar-tenant (5.2) |
+| GET | `summary/profit-or-loss`, `summary/profit-or-loss/{tenant}`, `summary/account-breakdown` (central only) | `Accounting.ConsolidatedReports.View` (+ `.Export`) | Ringkasan Laba Rugi per tenant, rincian akun (5.2) |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -355,7 +364,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `db_guards` | MySQL/PostgreSQL immutability triggers and CHECK installed |
 | `permissions` | Every `Accounting.*` permission exists (laravel-authentication) |
 | `tenancy` | Tenancy mode matches the schema (`tenant_id` columns; no stamped rows in connection mode) |
-| `roles_required` | Required account roles are mapped |
+| `roles_required` | Required account roles are mapped (warning `empty_chart` while an `--chart=none` install has no accounts yet) |
 | `mapped_accounts` | Mapping lines point at active, postable accounts of the right type |
 | `services_unmapped` | Active services have mapping lines |
 | `saldo_laba` | `saldo_laba` maps to an active equity account (year-end close) |
@@ -368,6 +377,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `tax_services` | 4.x chart: `TAX_*` services exist and their roles are mapped (fix: `accounting:install`, then `accounting:coa:migrate`) |
 | `closed_year_profit_loss` | No revenue/expense balance left after a closed fiscal year (fix: reopen that year with `reopen-year`, then close it again) |
 | `subledger_control` | AR/AP open items add up to each subledger control account (warning only; fix: `accounting:open-items:backfill`) |
+| `closing_runs` | No tenant left `failed` (or stuck `running`) in a closing run (warning only; fix the cause, then `accounting:close-run --retry-failed`) |
 
 ### Tutup buku (closing)
 
@@ -378,6 +388,15 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
   12 months closed; posts one `YEAR_END_CLOSING` journal per entity (and per branch when the branch dimension is on),
   stamped with its `entity_id` / `branch_id`, moving that entity's revenue and expense to the `saldo_laba` account
   resolved for it (role override branch -> entity -> default), all in one transaction. Reopen reverses all of them.
+- Reopen history (5.2): every month reopen records who, when and why (`reason` on `POST .../reopen`,
+  `accounting:close-month ... --reopen --reason=`); `GET periods/reopen-history`.
+- Many tenants (5.2): `php artisan accounting:close-run --period=2026-12 [--tenants=a,b] [--close-year] [--sync]`,
+  `--retry-failed`, or `POST closing-runs`: one queued job per tenant, per-tenant status, retries, one active run per
+  period (409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), events `ClosingRunStarted` / `ClosingRunItemFailed` /
+  `ClosingRunCompleted`. Details: [docs/closing-runs.md](docs/closing-runs.md).
+- App rules on journal changes (5.2): implement `Contracts\JournalGuard` (post, reverse, update/delete draft; called
+  inside the transaction, throw `JournalGuardException` for 409) and tag it `JournalGuard::TAG`, e.g. a bank
+  reconciliation lock ([docs/closing-runs.md#journalguard](docs/closing-runs.md#journalguard)).
 
 ### Laporan keuangan (statements)
 
@@ -394,6 +413,22 @@ $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
 
 Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.
 Details: [docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+
+### Laporan gabungan antar-tenant (combined reports, 5.2)
+
+```php
+$c = app(\ESolution\LaravelAccounting\Services\ConsolidatedStatementService::class);
+$c->profitOrLoss(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31');   // per-tenant columns + total
+$c->financialPosition($tenants, '2026-01-31', null, [], ['group_by' => 'role']);
+app(\ESolution\LaravelAccounting\Services\ProfitLossSummaryService::class)->summary($tenants, '2026-01-01', '2026-01-31'); // KPI, MoM/YoY
+```
+
+Each tenant's own statement, run through `Contracts\TenantRunner` (stancl in connection mode, `TenantResolver::runAs`
+in column mode) and added up by account code or role. Labelled **"Gabungan"**: no intra-group eliminations, so not
+PSAK 110 consolidation. A failing tenant is listed with `status: failed` (`complete: false`), never dropped. HTTP routes
+`consolidated/*`, `summary/*` see only the tenants of `Contracts\ConsolidationScope` (default
+`accounting.consolidation.tenants` + the `elgibor.tenant-access` Gate; empty = 403). Optional cache invalidated on
+posting. Details: [docs/consolidated-reports.md](docs/consolidated-reports.md).
 
 ### Ekspor XLSX, PDF dan XML Coretax (exports)
 
@@ -449,7 +484,8 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 ### Chart of accounts and tax
 
 - [docs/coa.md](docs/coa.md): templates, account attributes, roles, service lines, statements, `accounting:coa:seed`,
-  `accounting:coa:migrate` (4.x charts).
+  `accounting:coa:migrate` (4.x charts), bring your own chart (5.2: `accounting:install --chart=none`,
+  `accounting:coa:import`, `accounting:roles:template`, `accounting:roles:map`).
 - [docs/tax.md](docs/tax.md): tax codes, tax lines, calculator (`Accounting::tax()`), posting templates
   (`Accounting::taxPosting()`), PPN/PPh reports (`Accounting::taxReports()`).
 
@@ -485,7 +521,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE` |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE`, `ACCOUNTING_CLOSING_RUN_CONFLICT`, `ACCOUNTING_JOURNAL_GUARDED` |
 | 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
 | 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
@@ -493,8 +529,10 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 ### Commands
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
-`accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
-`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
+`accounting:coa:seed`, `accounting:coa:migrate`, `accounting:coa:import`, `accounting:roles:template`, `accounting:roles:map`,
+`accounting:close-month`, `accounting:close-year`,
+`accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`, except
+`accounting:close-run` (5.2, runs across tenants: `--tenants=`).
 
 ## Events
 
@@ -508,6 +546,8 @@ Dispatched after the transaction commits (never on rollback), namespace `ESoluti
 | `PeriodReopened` | `period`, `previousStatus`, `userId`, `tenantId` |
 | `YearClosed` | `closing`, `tenantId` |
 | `YearReopened` | `fiscalYear`, `reversal`, `tenantId` |
+| `ClosingRunStarted`, `ClosingRunCompleted` | `run` (5.2, central) |
+| `ClosingRunItemFailed` | `item`, `error` (5.2, central) |
 
 No webhooks.
 

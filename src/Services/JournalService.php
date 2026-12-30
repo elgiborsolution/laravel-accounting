@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Services;
 
 use Closure;
 use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
+use ESolution\LaravelAccounting\Contracts\JournalGuard;
 use ESolution\LaravelAccounting\Enums\AccountingServiceCode;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Enums\PeriodStatus;
@@ -425,6 +426,7 @@ class JournalService
 
         return $this->transaction(function () use ($id, $data) {
             $journal = $this->lockedDraft($id);
+            $this->guard(JournalGuard::UPDATE_DRAFT, $journal, ['data' => $data]);
             $before = $this->draftSnapshot($journal);
             $details = $this->buildManualLines($data);
             // Tax lines hang on the lines being replaced: the update must restate them (G3), never drop them silently.
@@ -460,6 +462,7 @@ class JournalService
     {
         $this->transaction(function () use ($id) {
             $journal = $this->lockedDraft($id);
+            $this->guard(JournalGuard::DELETE_DRAFT, $journal);
             AuditLog::record($journal, 'deleted', $this->draftSnapshot($journal), null);
             JournalEntryDetail::query()->where('journal_entry_id', $journal->id)->get()->each->delete();
             $journal->delete();
@@ -512,6 +515,7 @@ class JournalService
             }
 
             $this->validateReversal($journal);
+            $this->guard(JournalGuard::REVERSE, $journal, ['reason' => $reason, 'date' => $date]);
             $journal = $this->journals->findWithDetails($journal->id);
             $trxDate = $this->reversalDate($journal, $date);
 
@@ -587,6 +591,7 @@ class JournalService
             throw new JournalApprovalPendingException(null, ['journal_no' => $journal->journal_no]);
         }
 
+        $this->guard(JournalGuard::POST, $journal);
         $this->checkPeriodLocked($journal->trx_date);
 
         $journal->update([
@@ -1182,6 +1187,14 @@ class JournalService
     protected function normalizeServiceCode(string|AccountingServiceCode $serviceCode): string
     {
         return $this->serviceCatalog->normalizeCode($serviceCode);
+    }
+
+    /** Contracts\JournalGuard: every tagged guard, inside the caller's transaction; a throw aborts the change. */
+    protected function guard(string $action, JournalEntry $journal, array $context = []): void
+    {
+        foreach (app()->tagged(JournalGuard::TAG) as $guard) {
+            $guard->check($action, $journal, $context);
+        }
     }
 
     protected function transaction(Closure $callback)

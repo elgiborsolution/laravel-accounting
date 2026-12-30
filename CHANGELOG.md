@@ -4,6 +4,75 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.2.0] - 2026-12-31
+
+### Added
+- Tutup buku lintas tenant (closing runs, G7b, docs/closing-runs.md): `Services\ClosingRunService` (`create`, `start`,
+  `retryFailed`, `cancel`), tables `acc_closing_runs` / `acc_closing_run_items` on the central connection
+  (`closing_runs.connection`, else `tenancy.database.central_connection`; the shared database in column tenancy), one
+  queued `Jobs\CloseTenantMonthJob` per tenant calling `ClosingService::closeMonth()` (scope `month_and_year` also
+  `closeYear()`), item statuses pending/running/succeeded/failed/skipped with `attempts`, `last_error` and timings,
+  one active run per period (unique key, 409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), idempotent re-runs (already closed =
+  skipped), events `ClosingRunStarted`, `ClosingRunCompleted`, `ClosingRunItemFailed`. CLI `accounting:close-run
+  --period=YYYY-MM [--tenants=] [--retry-failed] [--close-year] [--cutoff=] [--sync]`; API `closing-runs` (central
+  only; create/show/retry/cancel need access to every tenant of the run, the list shows only such runs); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
+  doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
+  `CloseTenantMonthJob` / closing runs.
+- Closing runs enter tenants through G7a's `Contracts\TenantRunner` (`keys()` = tenants of a run without an explicit
+  list, `run()`); one contract and one default binding for both workstreams.
+- Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
+  `ClosingService::reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (`reopenMonth()` keeps
+  its signature and delegates without a reason; no history when the table is not migrated yet); `reason` on
+  `POST periods/{year}/{month}/reopen` and `accounting:close-month --reopen --reason=`; `GET periods/reopen-history`;
+  `ClosingService::reopenHistory()`.
+- `Contracts\JournalGuard`: app rules consulted inside the journal transaction before post (every posting), reverse,
+  update and delete of drafts; tag guards with `JournalGuard::TAG`; `JournalGuardException` renders 409
+  `ACCOUNTING_JOURNAL_GUARDED` with the guard's message. Replaces the fork's `BeforeApiHook` use for the
+  reconciliation lock (E-030); no generic API mutation hooks.
+- Strings in `lang/{id,en}/closing_runs.php` and `journal_guard.php`.
+- Laporan gabungan antar-tenant (G7a, docs/consolidated-reports.md): `Services\ConsolidatedStatementService`
+  (`financialPosition`, `profitOrLoss`, `trialBalance` across tenants with per-tenant columns and a total, rows matched
+  by account code or role (`group_by`), comparative column, `forEachTenant()` for any report), `Services\ProfitLossSummaryService`
+  (KPI per tenant: pendapatan, beban pokok, laba kotor, beban usaha, laba usaha, laba bersih, margins, MoM/YoY; detail;
+  account breakdown). Contracts `TenantRunner` (defaults: stancl for connection tenancy, `TenantResolver::runAs` for
+  column tenancy) and `ConsolidationScope` (default `accounting.consolidation.tenants` + `elgibor.tenant-access`,
+  fail closed). A failing tenant is reported per tenant (`status: failed`, `complete: false`), never dropped. Optional
+  per-tenant cache (`consolidation.cache_ttl`) flushed on `JournalPosted` / `JournalReversed`. Central routes
+  `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}`
+  (JSON, CSV, XLSX, PDF), permissions `Accounting.ConsolidatedReports.View` / `.Export`, lang `consolidation.php` (id/en).
+  Labelled "Gabungan" (combined): simple aggregation without intra-group eliminations is not PSAK 110 consolidation.
+  Combined trial-balance rows are keyed by account type + code (a legacy 4xx-equity chart never merges into another
+  tenant's 4xx revenue) with `type_conflict` / `name_conflict` flags; the cache is also cleared on `Account` /
+  `AccountRole` saves.
+  *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
+- Bagan akun sendiri (bring your own chart, G7c, docs/coa.md, docs/adoption.md §1a): aplikasi yang memakai kode
+  akunnya sendiri (Financia, toko-bengkel) kini bisa memasang paket tanpa bagan templat.
+  - `accounting:install --chart=template|none` (default `template`, perilaku lama). `none`: config, migrasi, kode
+    pajak, semua layanan templat dengan baris pemetaan berkunci peran (tanpa akun), hak akses, doctor; tanpa akun
+    atau kategori templat. Doctor `roles_required` menjadi peringatan (`empty_chart`) selama bagan masih kosong,
+    dengan petunjuk langkah berikutnya.
+  - `accounting:coa:import {source} [--format=csv --update --dry-run --suggest-names --rename-legacy-terms --tenant=]`
+    (`Services\ChartImportService`): CSV (`code, name, account_type, parent_code`, opsional `normal_balance`,
+    `cash_flow_tag`, `is_monetary`, `active`, `category_code` dan atribut klasifikasi lain) atau kelas
+    `Contracts\LegacyChartSource`. Validasi gagal-tertutup dengan laporan lengkap (kode ganda, jenis tidak dikenal,
+    hierarki melingkar, induk hilang, jenis tidak sejalan dengan induk, akun bertransaksi yang akan menjadi header),
+    upsert idempoten per kode dalam satu transaksi, kolom struktural akun yang sudah bertransaksi tidak pernah diubah
+    (dilaporkan `locked`), log audit per akun. Istilah lama pada nama (Hutang, Laba Ditahan, Aktiva, Dibayar Dimuka,
+    ...) dilaporkan sebagai peringatan dengan usulan nama SAK (`Support\Coa\LegacyTerms`); nama hanya diganti dengan
+    `--rename-legacy-terms`.
+  - `accounting:roles:map {csv} [--dry-run --tenant=]`: pemetaan peran massal (`role_key, account_code[, entity |
+    branch]`), divalidasi semua dulu (peran dikenal, akun aktif dan detail, kelas akun sesuai peran), lalu semuanya
+    atau tidak sama sekali; mencetak peran wajib yang belum dipetakan. `accounting:roles:template [--output=]`: CSV
+    awal semua peran dengan kelas yang diharapkan, wajib/tidak dan deskripsi id/en.
+  - CSV `,` atau `;` (Excel lokal Indonesia) dideteksi dari baris judul; sel CSV `roles:template` yang diawali `=`, `+`,
+    `-`, `@` diberi awalan `'` (injeksi formula).
+  - English: `install --chart=none`, `accounting:coa:import`, `accounting:roles:map`, `accounting:roles:template`
+    adopt an existing chart with its own codes; see docs/coa.md "Bring your own chart".
+
+### Changed
+- `integration.install.legacy_coa` and the doctor `roles_required` hint also point to `accounting:coa:import` /
+  `accounting:roles:map`. The doctor's `retained_earnings_fallback` check is skipped while the chart is empty.
+
 ## [5.1.2] - 2026-12-30
 
 ### Changed

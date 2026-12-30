@@ -68,7 +68,7 @@ class DoctorTest extends TestCase
         $findings = app(DoctorService::class)->run(true);
         $notOk = array_filter($findings, fn ($f) => $f['severity'] !== 'ok');
         $this->assertSame([], array_values($notOk));
-        $this->assertCount(18, $findings); // 5.1 G5b: + subledger_control
+        $this->assertCount(19, $findings); // 5.1 G5b: + subledger_control; 5.2 G7b: + closing_runs
 
         $this->assertSame(0, Artisan::call('accounting:doctor', ['--json' => true]));
         $json = json_decode(Artisan::output(), true);

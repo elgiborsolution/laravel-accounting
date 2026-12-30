@@ -1,0 +1,22 @@
+code,name,account_type,parent_code,normal_balance,cash_flow_tag,is_monetary,active,current_class
+100,AKTIVA LANCAR,aset,,,,,1,lancar
+100.001,Kas,aset,100,,cash,,1,
+100.002,Bank BCA,aset,100,,cash,,1,
+100.003,Piutang Usaha,aset,100,,receivables,1,1,
+100.004,Persediaan Barang,aset,100,,inventories,,1,
+100.005,PPN Masukan,aset,100,,vat,,1,
+150,Aset Tetap,aset,,,,,1,tidak_lancar
+150.001,Peralatan,aset,150,,fixed_assets,,1,
+150.009,Akumulasi Penyusutan Peralatan,aset,150,kredit,depreciation,,1,
+200,KEWAJIBAN LANCAR,liabilitas,,,,,1,lancar
+200.001,HUTANG USAHA,liabilitas,200,,payables,,1,
+200.002,PPN Keluaran,liabilitas,200,,vat,,1,
+400,MODAL,ekuitas,,,,,1,
+400.001,Modal Disetor,ekuitas,400,,equity,,1,
+400.002,Laba Ditahan,ekuitas,400,,retained_earnings,,1,
+500,PENDAPATAN,pendapatan,,,,,1,
+500.001,Penjualan,pendapatan,500,,revenue,,1,
+500.002,Retur Penjualan,pendapatan,500,debit,revenue,,1,
+600,Harga Pokok Penjualan,beban_pokok,,,,,1,
+600.001,HPP Barang,beban_pokok,600,,cost_of_revenue,,1,
+700,Beban Gaji,beban,,,operating_expense,,1,
