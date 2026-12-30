@@ -69,6 +69,9 @@ class JournalController extends BaseController
             'items.*.amount' => 'nullable|required_without:items.*.amount_foreign|numeric|min:0',
             'items.*.account_id' => ['nullable', Account::existsRule()],
             'items.*.description' => 'nullable|string',
+            // Tax lines (faktur / bupot data): fields validated by TaxLineData inside journalByMapping().
+            'items.*.tax_lines' => 'nullable|array|max:20',
+            'items.*.tax_lines.*' => 'array',
         ] + $this->lineDimensionRules('items'));
 
         $journal = app(JournalService::class)->journalByMapping($validated + ['idempotency_key' => $this->idempotencyKey($request)]);

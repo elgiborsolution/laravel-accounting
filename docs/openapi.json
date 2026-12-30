@@ -3328,6 +3328,19 @@
                                                         "string",
                                                         "null"
                                                     ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "items": {
+                                                            "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "maxItems": 20,
+                                                    "type": [
+                                                        "array",
+                                                        "null"
+                                                    ]
                                                 }
                                             },
                                             "required": [
@@ -4045,6 +4058,155 @@
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.Reverse"
+            }
+        },
+        "/api/accounting/opening-balances": {
+            "post": {
+                "description": "Send `lines[]` (JSON) or a CSV `file` (columns account_code, debit, credit, optional description, project_id,\ncost_center_id, counterparty_type, counterparty_id). The same lines again return the posted journal (200);\ndifferent lines answer 409 unless `replace` is true (the old journal is reversed on its own date).\nValidation errors are keyed `lines.<n>` with n = the line (CSV: file line number, JSON: 1-based index).\n\nRequires permission: `Accounting.OpeningBalances.Create`.",
+                "operationId": "opening-balances.store",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "file": {
+                                        "contentMediaType": "application/octet-stream",
+                                        "description": "Maximum file size: 10240 kilobytes.",
+                                        "format": "binary",
+                                        "type": "string"
+                                    },
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "credit": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "debit": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "maxLength": 255,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 10000,
+                                        "minItems": 1,
+                                        "type": "array"
+                                    },
+                                    "replace": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "date"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Post opening balances (saldo awal) at a cut-over date: one OPENING_BALANCE journal per entity / branch / date",
+                "tags": [
+                    "OpeningBalance"
+                ],
+                "x-permission": "Accounting.OpeningBalances.Create"
             }
         },
         "/api/accounting/periods": {
@@ -9256,7 +9418,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_67",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_68",
                 "parameters": [
                     {
                         "in": "path",
@@ -10021,7 +10183,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_61",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_62",
                 "parameters": [
                     {
                         "in": "path",
@@ -10600,6 +10762,19 @@
                                                     "maxLength": 64,
                                                     "type": [
                                                         "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "tax_lines": {
+                                                    "items": {
+                                                        "items": {
+                                                            "type": "string"
+                                                        },
+                                                        "type": "array"
+                                                    },
+                                                    "maxItems": 20,
+                                                    "type": [
+                                                        "array",
                                                         "null"
                                                     ]
                                                 }
@@ -11364,6 +11539,166 @@
                     "Journal"
                 ],
                 "x-permission": "Accounting.Journals.Reverse"
+            }
+        },
+        "/api/accounting/{tenantId}/opening-balances": {
+            "post": {
+                "description": "Send `lines[]` (JSON) or a CSV `file` (columns account_code, debit, credit, optional description, project_id,\ncost_center_id, counterparty_type, counterparty_id). The same lines again return the posted journal (200);\ndifferent lines answer 409 unless `replace` is true (the old journal is reversed on its own date).\nValidation errors are keyed `lines.<n>` with n = the line (CSV: file line number, JSON: 1-based index).\n\nRequires permission: `Accounting.OpeningBalances.Create`.",
+                "operationId": "tenant.opening-balances.store",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "default": null,
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "dry_run": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    },
+                                    "entity_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "file": {
+                                        "contentMediaType": "application/octet-stream",
+                                        "description": "Maximum file size: 10240 kilobytes.",
+                                        "format": "binary",
+                                        "type": "string"
+                                    },
+                                    "lines": {
+                                        "items": {
+                                            "properties": {
+                                                "account_code": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "cost_center_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "counterparty_type": {
+                                                    "maxLength": 50,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "credit": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "debit": {
+                                                    "minimum": 0,
+                                                    "type": [
+                                                        "number",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "description": {
+                                                    "maxLength": 255,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "project_id": {
+                                                    "maxLength": 64,
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "maxItems": 10000,
+                                        "minItems": 1,
+                                        "type": "array"
+                                    },
+                                    "replace": {
+                                        "type": [
+                                            "boolean",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "date"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Post opening balances (saldo awal) at a cut-over date: one OPENING_BALANCE journal per entity / branch / date",
+                "tags": [
+                    "OpeningBalance"
+                ],
+                "x-permission": "Accounting.OpeningBalances.Create"
             }
         },
         "/api/accounting/{tenantId}/periods": {
@@ -12874,7 +13209,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_73",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_74",
                 "parameters": [
                     {
                         "in": "path",

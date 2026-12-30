@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\PeriodController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ServiceController;
@@ -56,6 +57,9 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::delete($prefix.'journals/{id}', [JournalController::class, 'destroy'])->name($name('journals.destroy'))->middleware($can('journals.delete'));
     Route::post($prefix.'journals/{id}/post', [JournalController::class, 'post'])->name($name('journals.post'))->middleware($can('journals.post'));
     Route::post($prefix.'journals/{id}/reverse', [JournalController::class, 'reverse'])->name($name('journals.reverse'))->middleware($can('journals.reverse'));
+
+    // Opening balances (saldo awal, 5.0 G4)
+    Route::post($prefix.'opening-balances', [OpeningBalanceController::class, 'store'])->name($name('opening-balances.store'))->middleware($can('opening_balances.create'));
 
     // Fiscal periods (months)
     Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));

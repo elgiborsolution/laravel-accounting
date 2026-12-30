@@ -6,6 +6,8 @@ use ESolution\LaravelAccounting\Contracts\JournalApprovalGate;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\JournalPosted;
 use ESolution\LaravelAccounting\Events\JournalReversed;
+use ESolution\LaravelAccounting\Exceptions\IdempotencyKeyReusedException;
+use ESolution\LaravelAccounting\Exceptions\InvalidJournalLineException;
 use ESolution\LaravelAccounting\Exceptions\JournalApprovalPendingException;
 use ESolution\LaravelAccounting\Exceptions\JournalNotDraftException;
 use ESolution\LaravelAccounting\Models\JournalEntry;
@@ -19,6 +21,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 /** Draft / post / edit / delete / reverse lifecycle, idempotency, approval hook and events (D9, X1, X4, X5, X9, X10, X11). */
 class JournalLifecycleTest extends TestCase
@@ -154,6 +157,63 @@ class JournalLifecycleTest extends TestCase
         $this->postJson('/api/accounting/journals', $this->payload(['idempotency_key' => 'abc-2']))->assertOk()->assertJsonPath('data.id', $body->json('data.id'));
 
         $this->assertSame(2, JournalEntry::count());
+    }
+
+    public function test_manual_journal_refuses_reserved_source_types(): void
+    {
+        $journals = app(JournalService::class);
+        foreach (['YEAR_END_CLOSING', 'opening_balance', 'LEGACY_IMPORT'] as $type) {
+            try {
+                $journals->journalManual($this->payload(['source_type' => $type, 'source_id' => '2026-07-10']));
+                $this->fail("{$type} accepted from a caller.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey('source_type', $e->errors());
+            }
+        }
+        $this->assertSame(0, JournalEntry::count());
+
+        // The default and app-defined types still work; the package entry point is limited to its own types.
+        $this->assertSame('MANUAL_JOURNAL', $journals->journalManual($this->payload(['source_type' => 'MANUAL_JOURNAL']))->source_type);
+        $this->assertSame('POS_SHIFT', $journals->journalManual($this->payload(['source_type' => 'POS_SHIFT']))->source_type);
+        $this->expectException(\InvalidArgumentException::class);
+        $journals->journalManualForPackage('YEAR_END_CLOSING', $this->payload());
+    }
+
+    public function test_header_fields_longer_than_their_columns_are_422(): void
+    {
+        $journals = app(JournalService::class);
+        foreach (['source_id' => 65, 'source_type' => 101, 'reference_no' => 101] as $field => $length) {
+            try {
+                $journals->journalManual($this->payload([$field => str_repeat('x', $length)]));
+                $this->fail("{$field} of {$length} chars accepted.");
+            } catch (ValidationException $e) {
+                $this->assertSame([$field], array_keys($e->errors()));
+            }
+        }
+        $this->assertSame(64, strlen($journals->journalManual($this->payload(['source_id' => str_repeat('x', 64)]))->source_id));
+
+        $this->seedSaleService();
+        $this->expectException(InvalidJournalLineException::class);
+        $journals->journalByMapping(['service_code' => 'TEST_SALE', 'trx_date' => '2026-07-10', 'source_id' => str_repeat('x', 65), 'items' => [
+            ['mapping_key' => 'sale_cash_d', 'amount' => 1], ['mapping_key' => 'sale_revenue_k', 'amount' => 1],
+        ]]);
+    }
+
+    public function test_manual_idempotency_ignores_spelled_out_defaults(): void
+    {
+        $journals = app(JournalService::class);
+        $first = $journals->journalManual($this->payload(['idempotency_key' => 'def-1']));
+
+        // post: true, base currency and rate 1 are the defaults: a retry spelling them out replays.
+        $spelled = $this->payload(['idempotency_key' => 'def-1', 'post' => true]);
+        $spelled['details'][0] += ['currency_code' => 'idr', 'exchange_rate' => '1.000000'];
+        $this->assertSame($first->id, $journals->journalManual($spelled)->id);
+        $this->postJson('/api/accounting/journals', ['post' => true] + $this->payload(), ['Idempotency-Key' => 'def-1'])
+            ->assertOk()->assertJsonPath('data.id', $first->id);
+
+        // A non-default value is a different payload.
+        $this->expectException(IdempotencyKeyReusedException::class);
+        $journals->journalManual($this->payload(['idempotency_key' => 'def-1', 'post' => false]));
     }
 
     public function test_mapped_journal_endpoint_posts_from_service_mappings(): void
