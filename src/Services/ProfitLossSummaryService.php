@@ -115,8 +115,10 @@ class ProfitLossSummaryService
         $dates = array_map(fn (Carbon $d) => $d->toDateString(), [$start, $end, $prevStart, $prevEnd, $yoyStart, $yoyEnd]);
 
         $run = $this->consolidated->forEachTenant($tenants, function () use ($dates, $filters, $tier, $withStatement) {
-            $mom = $this->statements->profitOrLoss($dates[0], $dates[1], $dates[2], $dates[3], $filters, $tier);
-            $yoy = $this->statements->profitOrLoss($dates[0], $dates[1], $dates[4], $dates[5], $filters, $tier);
+            // One ledger read per period: the second statement reuses the current period's totals.
+            $statements = $this->memoizing();
+            $mom = $statements->profitOrLoss($dates[0], $dates[1], $dates[2], $dates[3], $filters, $tier);
+            $yoy = $statements->profitOrLoss($dates[0], $dates[1], $dates[4], $dates[5], $filters, $tier);
 
             return [
                 'current' => $this->amounts($mom['totals'], 'current'),
@@ -149,6 +151,22 @@ class ProfitLossSummaryService
             'rows' => $rows,
             'total' => $this->kpiSet($sum['current'], $sum['previous'], $sum['last_year']),
         ];
+    }
+
+    /** A StatementService that remembers totals() per argument list (fresh per tenant: never shared across tenants). */
+    protected function memoizing(): StatementService
+    {
+        return new class extends StatementService
+        {
+            private array $memo = [];
+
+            public function totals(?Carbon $from, Carbon $to, array $filters = [], bool $excludeClosing = false, ?array $cashIds = null, bool $sides = false, bool $excludeOpening = false): array
+            {
+                $key = serialize([$from?->toDateString(), $to->toDateString(), $filters, $excludeClosing, $cashIds, $sides, $excludeOpening]);
+
+                return $this->memo[$key] ??= parent::totals($from, $to, $filters, $excludeClosing, $cashIds, $sides, $excludeOpening);
+            }
+        };
     }
 
     protected function amounts(array $totals, string $column): array

@@ -320,7 +320,8 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
   ledger (dimensioned lines exact, the undimensioned line or an `is_remainder` row takes the rest).
 - Combined reports (5.2): user-visible titles say "Gabungan", never "Konsolidasian" (no eliminations); a failed tenant is
   always in `tenants[]`, never dropped from the response; the scope fails closed; the runner restores the previous tenant
-  and default connection. Section totals are sums of each tenant's own totals, independent of row matching.
+  and default connection. Section totals are sums of each tenant's own totals, independent of row matching. Combined
+  trial-balance rows are keyed by account_type + code/role (`type_conflict`, `name_conflict` flags), never code alone.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 

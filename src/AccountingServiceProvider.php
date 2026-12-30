@@ -210,6 +210,15 @@ class AccountingServiceProvider extends ServiceProvider
                 $this->app->make(Services\ConsolidatedStatementService::class)->forget($event->tenantId);
             }
         });
+        // Account (name, code, type) and role-mapping edits change row labels and matching.
+        $this->app['events']->listen([
+            'eloquent.saved: '.Models\Account::class, 'eloquent.deleted: '.Models\Account::class,
+            'eloquent.saved: '.Models\AccountRole::class, 'eloquent.deleted: '.Models\AccountRole::class,
+        ], function () {
+                if ((int) config('accounting.consolidation.cache_ttl')) {
+                    $this->app->make(Services\ConsolidatedStatementService::class)->forget(Support\AccountingTenancy::current());
+                }
+            });
 
         // User-visible strings: Indonesian by default (lang/id), English in lang/en.
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'accounting');

@@ -76,23 +76,30 @@ class ConsolidatedStatementService
             $first ??= $result['statement'];
             foreach ($result['statement']['rows'] as $row) {
                 $role = $result['roles'][(string) $row['account_id']] ?? null;
-                $key = $role !== null ? 'role:'.$role : 'code:'.$row['code'];
-                $merged[$key] ??= ['code' => $row['code'], 'name' => $role !== null ? $this->roleLabel($role) : $row['name'], 'role' => $role,
+                // Account type is part of the key: a legacy chart (e.g. 4xx = equity) never merges into another tenant's 4xx revenue.
+                $identity = $role !== null ? 'role:'.$role : 'code:'.$row['code'];
+                $key = $identity.'|'.$row['account_type'];
+                $merged[$key] ??= ['identity' => $identity, 'code' => $row['code'], 'name' => $role !== null ? $this->roleLabel($role) : $row['name'], 'role' => $role,
                     'account_type' => $row['account_type'], 'normal_balance' => $row['normal_balance'], 'opening' => '0.00', 'closing' => '0.00',
-                    'movement_debit' => '0.00', 'movement_credit' => '0.00', 'tenants' => [], 'codes' => []];
+                    'movement_debit' => '0.00', 'movement_credit' => '0.00', 'tenants' => [], 'codes' => [], 'names' => []];
                 $m = &$merged[$key];
                 $m['opening'] = Money::add($m['opening'], Money::sub($row['opening_debit'], $row['opening_credit']));
                 $m['closing'] = Money::add($m['closing'], Money::sub($row['closing_debit'], $row['closing_credit']));
                 $m['movement_debit'] = Money::add($m['movement_debit'], $row['movement_debit']);
                 $m['movement_credit'] = Money::add($m['movement_credit'], $row['movement_credit']);
                 $m['tenants'][$tenant] = array_intersect_key($row, array_flip($fields));
+                $m['names'][$tenant] = $row['name'];
                 if ($role !== null) {
                     $m['codes'][$tenant] = $row['code'];
                 }
                 unset($m);
             }
         }
-        ksort($merged, SORT_STRING);
+        uasort($merged, fn (array $a, array $b) => [$a['code'], $a['account_type']] <=> [$b['code'], $b['account_type']]);
+        $types = [];
+        foreach ($merged as $m) {
+            $types[$m['identity']][$m['account_type']] = true;
+        }
 
         $sums = array_fill_keys($fields, '0.00');
         $zero = array_fill_keys($fields, '0.00');
@@ -103,7 +110,9 @@ class ConsolidatedStatementService
                 'opening_debit' => $this->debitSide($m['opening']), 'opening_credit' => $this->creditSide($m['opening']),
                 'movement_debit' => $m['movement_debit'], 'movement_credit' => $m['movement_credit'],
                 'closing_debit' => $this->debitSide($m['closing']), 'closing_credit' => $this->creditSide($m['closing']),
-            ];
+                // The same code (or role) has another account type in some tenant: shown as separate rows, flagged.
+                'type_conflict' => count($types[$m['identity']]) > 1,
+            ] + $this->nameConflict($m['names']);
             foreach ($fields as $field) {
                 $sums[$field] = Money::add($sums[$field], $row[$field]);
             }
@@ -202,6 +211,8 @@ class ConsolidatedStatementService
                 }
                 if ($role !== null) {
                     $rows[$key]['codes'][$tenant] = $row['code'];
+                } elseif (isset($row['account_id'])) {
+                    $rows[$key]['names'][$tenant] = $row['label'];
                 }
                 if (isset($row['amounts'])) {
                     $rows[$key]['tenants'][$tenant] = isset($rows[$key]['tenants'][$tenant]) ? $this->add($rows[$key]['tenants'][$tenant], $row['amounts']) : $row['amounts'];
@@ -215,6 +226,11 @@ class ConsolidatedStatementService
         $merged = [];
         foreach ($order as $key) {
             $row = $rows[$key];
+            if (isset($row['names'])) {
+                $names = $row['names'];
+                unset($row['names']);
+                $row += $this->nameConflict($names);
+            }
             if ($row['type'] !== 'heading') {
                 $perTenant = array_combine($succeeded, array_map(fn (string $t) => $row['tenants'][$t] ?? $zero, $succeeded));
                 unset($row['tenants']);
@@ -262,15 +278,29 @@ class ConsolidatedStatementService
         ] + $body;
     }
 
-    /** account id => first role key mapped to it (default scope), for group_by=role. */
+    /**
+     * account id => role key (default scope), for group_by=role. An account with several roles takes a required role
+     * first (AccountRoleService::requiredRoles()), then the alphabetically first.
+     */
     protected function roleMap(): array
     {
+        $required = array_flip(app(AccountRoleService::class)->requiredRoles());
+        $roles = AccountRole::query()->where('scope_type', '')->get(['role_key', 'account_id'])
+            ->sortBy(fn (AccountRole $r) => [isset($required[$r->role_key]) ? 0 : 1, (string) $r->role_key]);
         $map = [];
-        foreach (AccountRole::query()->where('scope_type', '')->orderBy('role_key')->get(['role_key', 'account_id']) as $role) {
+        foreach ($roles as $role) {
             $map[(string) $role->account_id] ??= (string) $role->role_key;
         }
 
         return $map;
+    }
+
+    /** {name_conflict} and, when tenants name the account differently, {names: tenant => name}. */
+    protected function nameConflict(array $names): array
+    {
+        $conflict = count(array_unique($names)) > 1;
+
+        return ['name_conflict' => $conflict] + ($conflict ? ['names' => $names] : []);
     }
 
     protected function roleLabel(string $role): string

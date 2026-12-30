@@ -18,6 +18,9 @@ All notable changes to this project are documented here. The format is based on
   `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}`
   (JSON, CSV, XLSX, PDF), permissions `Accounting.ConsolidatedReports.View` / `.Export`, lang `consolidation.php` (id/en).
   Labelled "Gabungan" (combined): simple aggregation without intra-group eliminations is not PSAK 110 consolidation.
+  Combined trial-balance rows are keyed by account type + code (a legacy 4xx-equity chart never merges into another
+  tenant's 4xx revenue) with `type_conflict` / `name_conflict` flags; the cache is also cleared on `Account` /
+  `AccountRole` saves.
   *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
 
 ## [5.1.1] - 2026-12-30

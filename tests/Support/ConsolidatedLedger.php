@@ -23,7 +23,7 @@ final class ConsolidatedLedger
         self::journal($date, $kas, '4101', $amount);
     }
 
-    private static function journal(string $date, string $debit, string $credit, int $amount): void
+    public static function journal(string $date, string $debit, string $credit, int $amount): void
     {
         $id = fn (string $code) => Account::query()->where('code', $code)->value('id');
         app(JournalService::class)->journalManual([

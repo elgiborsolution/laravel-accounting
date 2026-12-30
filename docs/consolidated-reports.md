@@ -76,15 +76,20 @@ mempersempit daftar; tenant di luar cakupan = 403 (tidak pernah dibuang diam-dia
 
 ### Pencocokan baris antar-tenant (`group_by`)
 
-- `code` (default): akun dengan kode sama digabung; label dari tenant pertama.
+- `code` (default): akun dengan kode sama digabung; label dari tenant pertama. Bila nama akun berbeda antar-tenant:
+  `name_conflict: true` dan `names` (tenant => nama); setiap baris akun membawa `name_conflict`.
 - `role`: akun yang dipetakan ke peran yang sama (`acc_account_roles`, cakupan default) digabung walau kodenya
-  berbeda; label = nama peran, `codes` = kode per tenant; akun tanpa peran kembali ke kode.
+  berbeda; label = nama peran, `codes` = kode per tenant; akun tanpa peran kembali ke kode. Akun dengan beberapa
+  peran memakai peran wajib (`AccountRoleService::requiredRoles()`) lebih dulu, lalu yang pertama menurut abjad.
 
 Baris akun dikelompokkan di dalam pos statement-nya (aset lancar, beban usaha, ...), karena klasifikasi berasal dari
 atribut akun (`account_type`, `current_class`, ...), bukan kode. **Total pos tidak bergantung pada pencocokan**: total
 gabungan adalah jumlah total laporan setiap tenant (`tenant_totals`). Neraca Saldo Gabungan menjumlahkan saldo awal
 dan saldo akhir secara bersih per akun (debit dikurangi kredit) lalu menyajikannya di sisi saldonya; mutasi
-dijumlahkan apa adanya.
+dijumlahkan apa adanya. Kunci barisnya **jenis akun (`account_type`) + kode/peran**: bagan lama (mis. Elgibor, 4xx =
+ekuitas) yang digabung dengan tenant bernomor 5.x (4xxx = pendapatan) tidak pernah melebur; kode yang sama dengan
+jenis berbeda tampil sebagai baris terpisah dengan `type_conflict: true` (periksa dan selaraskan bagan akun, mis.
+`accounting:coa:migrate`). Baris juga membawa `name_conflict` / `names`.
 
 ### Bentuk respons
 
@@ -157,13 +162,22 @@ tenant (`Tenant - <kunci> - Periode Berjalan`) dan `Jumlah Gabungan`.
 ```
 
 - Tenant diproses berurutan dalam satu permintaan; setiap tenant membaca `acc_daily_balances`, jadi biaya per tenant
-  sama dengan satu laporan biasa. Untuk ratusan tenant: aktifkan cache dan/atau panggil layanan dari job antrean
-  aplikasi lalu simpan hasilnya (paket tidak menyediakan job antrean di 5.2).
+  kira-kira satu laporan biasa (mode koneksi menambah inisialisasi tenant + koneksi basis data). Ringkasan Laba Rugi
+  membaca tiga periode per tenant (berjalan, sebelumnya, tahun lalu), masing-masing sekali.
+- **Batas realistis:** ukur di staging. Patokan kasar: puluhan sampai ratusan milidetik per tenant, jadi 100 tenant
+  bisa 10-30 detik, melewati batas umum PHP-FPM / proxy (30-60 detik, `max_execution_time`). Untuk permintaan HTTP
+  sinkron jaga `max_tenants` sekitar 20-50 (default 100 adalah batas keras, bukan saran) atau naikkan batas waktu rute
+  ini secara sadar. Untuk ratusan tenant: aktifkan cache dan/atau panggil layanan dari job antrean aplikasi lalu
+  simpan hasilnya (paket tidak menyediakan job antrean di 5.2).
 - **Cache** (opsional, `cache_ttl` > 0, hanya store dengan tag seperti redis/memcached/array): hasil per tenant per
   laporan dan parameter, tag `accounting_consolidated` + `accounting_consolidated_tenant_<kunci>`. Dihapus otomatis
   saat tenant itu memposting atau membalik jurnal (`JournalPosted` / `JournalReversed`, setelah commit), atau secara
-  eksplisit `ConsolidatedStatementService::forget($tenant)` (null = semua). Perubahan nama akun/peran tidak
-  menghapus cache: berlaku setelah `cache_ttl` atau `forget()`. Kirim opsi `['cache' => false]` untuk melewati cache.
+  eksplisit `ConsolidatedStatementService::forget($tenant)` (null = semua). Menyimpan/menghapus `Account` (nama,
+  kode, jenis) atau `AccountRole` (pemetaan peran) lewat model juga menghapus cache tenant itu (tanpa tenant: semua).
+  **Tetap basi** sampai `cache_ttl` habis atau `forget()` dipanggil: perubahan langsung ke basis data (impor SQL,
+  `DB::table()`, `accounting:rebuild-balances`, pemulihan cadangan), perubahan kategori atau konfigurasi
+  (`default_language`, `fiscal.start_month`, `coa.tier`), dan perubahan di tenant lain yang tidak memicu event di
+  konteks tenant tersebut. Panggil `forget()` setelah pekerjaan seperti itu. Opsi `['cache' => false]` melewati cache.
 
 ## Memetakan pemanggilan fork (toko-bengkel)
 

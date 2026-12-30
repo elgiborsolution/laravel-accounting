@@ -197,4 +197,67 @@ class ConsolidatedReportsTest extends TestCase
 
         $this->assertSame('1550.00', $service->profitOrLoss(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31')['totals']['total_pendapatan']['current']);
     }
+
+    public function test_trial_balance_keeps_the_same_code_with_different_types_apart(): void
+    {
+        // Legacy chart: 9999 is equity in toko-a, revenue in toko-b (and named differently).
+        foreach (['toko-a' => ['3101', 'Modal Lama'], 'toko-b' => ['4101', 'Penjualan Lain']] as $tenant => [$like, $name]) {
+            app(TenantResolver::class)->runAs($tenant, function () use ($like, $name) {
+                $account = Account::query()->where('code', $like)->firstOrFail()->replicate();
+                $account->forceFill(['code' => '9999', 'name' => $name, 'template_key' => null])->save();
+                ConsolidatedLedger::journal('2026-01-15', '110101', '9999', 70);
+            });
+        }
+
+        $report = app(ConsolidatedStatementService::class)->trialBalance(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31');
+        $rows = collect($report['rows'])->where('code', '9999')->values();
+
+        $this->assertCount(2, $rows);
+        $this->assertSame(['equity', 'revenue'], $rows->pluck('account_type')->sort()->values()->all());
+        $this->assertSame([true, true], $rows->pluck('type_conflict')->all());
+        $this->assertSame(['70.00', '70.00'], $rows->pluck('closing_credit')->all());
+        $this->assertTrue($report['checks']['is_balanced']);
+        $this->assertFalse(collect($report['rows'])->firstWhere('code', '4101')['type_conflict']);
+
+        // Same code + type, different names: one row, flagged with the names per tenant.
+        app(TenantResolver::class)->runAs('toko-b', fn () => Account::query()->where('code', '4101')->firstOrFail()->update(['name' => 'Penjualan Sparepart']));
+        $sales = collect(app(ConsolidatedStatementService::class)->trialBalance(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31')['rows'])->firstWhere('code', '4101');
+        $this->assertTrue($sales['name_conflict']);
+        $this->assertSame('Penjualan Sparepart', $sales['names']['toko-b']);
+    }
+
+    public function test_without_a_tenant_access_gate_star_scope_is_only_the_users_own_tenant(): void
+    {
+        config(['elgibor.tenancy.gate' => 'app.no-such-gate']); // the app defines no tenant-access Gate
+        $this->actingAs($this->makeUser(2)->forceFill(['tenant_id' => 'toko-b']), 'api');
+
+        $this->getJson('/api/accounting/consolidated/tenants')->assertOk()->assertJsonPath('data.tenants', ['toko-b']);
+        $this->getJson('/api/accounting/consolidated/profit-or-loss?start_date=2026-01-01&end_date=2026-01-31&tenants[]=toko-a')->assertForbidden();
+        $this->getJson('/api/accounting/summary/profit-or-loss/toko-c?start_date=2026-01-01&end_date=2026-01-31')->assertForbidden();
+
+        $this->actingAs($this->makeUser(3), 'api'); // central user without a tenant attribute
+        $this->getJson('/api/accounting/consolidated/tenants')->assertForbidden();
+    }
+
+    public function test_summary_reads_each_period_once_and_account_edits_clear_the_cache(): void
+    {
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        app(ProfitLossSummaryService::class)->summary(['toko-a'], '2026-01-01', '2026-01-31', [], ['cache' => false]);
+        $ledgerReads = fn () => collect(\Illuminate\Support\Facades\DB::getQueryLog())->filter(fn ($q) => str_contains($q['query'], 'journal_entr') || str_contains($q['query'], 'daily_balances'))->count();
+        $memoized = $ledgerReads();
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        app(TenantResolver::class)->runAs('toko-a', function () {
+            app(\ESolution\LaravelAccounting\Services\StatementService::class)->profitOrLoss('2026-01-01', '2026-01-31', '2025-12-01', '2025-12-31');
+            app(\ESolution\LaravelAccounting\Services\StatementService::class)->profitOrLoss('2026-01-01', '2026-01-31', '2025-01-01', '2025-01-31');
+        });
+        $this->assertSame(3, $memoized); // current, previous, last year
+        $this->assertSame(4, $ledgerReads());
+
+        config(['accounting.consolidation.cache_ttl' => 3600]);
+        $label = fn () => collect(app(ConsolidatedStatementService::class)->profitOrLoss(['toko-a'], '2026-01-01', '2026-01-31')['rows'])->firstWhere('code', '4101')['label'];
+        $before = $label();
+        app(TenantResolver::class)->runAs('toko-a', fn () => Account::query()->where('code', '4101')->firstOrFail()->update(['name' => 'Penjualan Ban']));
+        $this->assertNotSame('Penjualan Ban', $before);
+        $this->assertSame('Penjualan Ban', $label());
+    }
 }
