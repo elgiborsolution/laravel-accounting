@@ -446,6 +446,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Closing runs (5.2, docs/closing-runs.md)
+    |--------------------------------------------------------------------------
+    |
+    | Orchestrated month close across tenants (accounting:close-run, closing-runs API).
+    | connection: where acc_closing_runs / acc_closing_run_items live; null = tenancy.database.central_connection
+    | (stancl), else the default connection. Set it in connection tenancy without stancl's central_connection.
+    | queue_connection / queue: where CloseTenantMonthJob is dispatched (null = defaults).
+    | stale_after_minutes: a running item older than this counts as failed for retryFailed() (crashed worker).
+    |
+    */
+    'closing_runs' => [
+        'connection' => env('ACCOUNTING_CLOSING_RUNS_CONNECTION'),
+        'queue_connection' => env('ACCOUNTING_CLOSING_RUNS_QUEUE_CONNECTION'),
+        'queue' => env('ACCOUNTING_CLOSING_RUNS_QUEUE'),
+        'stale_after_minutes' => 60,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Routes
     |--------------------------------------------------------------------------
     |
@@ -572,6 +591,12 @@ return [
         ],
         'fx' => [
             'revalue' => 'Accounting.Fx.Revalue',
+        ],
+        // 5.2 closing runs (central routes; cancel uses create)
+        'closing_runs' => [
+            'view' => 'Accounting.ClosingRuns.View',
+            'create' => 'Accounting.ClosingRuns.Create',
+            'retry' => 'Accounting.ClosingRuns.Retry',
         ],
         // 5.2 combined (cross-tenant) reports: consolidated/* and summary/*
         'consolidated_reports' => [

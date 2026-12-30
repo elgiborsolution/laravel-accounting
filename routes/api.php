@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BankReconciliationController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\ClosingRunController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ConsolidatedReportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
@@ -89,6 +90,16 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::get($prefix.'periods', [PeriodController::class, 'index'])->name($name('periods.index'))->middleware($can('periods.view'));
     Route::post($prefix.'periods/{year}/{month}/close', [PeriodController::class, 'close'])->name($name('periods.close'))->middleware($can('periods.close'));
     Route::post($prefix.'periods/{year}/{month}/reopen', [PeriodController::class, 'reopen'])->name($name('periods.reopen'))->middleware($can('periods.reopen'));
+    Route::get($prefix.'periods/reopen-history', [PeriodController::class, 'reopenHistory'])->name($name('periods.reopen-history'))->middleware($can('periods.view'));
+
+    // Closing runs (5.2): close a month across tenants; central only (no {tenantId} variant)
+    if (! $tenant) {
+        Route::get('closing-runs', [ClosingRunController::class, 'index'])->name('closing-runs.index')->middleware($can('closing_runs.view'));
+        Route::post('closing-runs', [ClosingRunController::class, 'store'])->name('closing-runs.store')->middleware($can('closing_runs.create'));
+        Route::get('closing-runs/{id}', [ClosingRunController::class, 'show'])->name('closing-runs.show')->middleware($can('closing_runs.view'));
+        Route::post('closing-runs/{id}/retry', [ClosingRunController::class, 'retry'])->name('closing-runs.retry')->middleware($can('closing_runs.retry'));
+        Route::post('closing-runs/{id}/cancel', [ClosingRunController::class, 'cancel'])->name('closing-runs.cancel')->middleware($can('closing_runs.create'));
+    }
 
     // Audit trail
     Route::get($prefix.'audit-logs', [AuditLogController::class, 'index'])->name($name('audit-logs.index'))->middleware($can('audit_logs.view'));

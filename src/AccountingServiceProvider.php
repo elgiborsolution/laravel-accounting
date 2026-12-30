@@ -90,6 +90,7 @@ class AccountingServiceProvider extends ServiceProvider
         ));
         // No approval step by default; bind your own JournalApprovalGate to require one.
         $this->app->bindIf(JournalApprovalGate::class, AllowAllJournalApprovalGate::class);
+        $this->app->singleton(Services\ClosingRunService::class);
 
         // Register services
         $this->app->singleton(AccountingService::class, function ($app) {
@@ -243,6 +244,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\FxRevalueCommand::class,
                 Console\CoretaxExportCommand::class,
                 Console\ExportReportCommand::class,
+                Console\CloseRunCommand::class,
             ]);
 
             if (config('accounting.migrations.autoload', true)) {

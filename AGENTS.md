@@ -64,7 +64,9 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | Class | Purpose / key methods |
 |---|---|
 | `Services\JournalService` | `journalByMapping(array $data)` (keys `service_code`, `items[] {mapping_key, amount, account_id?, description?, tax_lines?}`, `trx_date?`, `source_type?`, `source_id?`, `reference_no?`, `description?`, `idempotency_key?`; `items[].tax_lines[]` -> `acc_journal_tax_lines` on that item's line, validated by `Support\Tax\TaxLineData`, errors keyed `items.N.tax_lines.M.*`); `journalManual(array $data)` (`details[] {account_id|account_code, type D/K, amount}`, >= 2 lines; `post` default true, `idempotency_key?`); both take header `entity_id?`, `branch_id?` and line `project_id?`, `cost_center_id?`, `counterparty_type?`+`counterparty_id?`, `currency_code?`, `exchange_rate?`, `amount_foreign?`; `updateDraft($id, array)`, `deleteDraft($id)`, `post($id)` (a posted journal is returned unchanged); `reverse($journalId, string $reason, ReversalDate\|string\|null $date = null, array $options = [])` (`original`, `today`, `next_open_period`, `Y-m-d`; `tax_document` {type pembatalan\|nota_retur, number, date} mirrors tax lines in the reversal masa; original becomes `reversed`); `nextJournalNo($date)` |
-| `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `softCloseMonth(...)`, `reopenMonth(...)` (soft or hard), `periodStatuses(int $fiscalYear)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry` (one closing journal per entity/branch; `closingJournals(int $fiscalYear)`), `fiscalYearRange(int $fiscalYear): array` |
+| `Services\ClosingService` | `closeMonth($year, $month, $userId = null)`, `softCloseMonth(...)`, `reopenMonth($year, $month, $userId = null)` (soft or hard), 5.2 `reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (both write `acc_period_reopen_histories`; skipped with a warning when that table is missing), `reopenHistory(?int $year, ?int $month)`, `periodStatuses(int $fiscalYear)`, `closeThroughCurrentMonth($userId = null)`, `closeYear(int $fiscalYear, $userId = null): FiscalYearClosing`, `reopenYear(int $fiscalYear, $userId = null): ?JournalEntry` (one closing journal per entity/branch; `closingJournals(int $fiscalYear)`), `fiscalYearRange(int $fiscalYear): array` |
+| `Services\ClosingRunService` (5.2, docs/closing-runs.md) | Month close across tenants: `create(string $period, ?array $tenants = null, ['close_year', 'cutoff_date', 'requested_by'])` (409 `ClosingRunConflictException` when the period has a pending/running run), `start($run, bool $sync = false)` (one `Jobs\CloseTenantMonthJob` per tenant via `Contracts\TenantRunner`), `retryFailed($run, ?array $tenants, bool $sync)`, `cancel($run)`, `process($itemId)` (job body, claims the item), `latest($period)`, `counts($run)`; models `ClosingRun` / `ClosingRunItem` on the central connection (`ClosingRun::connectionName()`) |
+| `Contracts\JournalGuard` (5.2) | `check(string $action, JournalEntry $journal, array $context = [])` for `post`, `reverse`, `update_draft`, `delete_draft`, consulted inside the transaction, register with `$app->tag([...], JournalGuard::TAG)`, throw `JournalGuardException` (409) to refuse |
 | `Services\StatementService` | SAK statements (rows + totals + checks, `current`/`comparative` columns): `financialPosition($asOf, $compareAsOf = null, $filters = [], $tier = null)`, `profitOrLoss($start, $end, $compareStart = null, $compareEnd = null, $filters = [], $tier = null)`, `changesInEquity(` same `)`, `cashFlow($start, $end, 'indirect'\|'direct', ...)`, `trialBalance($start, $end, $filters = [])`, `generalLedger($accountId, $start, $end, $page, $perPage, $filters = [])`, `generalJournal($start, $end, $page, $perPage, $filters = [])`, `statementSet($tier)`. Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id` (422 when the column is missing); totals from `acc_daily_balances` when the filters are tracked dimensions, else journal lines |
 | `Services\AccountRoleService` | `resolve(string $role, array $context = [])` (context `product_id`, `counterparty_id`, `branch_id`, `entity_id`), `resolveOrFail()`, `assign($role, ?$accountId, $scopeType = '', $scopeId = '')`, `mappings()`, `requiredRoles()`, `missingRequired()`, `catalog()`; resolver contract `Contracts\AccountRoleResolver` (bind to replace) |
 | `Services\TaxService` (`tax()`) | Calculator, bcmath, whole-rupiah rounding (`accounting.tax.rounding`): `code($code, $date)`, `ppn($price, $code = 'PPN_UMUM', $date, $options)` (`ppnbm_rate`, `dpp_ratio`, `rate`, `kode_transaksi`), `withholding($code, $gross, $hasNpwp, $date, $options)` (`rate` needs `facility_code`), `pph21Monthly`, `pph21Daily`, `pph21Annual(array)`, `corporateIncomeTax($pkp, $turnover, $date, $apply31E)`, `pph25Installment`, `deferredTax`, `round`, `floorThousand` |
@@ -95,7 +97,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException`, `BudgetConflictException`, `BudgetNotEditableException`, `FxRevaluationOutdatedException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException`, `ExchangeRateNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException`, `BudgetConflictException`, `BudgetNotEditableException`, `FxRevaluationOutdatedException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException`, `ExchangeRateNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1); 5.2: `ClosingRunConflictException`, `JournalGuardException` (409) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
@@ -103,13 +105,15 @@ Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `Ser
 5.1: `ExchangeRate` (master, audited), `Budget` (audited), `BudgetLine`, `FixedAssetCategory`, `FixedAsset` (audited), `FixedAssetDepreciation` (transaction connection).
 5.1 (transaction connection): `Subledger\OpenItem`, `Subledger\OpenItemAllocation`, `Subledger\BankReconciliation`,
 `Subledger\BankStatementLine`, `Subledger\BankMatch`, `Subledger\BankMatchLine`.
+5.2: `ClosingRun`, `ClosingRunItem` (central connection, not tenant-scoped), `PeriodReopenHistory` (transaction connection, append-only).
 
 Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--json --deep]`,
 `accounting:opening-balance {file} --date= [--entity= --branch= --dry-run --replace]`,
 `accounting:import-legacy {source} --map= [--source-name= (CSV, required) --force --from= --to= --dry-run --json]`,
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
-`accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
+`accounting:close-month {year} {month} [--soft] [--reopen] [--reason=] [--user=]`,
+`accounting:close-run --period=YYYY-MM [--tenants=a,b --retry-failed --close-year --cutoff= --user= --sync]` (5.2, central, no `--tenant`), `accounting:close-year {year} [--reopen] [--user=]`,
 `accounting:rebuild-balances [--from= --to=]`, `accounting:open-items:backfill [--from= --to= --dry-run --json]`,
 `accounting:depreciate [--period= --entity= --branch= --dry-run]`,
 `accounting:coretax:export {efaktur|bppu|bp21|bpmp} --masa=YYYY-MM [--entity= --branch= --include-numbered --part= --output=]`,
@@ -137,6 +141,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST | `opening-balances` | `Accounting.OpeningBalances.Create` | Opening balance (JSON `lines[]` or CSV `file`; 409 on a different one unless `replace`) |
 | GET | `periods?fiscal_year=` | `Accounting.Periods.View` | Month statuses (open / soft_closed / closed) |
 | POST | `periods/{year}/{month}/close`, `.../reopen` | `Accounting.Periods.Close` / `Accounting.Periods.Reopen` | Hard close (`mode=soft` for soft close) / reopen |
+| GET | `periods/reopen-history?year=&month=` | `Accounting.Periods.View` | Reopen history: who, when, why (5.2) |
+| GET, POST | `closing-runs`, `closing-runs/{id}`, POST `closing-runs/{id}/retry`, `closing-runs/{id}/cancel` | `Accounting.ClosingRuns.View` / `.Create` (create, cancel) / `.Retry` | Closing runs across tenants (5.2, central only, no `{tenantId}/` variant; every tenant must pass `TenantResolver::allows`) |
 | GET | `audit-logs` | `Accounting.AuditLogs.View` | Audit trail (`auditable_type`, `auditable_id`, `event`) |
 | GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | 4.x reports (deprecated) |
 | GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv\|xlsx\|pdf`) | SAK statements |
@@ -191,6 +197,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `subledger`: `roles` (role => receivable|payable), `default_due_days`, `aging_buckets`, `auto_allocate`;
   `bank_reconciliation`: `roles`, `match_window_days`, `adjustments` (type => role + direction), `profiles` (CSV import).
 - `fixed_assets.commercial_convention` (5.1): `full_month` (default), `next_month`, `mid_month`.
+- `closing_runs` (5.2): `connection` (null = `tenancy.database.central_connection`, else default), `queue_connection`, `queue`,
+  `stale_after_minutes` (running items older than this are retried by `retryFailed()`).
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
@@ -212,13 +220,14 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
 `Accounting.TaxReports.{View,Export}`, 5.1: `Accounting.Receivables.View`, `Accounting.Payables.View`,
 `Accounting.OpenItems.Allocate`, `Accounting.BankReconciliations.{View,Create,Match,Close}`, `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`,
-`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`, 5.2: `Accounting.ConsolidatedReports.{View,Export}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`, 5.2: `Accounting.ConsolidatedReports.{View,Export}`, `Accounting.ClosingRuns.{View,Create,Retry}` (central routes; cancel = Create). Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events
 
 `ESolution\LaravelAccounting\Events\{JournalPosted, JournalReversed, PeriodClosed, PeriodReopened, YearClosed,
-YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each with `tenantId`. No webhooks.
+YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each with `tenantId`. 5.2 (central, no
+`tenantId`): `ClosingRunStarted`, `ClosingRunCompleted` (`run`), `ClosingRunItemFailed` (`item`, `error`). No webhooks.
 
 ## Testing in apps
 
@@ -264,10 +273,12 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
   derived from the code's first digit or the category name; `AccountAttributes::apply()` validates every save.
   User-visible names are Indonesian SAK terms by default (lang/id, lang/en); no "Hutang", "Kewajiban", "Harga Pokok",
   "Laba Ditahan", "Aktiva" (tests enforce it). Code and other packages reference accounts by role key, not code.
-- Approval: only the `Contracts\JournalApprovalGate` hook (no laravel-approval-flow bridge here).
+- Approval: only the `Contracts\JournalApprovalGate` hook (no laravel-approval-flow bridge here). App rules on journal
+  changes: `Contracts\JournalGuard` (5.2), called inside the transaction; never add generic "mutate API" hooks.
 - Column tenancy (`tenancy.mode = column`): every package model uses `BelongsToTenant` (global scope + stamping from
   `TenantResolver`); raw query-builder reads must call `AccountingTenancy::scope()`; no tenant = `TenantRequiredException`,
-  never all tenants. New tables get `tenant_id` and per-tenant unique keys.
+  never all tenants. New tables get `tenant_id` and per-tenant unique keys. Exception (5.2): `acc_closing_runs` /
+  `acc_closing_run_items` are central (cross-tenant), live on `ClosingRun::connectionName()` and name tenants in `tenant_key`.
 - Every ledger write goes through `JournalService` / the models: posting updates `acc_daily_balances` in the same
   transaction (`JournalEntry` updated hook); raw SQL writes need `accounting:rebuild-balances`. Ledger statuses are
   `JournalStatus::ledgerValues()` (posted + reversed). Use half-open date ranges (`Support\DateRange`), never date

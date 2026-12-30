@@ -2,7 +2,34 @@
 
 ## From 5.1 to 5.2
 
-No breaking change. Combined (cross-tenant) reports, [docs/consolidated-reports.md](docs/consolidated-reports.md):
+No breaking change to the PHP API or the routes (existing signatures unchanged). Steps:
+
+1. `composer require elgibor-solution/laravel-accounting:^5.2`.
+2. `php artisan migrate` (central) and, per tenant, `tenants:migrate` / `--tenant=`: `acc_period_reopen_histories` (per
+   tenant) and `acc_closing_runs` / `acc_closing_run_items` (central connection only; skipped while a stancl tenant is
+   initialized). Connection tenancy without stancl's `tenancy.database.central_connection`: set
+   `ACCOUNTING_CLOSING_RUNS_CONNECTION` before migrating. All rerun-safe. Reopening a month in a tenant that is not migrated
+   yet still works, but no history row is kept (a warning is logged): migrate every tenant before relying on it.
+3. `php artisan accounting:install` (rerunnable) syncs the new permissions `Accounting.ClosingRuns.{View,Create,Retry}`.
+   A published `config/accounting.php` replaces the `permissions` block as a whole: copy the new
+   `permissions.closing_runs` keys or the closing-run routes deny (fail closed). The top-level `closing_runs` settings
+   block is merged from the package default when absent.
+4. Optional: queue settings `ACCOUNTING_CLOSING_RUNS_QUEUE_CONNECTION` / `ACCOUNTING_CLOSING_RUNS_QUEUE` for the
+   per-tenant jobs; a worker must run unless you use `--sync`.
+
+Behaviour notes:
+- `ClosingService::reopenMonth($year, $month, $userId = null)` keeps its signature and records a history row without a
+  reason; the new `reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` adds the reason (the API
+  and `accounting:close-month --reopen` use it when a reason is given; without one they, and
+  `reopenMonthWithReason()` itself, call `reopenMonth()`, so a subclass override of it keeps running).
+- `JournalService` calls tagged `Contracts\JournalGuard`s; with none registered nothing changes.
+- The doctor reports one more finding (`closing_runs`), `ok` unless a closing run has failed tenants or tenants stuck
+  in `running` longer than `closing_runs.stale_after_minutes`.
+- From the toko-bengkel fork (`dev-chore/package-stabilization`): `CloseTenantMonthJob` / closing runs ->
+  `ClosingRunService` + `accounting:close-run`; `BeforeApiHook` reconciliation lock on `journals.reverse` ->
+  a `JournalGuard` (`docs/closing-runs.md`); app reopen history -> `acc_period_reopen_histories` (per tenant).
+
+Combined (cross-tenant) reports (G7a), [docs/consolidated-reports.md](docs/consolidated-reports.md):
 
 1. `composer require elgibor-solution/laravel-accounting:^5.2`. No migration for these reports.
 2. Published `config/accounting.php`: the `consolidation` block falls back to the defaults (no tenant visible = the
