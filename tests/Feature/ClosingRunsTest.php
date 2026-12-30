@@ -142,6 +142,22 @@ class ClosingRunsTest extends TestCase
         $this->runs()->retryFailed($run, ['tenant-a'], true);
     }
 
+    public function test_doctor_ignores_a_failure_superseded_by_a_later_run_that_closed_the_tenant(): void
+    {
+        $this->useColumnTenancy();
+        // Run A: tenant-b's close fails (posted journals are immutable on mysql/pgsql, so the failure is injected).
+        $this->partialMock(ClosingService::class, fn ($mock) => $mock->shouldReceive('closeMonth')->andThrow(new \RuntimeException('boom')));
+        $this->assertSame(ClosingRun::FAILED, $this->runs()->start($this->runs()->create('2026-01', ['tenant-b']), true)->status);
+        $this->forgetMock(ClosingService::class)->forgetMock(ClosingRunService::class);
+
+        // Run B closes tenant-b: run A's failed item no longer warns.
+        $this->assertSame(ClosingRun::COMPLETED, $this->runs()->start($this->runs()->create('2026-01', ['tenant-b']), true)->status);
+        $this->assertTrue($this->periodClosed('tenant-b'));
+
+        $finding = app(TenantResolver::class)->runAs('tenant-b', fn () => collect(app(DoctorService::class)->run())->firstWhere('code', 'closing_runs'));
+        $this->assertSame('ok', $finding['severity']);
+    }
+
     public function test_close_year_scope_closes_the_fiscal_year_after_the_last_month(): void
     {
         $this->useColumnTenancy();
