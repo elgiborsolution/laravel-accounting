@@ -54,16 +54,7 @@ class ClosingService
         return $this->tables->table('journal_entry_details');
     }
 
-    protected function journalTableRaw(): string
-    {
-        return $this->tables->connectionTable('journal_entries', $this->transactionConnection());
-    }
-
-    protected function journalDetailTableRaw(): string
-    {
-        return $this->tables->connectionTable('journal_entry_details', $this->transactionConnection());
-    }
-
+    /** Quoted table name with the connection prefix (wrapTable adds it: pass the unprefixed name). */
     protected function wrapTable(string $table): string
     {
         return DB::connection($this->transactionConnection())->getQueryGrammar()->wrapTable($table);
@@ -149,8 +140,8 @@ class ClosingService
             // 2. Validate journals are balanced
             $journalTable = $this->journalTable();
             $detailTable = $this->journalDetailTable();
-            $journalTableWrapped = $this->wrapTable($this->journalTableRaw());
-            $detailTableWrapped = $this->wrapTable($this->journalDetailTableRaw());
+            $journalTableWrapped = $this->wrapTable($journalTable);
+            $detailTableWrapped = $this->wrapTable($detailTable);
             // Sargable date range (whereYear/whereMonth would defeat the trx_date index).
             // Half-open range: correct where SQLite stores dates as "Y-m-d H:i:s" (see DateRange).
             $range = [$period->start_date->toDateString(), $period->end_date->copy()->addDay()->toDateString()];

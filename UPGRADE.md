@@ -1,5 +1,17 @@
 # Upgrade guide
 
+## From 5.1.x to 5.1.2
+
+No PHP API change. **Behaviour change for database-per-tenant apps (stancl/tenancy, `tenancy.mode=connection`):**
+`accounting:install` no longer runs the central `php artisan migrate` (it created `acc_*` tables in the central
+database); it runs `tenants:migrate --path=<package migrations> --realpath` instead, for every tenant (or only the
+`--tenant=` one), without asking. Pass `--central` to keep migrating the central database too, `--no-migrate` to run
+no migration (e.g. when your deploy runs `tenants:migrate` itself). Apps without stancl and column mode are unchanged.
+
+Optional: set `ACCOUNTING_MIGRATIONS_AUTOLOAD=false` (config `accounting.migrations.autoload`) so the central
+`migrate` stops listing the package migrations as pending; see `docs/adoption.md` section 9. Central `acc_*` tables
+created by an earlier install are not used in connection tenancy with stancl; drop them after checking they are empty.
+
 ## From 5.0 to 5.1
 
 No breaking change to the PHP API. Steps, in this order (per tenant: `--tenant=` / `tenants:migrate`):

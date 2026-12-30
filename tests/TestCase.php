@@ -48,6 +48,12 @@ class TestCase extends BaseTestCase
         return in_array(env('ACCOUNTING_TEST_DB'), ['mysql', 'pgsql'], true) ? env('ACCOUNTING_TEST_DB') : 'sqlite';
     }
 
+    /** ACCOUNTING_TEST_PREFIX=es_ runs the suite with a connection table prefix (stancl / Financia style). */
+    public static function tablePrefix(): string
+    {
+        return (string) env('ACCOUNTING_TEST_PREFIX', '');
+    }
+
     protected static function testConnection(): array
     {
         $server = [
@@ -55,13 +61,13 @@ class TestCase extends BaseTestCase
             'database' => env('DB_DATABASE', 'testing'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
-            'prefix' => '',
+            'prefix' => self::tablePrefix(),
         ];
 
         return match (self::databaseDriver()) {
             'mysql' => $server + ['driver' => 'mysql', 'port' => env('DB_PORT', 3306), 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_unicode_ci', 'strict' => true, 'engine' => 'InnoDB'],
             'pgsql' => $server + ['driver' => 'pgsql', 'port' => env('DB_PORT', 5432), 'charset' => 'utf8', 'schema' => 'public', 'sslmode' => 'prefer'],
-            default => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true],
+            default => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => self::tablePrefix(), 'foreign_key_constraints' => true],
         };
     }
 

@@ -11,7 +11,11 @@ use ESolution\LaravelAccounting\Models\Service;
 use ESolution\LaravelAccounting\Models\ServiceAccount;
 use ESolution\LaravelAccounting\Models\TaxCode;
 use ESolution\LaravelAccounting\Tests\TestCase;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Foundation\Console\ClosureCommand;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 
 /** accounting:install (5.0 G4): one command, idempotent, connection and column tenancy. */
 class InstallCommandTest extends TestCase
@@ -155,5 +159,83 @@ class InstallCommandTest extends TestCase
         config(['accounting.subledger.install_backfill_limit' => 5000]);
         $this->artisan('accounting:install', $flags)->assertSuccessful();
         $this->assertSame(1, $items());
+    }
+
+    /** @var list<array<string, mixed>> options of every tenants:migrate call */
+    private array $tenantMigrations = [];
+
+    /** Stand-in for stancl's tenants:migrate: records the call and optionally migrates the test database as "the tenant". */
+    private function fakeStancl(bool $migrate): void
+    {
+        $this->registerTenant('t1');
+        $calls = &$this->tenantMigrations;
+        $this->app[Kernel::class]->registerCommand(new ClosureCommand('tenants:migrate {--path=*} {--realpath} {--force} {--tenants=*}', function () use (&$calls, $migrate) {
+            $calls[] = $this->options();
+            if ($migrate) {
+                $this->call('migrate', ['--path' => $this->option('path'), '--realpath' => true, '--force' => true]);
+            }
+        }));
+    }
+
+    private function hasAccountingTables(): bool
+    {
+        return Schema::hasTable('acc_accounts');
+    }
+
+    public function test_stancl_migrates_the_tenants_not_the_central_database(): void
+    {
+        $this->fakeStancl(migrate: false);
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--no-interaction' => true])
+            ->expectsOutputToContain('tenants:migrate');
+
+        $this->assertCount(1, $this->tenantMigrations);
+        $this->assertSame([], $this->tenantMigrations[0]['tenants'], 'every tenant');
+        $this->assertSame([realpath(__DIR__.'/../../database/migrations/accounting')], $this->tenantMigrations[0]['path']);
+        $this->assertTrue($this->tenantMigrations[0]['realpath']);
+        $this->assertFalse($this->hasAccountingTables(), 'central migrate skipped');
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--central' => true, '--no-interaction' => true]);
+        $this->assertCount(2, $this->tenantMigrations);
+        $this->assertTrue($this->hasAccountingTables(), '--central migrates the central database');
+    }
+
+    public function test_stancl_with_tenant_migrates_and_seeds_that_tenant(): void
+    {
+        $this->fakeStancl(migrate: true);
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--tenant' => 't1', '--no-interaction' => true])->assertSuccessful();
+
+        $this->assertSame(['t1'], $this->tenantMigrations[0]['tenants']);
+        $this->assertGreaterThan(0, Account::query()->count(), 'seeded in the tenant');
+    }
+
+    public function test_no_migrate_runs_no_migration(): void
+    {
+        $this->fakeStancl(migrate: true);
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--no-migrate' => true, '--no-interaction' => true]);
+
+        $this->assertSame([], $this->tenantMigrations);
+        $this->assertFalse($this->hasAccountingTables());
+    }
+
+    public function test_without_stancl_the_central_database_is_migrated(): void
+    {
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--no-interaction' => true])->assertSuccessful();
+
+        $this->assertTrue($this->hasAccountingTables());
+        $this->assertContains(realpath(__DIR__.'/../../database/migrations/accounting'), array_map('realpath', $this->app['migrator']->paths()));
+    }
+
+    protected function withoutMigrationAutoload($app): void
+    {
+        $app['config']->set('accounting.migrations.autoload', false);
+    }
+
+    #[DefineEnvironment('withoutMigrationAutoload')]
+    public function test_migration_autoload_can_be_switched_off(): void
+    {
+        $this->assertNotContains(realpath(__DIR__.'/../../database/migrations/accounting'), array_map('realpath', $this->app['migrator']->paths()));
     }
 }

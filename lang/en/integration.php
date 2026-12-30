@@ -61,7 +61,7 @@ return [
         'choose_tenancy' => 'Tenancy mode',
         'env_hint' => 'Keep these choices in .env so they stay in effect:',
         'stancl' => 'Database per tenant (stancl/tenancy): run the accounting migrations in every tenant:',
-        'run_tenants_migrate' => 'Run tenants:migrate now?',
+        'tenants_migrate' => 'Database per tenant: running the accounting migrations in every tenant (tenants:migrate); the central database is skipped (use --central to migrate it too).',
         'column_needs_tenant' => 'Column mode: seed data (chart of accounts, account roles, tax codes) is per tenant. Run for every tenant:',
         'legacy_coa' => 'A 4.x chart of accounts was found; the template was not installed. See UPGRADE.md (accounting:coa:migrate).',
         'permissions_synced' => 'Permissions synced with authentication:sync-permissions.',

@@ -61,7 +61,7 @@ return [
         'choose_tenancy' => 'Mode tenancy',
         'env_hint' => 'Simpan pilihan ini di .env agar dipakai seterusnya:',
         'stancl' => 'Database per tenant (stancl/tenancy): jalankan migrasi akuntansi di setiap tenant:',
-        'run_tenants_migrate' => 'Jalankan tenants:migrate sekarang?',
+        'tenants_migrate' => 'Database per tenant: menjalankan migrasi akuntansi di setiap tenant (tenants:migrate); database pusat dilewati (pakai --central untuk ikut memigrasi).',
         'column_needs_tenant' => 'Mode column: data awal (bagan akun, peran akun, kode pajak) diisi per tenant. Jalankan untuk setiap tenant:',
         'legacy_coa' => 'Bagan akun 4.x terdeteksi; template tidak dipasang. Lihat UPGRADE.md (accounting:coa:migrate).',
         'permissions_synced' => 'Hak akses disinkronkan lewat authentication:sync-permissions.',
