@@ -15,7 +15,9 @@ Gap inventory S3. Financia's `budget` / `budget_detail` (fiscal year x account x
 Actuals per account: a line with a project / cost centre gets the actuals of exactly those dimensions; the account's
 line without dimensions gets the rest (account total minus the dimensioned actuals). Without such a line, the rest is
 shown as an extra row with `is_remainder: true` and a zero budget. Every account's rows therefore add up to its ledger
-movement and the report totals equal the profit or loss.
+movement and the report totals equal the profit or loss. Dimensioned lines of one account must therefore not overlap:
+(P1, C1) next to (P1, no cost centre), or (P1, -) next to (-, C1), is refused with 422 `lines.N` (`budgets.errors.overlap`);
+use disjoint combinations and the line without dimensions for the rest.
 
 ## Lifecycle
 

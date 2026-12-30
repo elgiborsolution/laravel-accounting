@@ -421,7 +421,9 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
   per account (x project / cost centre), copy from a budget or prior-year actuals, CSV, Laporan Anggaran vs Realisasi.
 - [docs/fx.md](docs/fx.md): `Accounting::exchangeRates()->rateFor($currency, $date, $source)` (tax lines: `kmk_pajak`),
   `accounting:fx-revalue --period=YYYY-MM` (monetary accounts to the closing rate, role
-  `laba_rugi_selisih_kurs_belum_direalisasi`, reversed on the first day of the next month), `Accounting::fx()->settlementLines()`
+  `laba_rugi_selisih_kurs_belum_direalisasi`, reversed on the first day of the next month; one pair per month x entity x
+  branch, `source_id` `YYYY-MM|entity|branch`; `Accounting::fx()->revalue('YYYY-MM', ['entity_id'?, 'branch_id'?, 'source'?,
+  'dry_run'?, 'redo'?])`), `Accounting::fx()->settlementLines()`
   (role `laba_rugi_selisih_kurs_direalisasi`).
 
 ### Chart of accounts and tax

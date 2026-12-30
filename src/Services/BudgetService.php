@@ -409,6 +409,7 @@ class BudgetService
         $errors = [];
         $rows = [];
         $seen = [];
+        $dimensioned = [];
         foreach ($lines as $index => $line) {
             $at = "lines.{$index}";
             if (! is_array($line)) {
@@ -437,6 +438,18 @@ class BudgetService
                 continue;
             }
             $seen[$key] = true;
+            // Dimensioned lines of one account must not overlap ((P1, C1) vs (P1, -)): the report would count the same
+            // actuals on both rows. Only the line without any dimension takes the remainder.
+            if ($project !== null || $costCenter !== null) {
+                foreach ($dimensioned[$account->id] ?? [] as [$p, $c]) {
+                    if (($p === null || $project === null || $p === $project) && ($c === null || $costCenter === null || $c === $costCenter)) {
+                        $errors[$at][] = Trans::get('budgets.errors.overlap', ['code' => $account->code]);
+
+                        continue 2;
+                    }
+                }
+                $dimensioned[$account->id][] = [$project, $costCenter];
+            }
             foreach ($amounts as $period => $amount) {
                 $rows[] = ['account_id' => (string) $account->id, 'period' => $period, 'project_id' => $project, 'cost_center_id' => $costCenter, 'amount' => $amount];
             }
