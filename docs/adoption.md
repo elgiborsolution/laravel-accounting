@@ -168,3 +168,42 @@ php artisan accounting:close-year 2025
 Financia's `perusahaan_id` and `cabang_id` become `entity_id` and `branch_id`, and `project_id` stays a line dimension,
 so statements can be filtered by company, branch and project. Unbalanced Financia journals in the report are data
 errors in the old system: fix them there (or post a correcting journal in the package) before closing the month.
+
+## 9. DB-per-tenant (stancl)
+
+Aplikasi dengan satu database per tenant (stancl/tenancy, mis. Financia) memasang tabel `acc_*` di **setiap database
+tenant**, tidak di database pusat (apps with one database per tenant install the `acc_*` tables in every tenant
+database, never in the central one).
+
+**Hak akses database (MySQL).** `database_guards` membuat trigger di setiap database tenant. User database tenant
+perlu hak `TRIGGER`; pada MySQL dengan binary logging aktif juga `SUPER`, atau server diset
+`log_bin_trust_function_creators=1` (tanpa itu `CREATE TRIGGER` gagal dengan error 1419). Periksa dengan
+`php artisan accounting:doctor --tenant=<id>` (cek `guards`).
+
+**Langkah pasang per tenant (per-tenant install):**
+
+```bash
+# config/accounting.php (atau .env): jangan daftarkan migrasi paket di jalur migrate pusat
+ACCOUNTING_MIGRATIONS_AUTOLOAD=false
+
+# migrasi di semua tenant (tenants:migrate dengan jalur migrasi paket), lalu isi data awal per tenant
+php artisan accounting:install --tenancy=connection --tenants --no-interaction
+php artisan accounting:install --tenancy=connection --tenant=<id> --no-interaction   # ulangi per tenant
+```
+
+- Sejak 5.1.2, bila stancl terdeteksi `accounting:install` menjalankan `tenants:migrate
+  --path=vendor/elgibor-solution/laravel-accounting/database/migrations/accounting --realpath` dengan `--tenants`
+  (semua tenant) atau `--tenant=` (hanya tenant itu), atau setelah konfirmasi bila interaktif (`--no-interaction`
+  tanpa opsi itu hanya mencetak perintahnya); gagal = exit 1. `migrate` pusat **tidak** dijalankan (`--central` ikut
+  memigrasi pusat, `--no-migrate` melewati semua migrasi), dan tanpa `--tenant=` doctor dilewati: jalankan
+  `accounting:doctor --tenant=<id>`.
+- Alternatif tanpa `accounting:install`: `php artisan tenants:migrate --path=vendor/elgibor-solution/laravel-accounting/database/migrations/accounting --realpath`,
+  atau salin migrasinya ke folder migrasi tenant (`php artisan vendor:publish --tag=accounting-migrations`, lalu pindahkan
+  `database/migrations/accounting/*` ke `database/migrations/tenant/`) agar ikut `tenants:migrate` biasa.
+- Dengan `accounting.migrations.autoload=true` (bawaan, kompatibel mundur) `php artisan migrate` pusat tetap
+  menampilkan migrasi `acc_*` sebagai pending; jangan jalankan di pusat, atau set `false`.
+
+**Prefix tabel koneksi (connection table prefix).** Prefix koneksi database (mis. `'prefix' => 'es_'` di
+`config/database.php`, gaya Financia) didukung sejak 5.1.2: tabel menjadi `es_acc_*` dan semua query, termasuk SQL
+mentah, laporan, doctor dan trigger, memakai prefix itu. CI menjalankan seluruh suite dengan prefix `es_` di SQLite,
+MySQL dan PostgreSQL.

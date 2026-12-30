@@ -166,9 +166,11 @@ class SubledgerReportService
 
         $headers = (new JournalEntry)->getTable();
         $lines = (new JournalEntryDetail)->getTable();
-        $ledger = OpenItemService::withoutExcludedSources(JournalEntryDetail::query()->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id'), $headers)
+        $query = JournalEntryDetail::query();
+        $col = fn (string $column) => $query->getGrammar()->wrap($lines.'.'.$column); // applies the connection prefix
+        $ledger = OpenItemService::withoutExcludedSources($query->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id'), $headers)
             ->whereIn($headers.'.status', JournalStatus::ledgerValues())->whereIn($lines.'.account_id', array_keys($accounts))
-            ->groupBy($lines.'.account_id')->selectRaw("{$lines}.account_id as account_id, SUM({$lines}.debit) as debit, SUM({$lines}.credit) as credit")
+            ->groupBy($lines.'.account_id')->selectRaw("{$col('account_id')} as account_id, SUM({$col('debit')}) as debit, SUM({$col('credit')}) as credit")
             ->toBase()->get()->keyBy('account_id');
 
         $out = [];
@@ -208,7 +210,8 @@ class SubledgerReportService
             ->where(fn ($q) => $q->where($table.'.open_amount', '<>', 0)->orWhereIn($table.'.id', $changed('debit_item_id'))->orWhereIn($table.'.id', $changed('credit_item_id')))
             ->leftJoinSub($active('debit_item_id'), 'alloc_d', 'alloc_d.item_id', '=', $table.'.id')
             ->leftJoinSub($active('credit_item_id'), 'alloc_c', 'alloc_c.item_id', '=', $table.'.id')
-            ->select($table.'.*')->selectRaw('alloc_d.allocated as allocated_debit, alloc_c.allocated as allocated_credit')
+            // Not selectRaw: the grammar prefixes the subquery aliases too (connection table prefix).
+            ->select($table.'.*', 'alloc_d.allocated as allocated_debit', 'alloc_c.allocated as allocated_credit')
             ->orderBy($table.'.trx_date')->orderBy($table.'.id');
 
         foreach ($items->lazy(1000) as $item) {

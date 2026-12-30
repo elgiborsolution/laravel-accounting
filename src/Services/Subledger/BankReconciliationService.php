@@ -466,10 +466,12 @@ class BankReconciliationService
     {
         $headers = (new JournalEntry)->getTable();
         $lines = (new JournalEntryDetail)->getTable();
-        $row = JournalEntryDetail::query()->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
+        $query = JournalEntryDetail::query();
+        $col = fn (string $column) => $query->getGrammar()->wrap($lines.'.'.$column); // applies the connection prefix
+        $row = $query->join($headers, $headers.'.id', '=', $lines.'.journal_entry_id')
             ->where($lines.'.account_id', $session->account_id)->whereIn($headers.'.status', JournalStatus::ledgerValues())
             ->where($headers.'.trx_date', '<', $session->period_end->copy()->addDay()->toDateString())
-            ->selectRaw("SUM({$lines}.debit) as debit, SUM({$lines}.credit) as credit")->toBase()->first();
+            ->selectRaw("SUM({$col('debit')}) as debit, SUM({$col('credit')}) as credit")->toBase()->first();
 
         return Money::sub(Money::of($row->debit ?? 0), Money::of($row->credit ?? 0));
     }
