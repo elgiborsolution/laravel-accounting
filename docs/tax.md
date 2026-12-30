@@ -6,10 +6,10 @@ Bahasa Indonesia first, English summary in each section. Source of truth: the co
 
 Paket ini adalah **penyusun (preparer)** data pajak: menghitung, menjurnal, dan menyimpan data faktur/bupot. Nomor
 faktur (NSFP) dan nomor bupot diterbitkan DJP/Coretax, **disimpan, tidak pernah dibuat** oleh paket. Ekspor XML
-Coretax menyusul di 5.1; datanya (§4 referensi) sudah tersimpan di `acc_journal_tax_lines`.
+Coretax (e-Faktur keluaran, BPPU, BP21, BPMP) tersedia sejak 5.1: [coretax.md](coretax.md).
 
 *The package prepares tax data: it computes, posts and stores faktur/bupot data. Faktur (NSFP) and bupot numbers come
-from DJP/Coretax and are stored, never generated. Coretax XML export is 5.1; the fields it needs are stored already.*
+from DJP/Coretax and are stored, never generated. Coretax XML export (5.1): [coretax.md](coretax.md).*
 
 ## Konsep / Concepts
 

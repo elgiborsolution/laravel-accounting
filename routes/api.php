@@ -4,6 +4,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AccountCategoryController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AccountRoleController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
@@ -110,6 +111,10 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('fiscal-reconciliation', [TaxReportController::class, 'fiscalReconciliation'])->name($name('tax.reports.fiscal-reconciliation'));
         Route::get('calendar', [TaxReportController::class, 'calendar'])->name($name('tax.reports.calendar'));
     });
+
+    // Coretax import XML (5.1 G5d): e-Faktur keluaran, e-Bupot BPPU / BP21 / BPMP
+    Route::get($prefix.'tax/exports/coretax/{form}', [CoretaxExportController::class, 'show'])->name($name('tax.exports.coretax'))
+        ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.
