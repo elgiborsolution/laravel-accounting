@@ -14,7 +14,6 @@ use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\Csv;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
-use ElgiborSolution\Support\Tenancy\TenantResolver;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -381,13 +380,8 @@ class OpenItemService
     protected function openDate(Carbon $date): Carbon
     {
         $date = $date->copy()->startOfDay();
-        if (! $this->watchingPeriods) {
-            $this->watchingPeriods = true;
-            FiscalPeriod::saved(fn () => $this->closedMonths = []); // close/reopen in this process drops the memo
-        }
-        $connection = $this->connection();
-        $key = $connection.'|'.DB::connection($connection)->getDatabaseName().'|'.app(TenantResolver::class)->current();
-        $closed = $this->closedMonths[$key] ??= FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month'])
+        // Queried every time (manual actions only): a memo on this singleton goes stale in queue/Octane workers.
+        $closed = FiscalPeriod::query()->where('is_closed', true)->get(['year', 'month'])
             ->mapWithKeys(fn ($p) => [sprintf('%04d-%02d', $p->year, $p->month) => true])->all();
         while (isset($closed[$date->format('Y-m')])) {
             $date = $date->addMonthNoOverflow()->startOfMonth();
@@ -395,11 +389,6 @@ class OpenItemService
 
         return $date;
     }
-
-    /** @var array<string, array<string, bool>> closed months per connection|database|tenant */
-    protected array $closedMonths = [];
-
-    protected bool $watchingPeriods = false;
 
     protected function applyMeta(OpenItem $item, array $meta): OpenItem
     {
