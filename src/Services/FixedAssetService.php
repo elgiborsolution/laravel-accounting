@@ -6,8 +6,8 @@ use Closure;
 use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Enums\FiscalGroup;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
-use ESolution\LaravelAccounting\Events\JournalReversed;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\StructureLockedException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\FixedAsset;
@@ -18,6 +18,7 @@ use ESolution\LaravelAccounting\Support\FixedAssets\DepreciationCalculator;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -70,6 +71,14 @@ class FixedAssetService
 
         $category ??= new FixedAssetCategory(['method' => 'straight_line', 'fiscal_method' => 'straight_line']);
         $category->fill($data);
+        if ($category->fiscal_group === FiscalGroup::TANAH && ! isset($data['method'])) {
+            $category->method = 'none';
+        }
+        // Accounts already holding cost / accumulated depreciation of posted assets must not move under them.
+        if ($category->exists && $category->isDirty(['asset_account_id', 'accumulated_account_id'])
+            && $category->assets()->where(fn (Builder $q) => $q->where('status', FixedAsset::STATUS_DISPOSED)->orWhereHas('depreciations'))->exists()) {
+            throw new StructureLockedException(Trans::get('fixed_assets.errors.category_accounts_locked'));
+        }
         $this->assertDepreciationTerms($category->method, $category->useful_life_months, $category->fiscal_group, $category->fiscal_method, null);
         foreach (['asset_account_id' => 'asset', 'accumulated_account_id' => 'asset', 'expense_account_id' => 'expense'] as $field => $element) {
             $account = $category->{$field} ? Account::query()->find($category->{$field}) : null;
@@ -129,6 +138,9 @@ class FixedAssetService
                 ]);
             }
             $asset->fill($data);
+            if ($asset->fiscal_group === FiscalGroup::TANAH && ! isset($data['method'])) {
+                $asset->method = 'none';
+            }
 
             if (Money::cmp(Money::of($asset->residual_value), Money::of($asset->cost)) >= 0) {
                 throw ValidationException::withMessages(['residual_value' => [Trans::get('fixed_assets.validation.residual')]]);
@@ -156,6 +168,9 @@ class FixedAssetService
 
     protected function assertDepreciationTerms(string $method, ?int $life, FiscalGroup $group, string $fiscalMethod, ?int $fiscalLife): void
     {
+        if ($group === FiscalGroup::TANAH && $method !== 'none') {
+            throw ValidationException::withMessages(['method' => [Trans::get('fixed_assets.validation.land_method')]]);
+        }
         if ($method !== 'none' && ! $life) {
             throw ValidationException::withMessages(['useful_life_months' => [Trans::get('fixed_assets.validation.life_required')]]);
         }
@@ -175,7 +190,7 @@ class FixedAssetService
         $probe = (clone $asset)->fill(array_intersect_key($data, array_flip(FixedAsset::LOCKED_FIELDS)));
         $changed = array_keys(array_intersect_key($probe->getDirty(), array_flip(FixedAsset::LOCKED_FIELDS)));
         if ($changed !== []) {
-            throw ValidationException::withMessages([$changed[0] => [Trans::get('fixed_assets.validation.locked')]]);
+            throw new StructureLockedException(Trans::get('fixed_assets.errors.locked', ['field' => $changed[0]]));
         }
     }
 
@@ -265,51 +280,66 @@ class FixedAssetService
             throw new PeriodLockedException;
         }
 
-        return DB::connection((new FixedAsset)->getConnectionName())->transaction(function () use ($period, $end, $options, $dryRun) {
-            $query = FixedAsset::query()->with('category')->where('status', FixedAsset::STATUS_ACTIVE)
-                ->whereDate('acquisition_date', '<=', $end->toDateString())
-                ->whereDoesntHave('depreciations', fn (Builder $q) => $q->where('period', $period))
-                ->orderBy('code');
-            $this->filter($query, $options);
-            $assets = $dryRun ? $query->get() : $query->lockForUpdate()->get();
+        try {
+            return DB::connection((new FixedAsset)->getConnectionName())->transaction(fn () => $this->runPeriod($period, $end, $options, $dryRun));
+        } catch (UniqueConstraintViolationException) {
+            // Safety net: a concurrent run of the same period got there first (normally serialized by the period lock).
+            throw new StructureLockedException(Trans::get('fixed_assets.errors.concurrent_run', ['period' => $period]));
+        }
+    }
 
-            $rows = [];
-            foreach ($assets as $asset) {
-                $amount = $this->inOpening($asset, $period) ? '0.00' : ($this->commercialSchedule($asset)[$period] ?? '0.00');
-                if (Money::isZero($amount)) {
-                    continue;
-                }
-                $rows[] = [
-                    'asset' => $asset,
-                    'amount' => $amount,
-                    'expense_account_id' => $this->account($asset, 'expense'),
-                    'accumulated_account_id' => $this->account($asset, 'accumulated'),
-                ];
+    protected function runPeriod(string $period, Carbon $end, array $options, bool $dryRun): array
+    {
+        if (! $dryRun) {
+            // Period row lock: a second run of the same month waits, then sees the first run's rows and posts nothing.
+            app(FiscalPeriodService::class)->ensureForJournalDate($end);
+            if (FiscalPeriod::query()->where('year', $end->year)->where('month', $end->month)->lockForUpdate()->first()?->is_closed) {
+                throw new PeriodLockedException;
             }
+        }
+        $query = FixedAsset::query()->with('category')->where('status', FixedAsset::STATUS_ACTIVE)
+            ->whereDate('acquisition_date', '<=', $end->toDateString())
+            ->whereDoesntHave('depreciations', fn (Builder $q) => $q->where('period', $period))
+            ->orderBy('code');
+        $this->filter($query, $options);
+        $assets = $dryRun ? $query->get() : $query->lockForUpdate()->get();
 
-            $journals = [];
-            if (! $dryRun) {
-                foreach (collect($rows)->groupBy(fn (array $r) => $r['asset']->entity_id.'|'.$r['asset']->branch_id) as $group) {
-                    $journals[] = $this->postDepreciation($period, $end, $group->all());
-                }
+        $rows = [];
+        foreach ($assets as $asset) {
+            $amount = $this->inOpening($asset, $period) ? '0.00' : ($this->commercialSchedule($asset)[$period] ?? '0.00');
+            if (Money::isZero($amount)) {
+                continue;
             }
-
-            return [
-                'period' => $period,
-                'dry_run' => $dryRun,
-                'total' => Money::sum(array_column($rows, 'amount')),
-                'journals' => array_map(fn (JournalEntry $j) => ['id' => (string) $j->id, 'journal_no' => (string) $j->journal_no], $journals),
-                'rows' => array_map(fn (array $r) => [
-                    'asset_id' => (string) $r['asset']->id,
-                    'code' => $r['asset']->code,
-                    'name' => $r['asset']->name,
-                    'kind' => $r['asset']->fiscal_group->intangible() ? 'amortisation' : 'depreciation',
-                    'amount' => $r['amount'],
-                    'expense_account_id' => $r['expense_account_id'],
-                    'accumulated_account_id' => $r['accumulated_account_id'],
-                ], $rows),
+            $rows[] = [
+                'asset' => $asset,
+                'amount' => $amount,
+                'expense_account_id' => $this->account($asset, 'expense'),
+                'accumulated_account_id' => $this->account($asset, 'accumulated'),
             ];
-        });
+        }
+
+        $journals = [];
+        if (! $dryRun) {
+            foreach (collect($rows)->groupBy(fn (array $r) => $r['asset']->entity_id.'|'.$r['asset']->branch_id) as $group) {
+                $journals[] = $this->postDepreciation($period, $end, $group->all());
+            }
+        }
+
+        return [
+            'period' => $period,
+            'dry_run' => $dryRun,
+            'total' => Money::sum(array_column($rows, 'amount')),
+            'journals' => array_map(fn (JournalEntry $j) => ['id' => (string) $j->id, 'journal_no' => (string) $j->journal_no], $journals),
+            'rows' => array_map(fn (array $r) => [
+                'asset_id' => (string) $r['asset']->id,
+                'code' => $r['asset']->code,
+                'name' => $r['asset']->name,
+                'kind' => $r['asset']->fiscal_group->intangible() ? 'amortisation' : 'depreciation',
+                'amount' => $r['amount'],
+                'expense_account_id' => $r['expense_account_id'],
+                'accumulated_account_id' => $r['accumulated_account_id'],
+            ], $rows),
+        ];
     }
 
     /** @param  list<array{asset: FixedAsset, amount: string, expense_account_id: string, accumulated_account_id: string}>  $rows */
@@ -338,7 +368,11 @@ class FixedAssetService
         ], fn ($v) => $v !== null));
 
         foreach ($rows as $row) {
-            FixedAssetDepreciation::create(['fixed_asset_id' => $row['asset']->id, 'period' => $period, 'amount' => $row['amount'], 'journal_entry_id' => $journal->id]);
+            FixedAssetDepreciation::create([
+                'fixed_asset_id' => $row['asset']->id, 'period' => $period, 'amount' => $row['amount'], 'journal_entry_id' => $journal->id,
+                'expense_account_id' => $row['expense_account_id'], 'accumulated_account_id' => $row['accumulated_account_id'],
+            ]);
+            $this->fixAccounts($row['asset'], $row['accumulated_account_id']);
         }
 
         return $journal;
@@ -390,12 +424,26 @@ class FixedAssetService
 
             $cost = Money::of($asset->cost);
             $accumulated = $this->commercialAccumulated($asset, $this->previousPeriod($period));
+            // Debit back each account that holds the depreciation: the one stored on every posted row, the asset's for the opening part.
+            $byAccount = [];
+            foreach ($asset->depreciations as $row) {
+                $byAccount[$row->accumulated_account_id] = Money::add($byAccount[$row->accumulated_account_id] ?? '0', Money::of($row->amount));
+            }
+            $opening = Money::sub($accumulated, Money::sum($byAccount));
+            if (Money::cmp($opening, '0') > 0) {
+                $account = $this->account($asset, 'accumulated');
+                $byAccount[$account] = Money::add($byAccount[$account] ?? '0', $opening);
+            }
             $book = Money::sub($cost, $accumulated);
             $result = Money::sub($proceeds, $book);
             $context = $this->context($asset);
             $description = Trans::persisted('fixed_assets.journal.disposal_'.$data['type'], ['code' => $asset->code, 'name' => $asset->name]);
+            $accumulatedLines = [];
+            foreach ($byAccount as $account => $amount) {
+                $accumulatedLines[] = ['account_id' => (string) $account, 'type' => 'D', 'amount' => $amount];
+            }
             $details = array_values(array_filter([
-                Money::cmp($accumulated, '0') > 0 ? ['account_id' => $this->account($asset, 'accumulated'), 'type' => 'D', 'amount' => $accumulated] : null,
+                ...$accumulatedLines,
                 Money::cmp($proceeds, '0') > 0 ? ['account_id' => $data['proceeds_account_id'], 'type' => 'D', 'amount' => $proceeds] : null,
                 Money::cmp($result, '0') < 0 ? ['account_id' => $this->roles->resolveOrFail('rugi_pelepasan_aset_tetap', $context), 'type' => 'D', 'amount' => Money::sub('0', $result)] : null,
                 ['account_id' => $this->account($asset, 'asset'), 'type' => 'K', 'amount' => $cost],
@@ -415,6 +463,7 @@ class FixedAssetService
             ], fn ($v) => $v !== null));
 
             $asset->forceFill([
+                'asset_account_id' => $asset->asset_account_id ?? $this->account($asset, 'asset'),
                 'status' => FixedAsset::STATUS_DISPOSED, 'disposed_at' => $date, 'disposal_type' => $data['type'],
                 'disposal_proceeds' => $proceeds, 'disposal_journal_id' => $journal->id,
             ])->save();
@@ -423,11 +472,18 @@ class FixedAssetService
         });
     }
 
-    /** JournalReversed listener: a reversed depreciation journal frees its periods; a reversed disposal reactivates the asset. */
-    public function journalReversed(JournalReversed $event): void
+    /**
+     * Called inside the reversal transaction when a journal becomes `reversed`: a reversed depreciation journal frees
+     * its periods (refused with 409 while one of its assets is disposed: reverse the disposal first); a reversed
+     * disposal reactivates the asset.
+     */
+    public function journalReversed(JournalEntry $journal): void
     {
-        $journal = $event->original;
         if ($journal->source_type === self::DEPRECIATION_SOURCE) {
+            $rows = FixedAssetDepreciation::query()->with('asset')->where('journal_entry_id', $journal->id)->get();
+            if ($disposed = $rows->first(fn (FixedAssetDepreciation $r) => $r->asset->status !== FixedAsset::STATUS_ACTIVE)) {
+                throw new StructureLockedException(Trans::get('fixed_assets.errors.reverse_disposed', ['code' => $disposed->asset->code]));
+            }
             FixedAssetDepreciation::query()->where('journal_entry_id', $journal->id)->delete();
         } elseif ($journal->source_type === self::DISPOSAL_SOURCE) {
             FixedAsset::query()->where('disposal_journal_id', $journal->id)->get()->each(fn (FixedAsset $asset) => $asset->forceFill([
@@ -572,9 +628,20 @@ class FixedAssetService
     /** Account for 'asset' | 'accumulated' | 'expense': the category's, else the (entity/branch-scoped) account role. */
     protected function account(FixedAsset $asset, string $kind): string
     {
-        $own = $asset->category->{$kind.'_account_id'};
+        $own = ($kind === 'expense' ? null : $asset->{$kind.'_account_id'}) ?: $asset->category->{$kind.'_account_id'};
 
         return $own ? (string) $own : $this->roles->resolveOrFail(self::ROLES[$kind][$asset->fiscal_group->intangible() ? 1 : 0], $this->context($asset));
+    }
+
+    /** Fix the asset and accumulated accounts on the asset at its first posting (kept for later postings and the disposal). */
+    protected function fixAccounts(FixedAsset $asset, ?string $accumulated): void
+    {
+        if ($asset->asset_account_id === null || $asset->accumulated_account_id === null) {
+            $asset->forceFill([
+                'asset_account_id' => $asset->asset_account_id ?? $this->account($asset, 'asset'),
+                'accumulated_account_id' => $asset->accumulated_account_id ?? $accumulated ?? $this->account($asset, 'accumulated'),
+            ])->save();
+        }
     }
 
     protected function context(FixedAsset $asset): array

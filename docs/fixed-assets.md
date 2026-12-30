@@ -15,8 +15,9 @@ Tetap, PSAK 238 Aset Takberwujud); fiscal depreciation follows UU PPh Pasal 11 /
 
 Every table has `tenant_id` (column tenancy, `tenant_id` = `''` in connection mode) and lives on the transaction
 connection with the journals. Categories and assets are audited (`acc_audit_logs`). Once an asset has a posted
-depreciation or is disposed, its acquisition and depreciation fields are locked (422); only code, name and
-description change. An asset that was never depreciated can be deleted; a category only without assets.
+depreciation or is disposed, its acquisition and depreciation fields are locked (409 `ACCOUNTING_STRUCTURE_LOCKED`);
+only code, name and description change. A change in estimate (useful life / residual, PSAK 216) after posting is not
+supported yet: reverse the postings first, or dispose and re-register. An asset that was never depreciated can be deleted; a category only without assets.
 
 ## Accounts and roles
 
@@ -29,6 +30,11 @@ Each posting takes the account from the category, or from the account role when 
 | Accumulated | `akumulasi_penyusutan` | `akumulasi_amortisasi` (new in 5.1) |
 | Expense | `beban_penyusutan` | `beban_amortisasi` |
 | Disposal gain / loss | `laba_pelepasan_aset_tetap` / `rugi_pelepasan_aset_tetap` | same |
+
+At the first posting the asset and accumulated accounts are stored on the asset, and every depreciation row stores
+the expense and accumulated account it posted to; later postings and the disposal use these stored accounts, so a
+later role re-mapping never splits an asset's balances. A category's asset / accumulated accounts cannot change
+(409) while any of its assets has a posting or is disposed; the expense account may change (future postings only).
 
 The two new roles are optional (not required: the doctor does not flag them) and map to template accounts 1205 Aset
 Takberwujud and 1206 Akumulasi Amortisasi Aset Takberwujud in every template. Existing 5.0 ledgers get them with
@@ -77,14 +83,15 @@ Official text: <https://jdih.kemenkeu.go.id/dok/pmk-72-tahun-2023/overview>,
   round(base x m / life) - round(base x (m-1) / life), so the parts add up to the base exactly.
 - **declining_balance**: as the fiscal rule above, on cost with the residual as a floor. Default annual rate =
   2 x 12 / life months (double declining); `declining_rate` (annual %) overrides it on the category or asset.
-- **none**: not depreciated (land, assets under construction).
+- **none**: not depreciated (assets under construction; land always: fiscal group `tanah` forces `none`, another
+  method is refused).
 
 Fiscal year boundaries follow `accounting.fiscal.start_month`.
 
 Commercial start (`accounting.fixed_assets.commercial_convention`, env `ACCOUNTING_FIXED_ASSETS_CONVENTION`):
 `full_month` (default; the acquisition month, same as the fiscal rule), `next_month`, `mid_month` (acquired on day
-1-15: that month, else the next). Fiscal always starts in the acquisition month. No commercial depreciation in the
-month of disposal.
+1-15: that month, else the next). The convention applies to the first month only: there is never commercial
+depreciation in the month of disposal, whatever the convention. Fiscal always starts in the acquisition month.
 
 Worked example (tests `FixedAssetsTest`), cost Rp100.000.000 acquired April 2026, fiscal saldo menurun kelompok 1:
 2026 37.500.000 (100 jt x 50% x 9/12), 2027 31.250.000, 2028 15.625.000, 2029 7.812.500, 2030 976.562,50 + the
@@ -112,9 +119,13 @@ php artisan accounting:depreciate --period=2026-03 [--entity=] [--branch=] [--te
   period posts nothing. The journal's idempotency key is `fixed-assets:depreciation:{period}:{hash of entity, branch,
   assets}` (`:v2`... after a reversal).
 - Refuses a closed period (409 `ACCOUNTING_PERIOD_LOCKED`); a soft-closed period needs
-  `Accounting.Periods.PostSoftClosed`. The run is one transaction with the assets row-locked.
+  `Accounting.Periods.PostSoftClosed`. The run is one transaction holding the period row lock and the asset row
+  locks: a concurrent second run of the same month waits and then posts nothing (a residual unique-key race answers
+  409, never a 500).
 - Months can be posted in any order: each amount comes from the deterministic schedule.
-- Reversing a depreciation journal (`POST journals/{id}/reverse`) deletes its rows, so the period can be run again.
+- Reversing a depreciation journal (`POST journals/{id}/reverse`) deletes its rows (inside the reversal
+  transaction), so the period can be run again. It is refused (409, nothing changes) while one of its assets is
+  disposed: reverse the disposal first.
 - `opening_period` (`YYYY-MM`) adopts an asset mid-life: months up to it are never posted and count as already
   depreciated (they must be in the opening balance, accumulated per the same schedule).
 
@@ -125,7 +136,7 @@ php artisan accounting:depreciate --period=2026-03 [--entity=] [--branch=] [--te
 
 | Line | Amount |
 |---|---|
-| Dr accumulated | accumulated depreciation (posted + opening) |
+| Dr accumulated | accumulated depreciation, per stored account (posted rows; opening part on the asset's account) |
 | Dr proceeds account (cash, bank, receivable) | proceeds (`sale`; `write_off` = 0) |
 | Dr `rugi_pelepasan_aset_tetap` | book value - proceeds, when positive |
 | Cr asset | cost |

@@ -390,9 +390,21 @@
             },
             "FixedAsset": {
                 "properties": {
+                    "accumulated_account_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "acquisition_date": {
                         "format": "date-time",
                         "type": "string"
+                    },
+                    "asset_account_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "branch_id": {
                         "type": [
@@ -529,6 +541,8 @@
                     "disposal_type",
                     "disposal_proceeds",
                     "disposal_journal_id",
+                    "asset_account_id",
+                    "accumulated_account_id",
                     "created_at",
                     "updated_at"
                 ],

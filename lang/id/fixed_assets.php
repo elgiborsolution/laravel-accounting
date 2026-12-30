@@ -40,7 +40,7 @@ return [
         'fiscal_life' => 'Masa manfaat fiskal yang lebih panjang hanya untuk bangunan permanen atau harta tak berwujud kelompok 4, metode garis lurus, dan harus lebih dari :months bulan.',
         'residual' => 'Nilai residu harus lebih kecil dari harga perolehan.',
         'opening_period' => 'Periode saldo awal tidak boleh sebelum bulan perolehan.',
-        'locked' => 'Aset sudah disusutkan atau dilepas: data perolehan dan penyusutan tidak dapat diubah.',
+        'land_method' => 'Tanah tidak disusutkan: metode komersial harus none (tidak disusutkan).',
         'account_type' => 'Akun harus akun :type yang dapat diposting.',
         'category_in_use' => 'Kategori masih dipakai oleh aset.',
         'asset_in_use' => 'Aset yang sudah disusutkan atau dilepas tidak dapat dihapus.',
@@ -49,6 +49,12 @@ return [
         'posted_after_disposal' => 'Penyusutan periode :period sudah diposting: batalkan dulu jurnal penyusutan setelah tanggal pelepasan.',
         'depreciation_missing' => 'Penyusutan periode :period belum diposting: jalankan penyusutan sampai bulan sebelum pelepasan.',
         'proceeds_account' => 'Akun penerimaan wajib diisi bila ada hasil penjualan.',
+    ],
+    'errors' => [
+        'locked' => 'Aset sudah disusutkan atau dilepas: :field tidak dapat diubah (perubahan estimasi masa manfaat belum didukung).',
+        'category_accounts_locked' => 'Akun aset dan akumulasi kategori tidak dapat diubah selama ada aset kategori ini yang sudah disusutkan atau dilepas.',
+        'concurrent_run' => 'Penyusutan periode :period sedang dijalankan proses lain; coba lagi.',
+        'reverse_disposed' => 'Aset :code sudah dilepas: batalkan dulu jurnal pelepasannya sebelum membatalkan jurnal penyusutan.',
     ],
     'command' => [
         'dry_run' => 'Simulasi (tidak ada yang diposting).',

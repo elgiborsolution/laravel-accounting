@@ -12,13 +12,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $fixed_asset_id
  * @property string $period
  * @property string $amount
+ * @property string $expense_account_id
+ * @property string $accumulated_account_id
  * @property string $journal_entry_id
  */
 class FixedAssetDepreciation extends TransactionDataModel
 {
     protected string $baseTable = 'fixed_asset_depreciations';
 
-    protected $fillable = ['fixed_asset_id', 'period', 'amount', 'journal_entry_id'];
+    protected $fillable = ['fixed_asset_id', 'period', 'amount', 'expense_account_id', 'accumulated_account_id', 'journal_entry_id'];
 
     protected $casts = ['amount' => 'decimal:2'];
 

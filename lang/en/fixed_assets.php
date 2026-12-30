@@ -40,7 +40,7 @@ return [
         'fiscal_life' => 'A longer fiscal useful life is only allowed for permanent buildings or group 4 intangibles, straight-line, and must exceed :months months.',
         'residual' => 'The residual value must be less than the acquisition cost.',
         'opening_period' => 'The opening-balance period cannot be before the acquisition month.',
-        'locked' => 'The asset has been depreciated or disposed: acquisition and depreciation data cannot change.',
+        'land_method' => 'Land is not depreciated: the commercial method must be none.',
         'account_type' => 'The account must be a postable :type account.',
         'category_in_use' => 'The category is still used by assets.',
         'asset_in_use' => 'An asset that has been depreciated or disposed cannot be deleted.',
@@ -49,6 +49,12 @@ return [
         'posted_after_disposal' => 'Depreciation for :period is posted: reverse the depreciation journals after the disposal date first.',
         'depreciation_missing' => 'Depreciation for :period is not posted: run the depreciation up to the month before the disposal.',
         'proceeds_account' => 'The proceeds account is required when there are sale proceeds.',
+    ],
+    'errors' => [
+        'locked' => 'The asset has been depreciated or disposed: :field cannot change (a change in useful-life estimate is not supported yet).',
+        'category_accounts_locked' => 'The category asset and accumulated accounts cannot change while assets of this category are depreciated or disposed.',
+        'concurrent_run' => 'Depreciation for :period is being run by another process; try again.',
+        'reverse_disposed' => 'Asset :code is disposed: reverse its disposal journal before reversing the depreciation journal.',
     ],
     'command' => [
         'dry_run' => 'Dry run (nothing posted).',

@@ -62,6 +62,9 @@ return new class extends Migration
                 $table->string('disposal_type', 20)->nullable();                       // sale | write_off
                 $table->decimal('disposal_proceeds', 18, 2)->nullable();
                 $table->uuid('disposal_journal_id')->nullable();
+                // Accounts fixed at the first posting: later postings and the disposal use them, not the category's current ones.
+                $table->uuid('asset_account_id')->nullable();
+                $table->uuid('accumulated_account_id')->nullable();
                 $table->timestamps();
 
                 $table->unique(['tenant_id', 'code'], $prefix.'fixed_assets_tenant_code_unique');
@@ -77,6 +80,8 @@ return new class extends Migration
                 $table->uuid('fixed_asset_id');
                 $table->char('period', 7);                    // YYYY-MM
                 $table->decimal('amount', 18, 2);
+                $table->uuid('expense_account_id');
+                $table->uuid('accumulated_account_id');            // credited by this posting; debited back at disposal
                 $table->uuid('journal_entry_id');
                 $table->timestamps();
 

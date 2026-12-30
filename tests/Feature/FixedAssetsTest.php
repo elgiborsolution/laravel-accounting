@@ -6,6 +6,7 @@ use ElgiborSolution\Support\Tenancy\TenantResolver;
 use ESolution\LaravelAccounting\Database\Seeders\AccountingSeeder;
 use ESolution\LaravelAccounting\Enums\FiscalGroup;
 use ESolution\LaravelAccounting\Exceptions\PeriodLockedException;
+use ESolution\LaravelAccounting\Exceptions\StructureLockedException;
 use ESolution\LaravelAccounting\Facades\Accounting;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\FixedAsset;
@@ -254,17 +255,81 @@ class FixedAssetsTest extends TestCase
         $this->fa->depreciate('2026-01');
 
         $this->fa->saveAsset(['name' => 'Mobil Box L300'], $car);
-        $this->assertSame(1, AuditLog::query()->where('auditable_id', $car->id)->where('event', 'updated')->count());
+        // accounts fixed at the first posting + the rename
+        $this->assertSame(2, AuditLog::query()->where('auditable_id', $car->id)->where('event', 'updated')->count());
         $this->fa->saveAsset(['cost' => '120000000.00'], $car); // unchanged value is fine
 
         try {
             $this->fa->saveAsset(['cost' => '130000000'], $car);
             $this->fail('cost changed after posting');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('cost', $e->errors());
+        } catch (StructureLockedException $e) {
+            $this->assertSame(409, $e::STATUS);
+            $this->assertStringContainsString('cost', $e->getMessage());
         }
         $this->expectException(ValidationException::class);
         $this->fa->deleteAsset($car);
+    }
+
+    public function test_land_is_never_depreciated_commercially(): void
+    {
+        $land = $this->fa->saveCategory(['code' => 'TNH', 'name' => 'Tanah', 'fiscal_group' => 'tanah']);
+        $this->assertSame('none', $land->method);
+        $asset = $this->fa->saveAsset(['category_id' => $land->id, 'code' => 'T-1', 'name' => 'Tanah Gudang', 'acquisition_date' => '2026-01-01', 'cost' => '500000000']);
+        $this->assertSame([], $this->fa->commercialSchedule($asset));
+
+        $this->expectException(ValidationException::class);
+        $this->fa->saveCategory(['code' => 'TNH2', 'name' => 'Tanah 2', 'fiscal_group' => 'tanah', 'method' => 'straight_line', 'useful_life_months' => 12]);
+    }
+
+    public function test_category_accounts_lock_once_an_asset_has_postings(): void
+    {
+        $car = $this->car();
+        $category = $car->category;
+        $this->fa->saveCategory(['accumulated_account_id' => $this->id('120205')], $category); // no posting yet: allowed
+        $this->fa->saveCategory(['accumulated_account_id' => $this->id('120203')], $category);
+        $this->fa->depreciate('2026-01');
+
+        $this->fa->saveCategory(['name' => 'Kendaraan Operasional', 'expense_account_id' => $this->id('6206')], $category->fresh());
+        $this->expectException(StructureLockedException::class);
+        $this->fa->saveCategory(['accumulated_account_id' => $this->id('120205')], $category->fresh());
+    }
+
+    public function test_disposal_debits_the_accounts_stored_at_posting_not_the_current_role_mapping(): void
+    {
+        // category without accounts: roles aset_tetap / akumulasi_penyusutan (120104 / 120204)
+        $category = $this->fa->saveCategory(['code' => 'KOM', 'name' => 'Komputer', 'useful_life_months' => 48, 'fiscal_group' => 'bukan_bangunan_1']);
+        $pc = $this->fa->saveAsset(['category_id' => $category->id, 'code' => 'K-1', 'name' => 'PC', 'acquisition_date' => '2026-01-01', 'cost' => '4800000']);
+        $this->fa->depreciate('2026-01');
+        $this->assertSame([$this->id('120104'), $this->id('120204')], [$pc->fresh()->asset_account_id, $pc->fresh()->accumulated_account_id]);
+
+        Accounting::roles()->assign('akumulasi_penyusutan', $this->id('120205'));
+        Accounting::roles()->assign('aset_tetap', $this->id('120105'));
+        $this->fa->depreciate('2026-02');
+        $result = $this->fa->dispose($pc->fresh(), ['disposed_at' => '2026-03-01', 'type' => 'write_off']);
+
+        $this->assertSame(['120104' => ['0.00', '4800000.00'], '120204' => ['200000.00', '0.00'], '8104' => ['4600000.00', '0.00']], $this->lines($result['journal']));
+    }
+
+    public function test_reversing_depreciation_of_a_disposed_asset_is_refused_and_changes_nothing(): void
+    {
+        $car = $this->car();
+        $journal = $this->fa->depreciate('2026-01')['journals'][0]['id'];
+        $disposal = $this->fa->dispose($car, ['disposed_at' => '2026-02-01', 'type' => 'write_off']);
+
+        try {
+            Accounting::journal()->reverse($journal, 'salah', 'original');
+            $this->fail('reversal accepted');
+        } catch (StructureLockedException $e) {
+            $this->assertStringContainsString('AT-001', $e->getMessage());
+        }
+        $this->assertSame('posted', JournalEntry::query()->findOrFail($journal)->status->value);
+        $this->assertSame(1, FixedAssetDepreciation::query()->count());
+        $this->assertSame(0, JournalEntry::query()->where('reversal_of_id', $journal)->count());
+
+        // after reversing the disposal the depreciation can be reversed
+        Accounting::journal()->reverse($disposal['journal']->id, 'batal', 'original');
+        Accounting::journal()->reverse($journal, 'salah', 'original');
+        $this->assertSame(0, FixedAssetDepreciation::query()->count());
     }
 
     // ---- Disposal and deferred-tax feed ------------------------------------------------------------------------

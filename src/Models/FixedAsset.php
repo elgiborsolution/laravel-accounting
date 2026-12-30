@@ -34,6 +34,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $disposal_type
  * @property string|null $disposal_proceeds
  * @property string|null $disposal_journal_id
+ * @property string|null $asset_account_id
+ * @property string|null $accumulated_account_id
  * @property-read FixedAssetCategory $category
  * @property-read \Illuminate\Database\Eloquent\Collection<int, FixedAssetDepreciation> $depreciations
  */

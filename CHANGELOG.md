@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format is based on
   and `POST fixed-assets/depreciate`: one journal per entity x branch through the roles, idempotent per asset x period
   (`acc_fixed_asset_depreciations`), refused in a closed period; reversing the journal frees the period.
 - Pelepasan aset (`dispose()`, `POST fixed-assets/{id}/dispose`): sale / write-off with laba / rugi pelepasan aset tetap;
-  reversing the disposal journal reactivates the asset.
+  reversing the disposal journal reactivates the asset. Accounts are fixed at the first posting (stored per asset and
+  depreciation row); category account changes and depreciation reversals of disposed assets are refused (409).
 - Daftar Aset Tetap (`GET fixed-assets/register`), Kartu Aset (`GET fixed-assets/{id}`) and the deferred-tax feed
   (commercial vs fiscal book value per asset; `annualDifferences()`); the fiscal reconciliation report adds
   `beda_waktu_aset_tetap` when assets exist (its totals are unchanged).
