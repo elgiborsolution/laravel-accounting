@@ -69,6 +69,12 @@ class AccountingService
         return app(TaxReportService::class);
     }
 
+    /** Fixed assets (5.1): register, depreciation run, disposal, Daftar Aset Tetap. */
+    public function fixedAssets(): FixedAssetService
+    {
+        return app(FixedAssetService::class);
+    }
+
     /** Budgets (Anggaran): create, lines, approve/lock, copy, CSV, Laporan Anggaran vs Realisasi (5.1). */
     public function budgets(): BudgetService
     {

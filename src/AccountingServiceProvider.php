@@ -179,6 +179,14 @@ class AccountingServiceProvider extends ServiceProvider
 
         $this->registerAccountingExceptionRendering();
 
+        // Fixed assets (5.1), inside the reversal transaction (a refusal cancels the reversal): a reversed depreciation
+        // journal frees its periods, a reversed disposal reactivates the asset.
+        Models\JournalEntry::updated(function (Models\JournalEntry $journal) {
+            if ($journal->getRawOriginal('status') === Enums\JournalStatus::POSTED->value && $journal->status === Enums\JournalStatus::REVERSED) {
+                $this->app->make(Services\FixedAssetService::class)->journalReversed($journal);
+            }
+        });
+
         // User-visible strings: Indonesian by default (lang/id), English in lang/en.
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'accounting');
 
@@ -197,6 +205,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\DoctorCommand::class,
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
+                Console\DepreciateCommand::class,
                 Console\FxRevalueCommand::class,
                 Console\CoretaxExportCommand::class,
                 Console\ExportReportCommand::class,
