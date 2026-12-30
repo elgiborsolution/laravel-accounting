@@ -73,8 +73,15 @@ day, nearest earlier rate); difference = revalued - booked.
 - Both source types are reserved (`JournalService::RESERVED_SOURCE_TYPES`): callers cannot post them.
 - **Residuals**: a foreign balance of zero with a base amount left (a settlement booked at another rate without
   `settlementLines()`) is a *realised* difference. It is not revalued (an unrealised entry would repeat every month);
-  the result lists it under `residuals` and the command prints a warning. Book it once with a base-currency journal to
-  the `laba_rugi_selisih_kurs_direalisasi` role (the list is per currency and keeps showing the pair afterwards).
+  the result lists it under `residuals` and the command prints a warning. Clear it once with a journal whose line on
+  that account keeps the currency with `amount_foreign` `0` and the residual as explicit `amount` (any `exchange_rate`
+  > 0; amount_foreign 0 is accepted only with an explicit amount and only in `journalManual()` / manual API journals,
+  never in `journalByMapping()`), against the `laba_rugi_selisih_kurs_direalisasi`
+  role, e.g. for a residual `booked` -1000000.00 (credit) on a USD receivable (realised gain):
+  `['account_id' => $receivable, 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '0', 'amount' => '1000000']`
+  plus `['account_id' => $realised, 'type' => 'K', 'amount' => '1000000']`. The pair then nets to zero in base and
+  foreign, and the warning is gone. (A base-currency line without `currency_code` does not clear it: residuals are per
+  currency.)
 
 ## Selisih kurs direalisasi (realised, settlement)
 

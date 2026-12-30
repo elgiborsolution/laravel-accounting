@@ -27,6 +27,7 @@ return [
         'amounts_invalid' => 'Isi amounts (12 jumlah bulanan) atau annual dengan spread even / pattern (12 bobot tidak negatif).',
         'amount_invalid' => 'Jumlah bulan :period tidak valid (angka tanpa pemisah ribuan, titik sebagai desimal).',
         'duplicate' => 'Akun :code dengan proyek dan pusat biaya yang sama tercantum lebih dari sekali.',
+        'overlap' => 'Akun :code memiliki baris dimensi yang tumpang tindih (mis. proyek P1 dengan pusat biaya C1 dan proyek P1 tanpa pusat biaya); realisasi akan terhitung dua kali. Gunakan kombinasi yang terpisah atau satu baris tanpa dimensi untuk sisanya.',
         'period_invalid' => 'Periode harus 1 sampai 12 (bulan tahun buku).',
         'adjust_invalid' => 'Persentase penyesuaian harus angka, minimal -100.',
         'conflict' => 'Versi anggaran ini baru saja dibuat oleh permintaan lain. Ulangi.',
