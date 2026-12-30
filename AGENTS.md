@@ -85,6 +85,9 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\BudgetService` (`budgets()`, 5.1) | `create(array)` (`fiscal_year`, `name`, `entity_id?`, `branch_id?`, `notes?`, `lines?`), `update($id, array)`, `replaceLines($id, array)` (line: `account_id`\|`account_code`, `project_id?`, `cost_center_id?`, `amounts` [12] or `annual` + `spread` even\|pattern + `pattern` [12]), `approve($id, $userId)`, `lock($id)`, `delete($id)` (drafts only, else `BudgetNotEditableException` 409), `copyFromBudget($id, array)`, `copyFromActuals($year, array)` (`adjust_percent`), `importCsv($id, $path)`, `exportRows($id)`, `report($id, $period = 12, $includeBalanceSheet = false)` (Laporan Anggaran vs Realisasi) |
 | `Services\ExchangeRateService` (`exchangeRates()`, 5.1) | `rateFor($currency, $date, $source)` (nearest earlier rate of that source within `fx.max_rate_age_days`; base = 1; `ExchangeRateNotFoundException` 422), `find()`, `convert($foreign, $currency, $date, $source)`, `taxBase($foreign, $currency, $date)` (kurs pajak `kmk_pajak`, whole rupiah); sources `Enums\ExchangeRateSource` |
 | `Services\FxRevaluationService` (`fx()`, 5.1) | `revalue('YYYY-MM', ['entity_id'?, 'branch_id'?, 'source'?, 'dry_run'?, 'redo'?])` -> per entity x branch `{status posted\|unchanged\|nothing\|dry_run, period, entity_id, branch_id, source, rate_date, net, lines, residuals, journal, reversal}` (`FxRevaluationOutdatedException` 409 without redo, `PeriodLockedException` 409 on a closed month or closed next month); `settlementLines([...])` -> `{difference, lines}` for journalManual; `isMonetary(Account)`; constants `ROLE_UNREALISED`, `ROLE_REALISED`, `SOURCE_TYPE`, `REVERSAL_SOURCE_TYPE` |
+| `Services\ConsolidatedStatementService` (container, 5.2) | Combined cross-tenant statements, labelled "Gabungan" (no eliminations, not PSAK 110; docs/consolidated-reports.md): `financialPosition(array $tenants, $asOf, $compareAsOf = null, $filters = [], $options = [])`, `profitOrLoss($tenants, $start, $end, $compareStart = null, $compareEnd = null, $filters, $options)`, `trialBalance($tenants, $start, $end, $filters, $options)` (options `group_by` code\|role, `tier`, `cache`) -> statement shape + `basis`, `eliminations` false, `tenants[] {tenant, status succeeded\|failed, error?}`, `complete`, row `tenants.<key>`, `tenant_totals`; `forEachTenant($tenants, Closure, ?$cacheKey)` -> `{results, tenants, complete}` (failures recorded, never thrown); `forget(?$tenant)`. No authorization inside: routes use `Contracts\ConsolidationScope` |
+| `Services\ProfitLossSummaryService` (container, 5.2) | `summary($tenants, $start, $end, $filters, $options)` (KPI per tenant from Laporan Laba Rugi totals: `pendapatan`, `beban_pokok`, `laba_kotor`, `beban_usaha`, `laba_usaha`, `laba_bersih`, margins %, `previous` (MoM) / `last_year` (YoY) + `mom` / `yoy` deltas, `total`), `detail($tenant, ...)`, `accountBreakdown($tenants, $accountCode, $start, $end, $filters)` |
+| `Contracts\TenantRunner`, `Contracts\ConsolidationScope` (5.2) | `keys()`, `run($key, Closure)` (defaults `Support\Consolidation\StanclTenantRunner` connection / `ColumnTenantRunner` column, chosen per resolution); `allowedTenants(?Authenticatable)` (default `ConfigConsolidationScope`: `consolidation.tenants` list or `'*'`, each through `TenantResolver::allows()`, empty/no user = none) |
 | `Services\DoctorService` | `run(bool $deep = false)` -> findings `{code, severity error\|warning\|ok, title, message, hint, details}` |
 | `Services\ReportService` | 4.x reports, deprecated (same shape): `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow(...)` |
 | `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection` / `getExactBalances(` same `)` (decimal strings) |
@@ -169,6 +172,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Rates / rate used on a date |
 | POST, PUT/PATCH, DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
 | POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Month-end FX revaluation |
+| GET | `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}` (central only, no `{tenantId}/` variant) | `Accounting.ConsolidatedReports.View` (+ `.Export` for `format=csv\|xlsx\|pdf`) | Combined reports (5.2); `tenants[]` narrows the scope (outside = 403), `group_by`, `allow_partial` (export of an incomplete report, else 422) |
 
 ## Config (`config/accounting.php`)
 
@@ -186,6 +190,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `tenancy.mode` (`connection`/`column`), `dimensions`, `currency.base`, `daily_balances.dimensions`,
   `integrity.database_guards`, `seeding.sync`, `locale`.
 - `fx` (5.1): `revaluation_source` (default `bi_kurs_transaksi`), `max_rate_age_days` (7; null = unlimited).
+- `consolidation` (5.2): `tenants` (list \| `'*'`; empty = routes 403), `tenant_keys` (column tenancy `'*'` source),
+  `max_tenants` (100), `cache_ttl` (null = off; tagged stores only).
 - `opening_balance.difference_role`: role absorbing an unbalanced opening balance (null = refuse);
   `legacy_sources`: named `QueryLegacyJournalSource` configs for `accounting:import-legacy`.
 - `subledger`: `roles` (role => receivable|payable), `default_due_days`, `aging_buckets`, `auto_allocate`;
@@ -212,7 +218,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
 `Accounting.TaxReports.{View,Export}`, 5.1: `Accounting.Receivables.View`, `Accounting.Payables.View`,
 `Accounting.OpenItems.Allocate`, `Accounting.BankReconciliations.{View,Create,Match,Close}`, `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`,
-`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`, 5.2: `Accounting.ConsolidatedReports.{View,Export}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events
@@ -321,6 +327,10 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
 - Budgets (5.1): amounts in the account's normal-balance direction; only drafts change; a change after approval is a new
   version (unique tenant x year x entity x branch x name x version; '' = none). Report rows per account add up to the
   ledger (dimensioned lines exact, the undimensioned line or an `is_remainder` row takes the rest).
+- Combined reports (5.2): user-visible titles say "Gabungan", never "Konsolidasian" (no eliminations); a failed tenant is
+  always in `tenants[]`, never dropped from the response; the scope fails closed; the runner restores the previous tenant
+  and default connection. Section totals are sums of each tenant's own totals, independent of row matching. Combined
+  trial-balance rows are keyed by account_type + code/role (`type_conflict`, `name_conflict` flags), never code alone.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 

@@ -2,13 +2,26 @@
 
 ## From 5.1 to 5.2
 
-No breaking change. Bring your own chart (G7c): new commands only, no migration, no new permission.
+No breaking change. Combined (cross-tenant) reports, [docs/consolidated-reports.md](docs/consolidated-reports.md):
 
-1. `composer require elgibor-solution/laravel-accounting:^5.2`.
-2. Nothing to do for existing installs: `accounting:install` keeps seeding the template (`--chart=template` is the
+1. `composer require elgibor-solution/laravel-accounting:^5.2`. No migration for these reports.
+2. Published `config/accounting.php`: the `consolidation` block falls back to the defaults (no tenant visible = the
+   `consolidated/*` and `summary/*` routes answer 403); set `consolidation.tenants` (list or `'*'`) or bind
+   `Contracts\ConsolidationScope`. Add `consolidated_reports` (`view`, `export`) to your `permissions` block (it
+   replaces the package's as a whole; missing = deny), then rerun `accounting:install` to sync
+   `Accounting.ConsolidatedReports.View` / `.Export`.
+3. Connection tenancy needs stancl/tenancy (`tenancy.tenant_model`) or your own `Contracts\TenantRunner`.
+4. Apps on the fork branch `chore/package-stabilization` (`TenantReportRunner`, `ConsolidatedReportService`,
+   `ProfitLossSummaryService`): map the calls with the table at the end of the doc; the KPI no longer needs
+   `profit_loss_summary` account/category mappings (classification comes from `account_type`). Reports are labelled
+   "Gabungan" (no eliminations), not "konsolidasi".
+
+Bring your own chart (G7c): new commands only, no migration, no new permission.
+
+1. Nothing to do for existing installs: `accounting:install` keeps seeding the template (`--chart=template` is the
    default). Apps that adopt the package with their own chart run `accounting:install --chart=none`, then
    `accounting:coa:import`, `accounting:roles:map` and `accounting:doctor` ([docs/coa.md](docs/coa.md#bring-your-own-chart-accountingcoaimport-52)).
-3. New messages live in `lang/{id,en}/adoption.php` and `integration.doctor.roles_required.empty_chart`; published
+2. New messages live in `lang/{id,en}/adoption.php` and `integration.doctor.roles_required.empty_chart`; published
    `lang/vendor/accounting` overrides keep working (missing keys fall back to the package).
 
 ## From 5.0 to 5.1

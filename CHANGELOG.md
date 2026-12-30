@@ -7,6 +7,21 @@ All notable changes to this project are documented here. The format is based on
 ## [Unreleased] - 5.2.0
 
 ### Added
+- Laporan gabungan antar-tenant (G7a, docs/consolidated-reports.md): `Services\ConsolidatedStatementService`
+  (`financialPosition`, `profitOrLoss`, `trialBalance` across tenants with per-tenant columns and a total, rows matched
+  by account code or role (`group_by`), comparative column, `forEachTenant()` for any report), `Services\ProfitLossSummaryService`
+  (KPI per tenant: pendapatan, beban pokok, laba kotor, beban usaha, laba usaha, laba bersih, margins, MoM/YoY; detail;
+  account breakdown). Contracts `TenantRunner` (defaults: stancl for connection tenancy, `TenantResolver::runAs` for
+  column tenancy) and `ConsolidationScope` (default `accounting.consolidation.tenants` + `elgibor.tenant-access`,
+  fail closed). A failing tenant is reported per tenant (`status: failed`, `complete: false`), never dropped. Optional
+  per-tenant cache (`consolidation.cache_ttl`) flushed on `JournalPosted` / `JournalReversed`. Central routes
+  `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}`, `summary/{profit-or-loss,profit-or-loss/{tenant},account-breakdown}`
+  (JSON, CSV, XLSX, PDF), permissions `Accounting.ConsolidatedReports.View` / `.Export`, lang `consolidation.php` (id/en).
+  Labelled "Gabungan" (combined): simple aggregation without intra-group eliminations is not PSAK 110 consolidation.
+  Combined trial-balance rows are keyed by account type + code (a legacy 4xx-equity chart never merges into another
+  tenant's 4xx revenue) with `type_conflict` / `name_conflict` flags; the cache is also cleared on `Account` /
+  `AccountRole` saves.
+  *Combined cross-tenant statements and P&L KPIs, upstreamed (redesigned) from the toko-bengkel fork.*
 - Bagan akun sendiri (bring your own chart, G7c, docs/coa.md, docs/adoption.md §1a): aplikasi yang memakai kode
   akunnya sendiri (Financia, toko-bengkel) kini bisa memasang paket tanpa bagan templat.
   - `accounting:install --chart=template|none` (default `template`, perilaku lama). `none`: config, migrasi, kode

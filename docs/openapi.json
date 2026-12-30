@@ -5815,6 +5815,467 @@
                 "x-permission": "Accounting.Categories.Edit"
             }
         },
+        "/api/accounting/consolidated/financial-position": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "consolidated.financial-position",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "basis": {
+                                                    "type": "string"
+                                                },
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "eliminations": {
+                                                    "type": "boolean"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tenant_totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "basis",
+                                                "eliminations",
+                                                "tenants",
+                                                "complete",
+                                                "rows",
+                                                "totals",
+                                                "tenant_totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Posisi Keuangan Gabungan: per-tenant columns and the combined total (no eliminations)",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
+        "/api/accounting/consolidated/profit-or-loss": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "consolidated.profit-or-loss",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "basis": {
+                                                    "type": "string"
+                                                },
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "eliminations": {
+                                                    "type": "boolean"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tenant_totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "basis",
+                                                "eliminations",
+                                                "tenants",
+                                                "complete",
+                                                "rows",
+                                                "totals",
+                                                "tenant_totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Laporan Laba Rugi dan Penghasilan Komprehensif Lain Gabungan for a period, with a comparative column",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
+        "/api/accounting/consolidated/tenants": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "consolidated.tenants",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "tenants": {
+                                                    "items": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "title",
+                                                "tenants"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Tenants the user may combine",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
+        "/api/accounting/consolidated/trial-balance": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "consolidated.trial-balance",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "properties": {
+                                                        "is_balanced": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "is_balanced"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "tenants",
+                                                "complete",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Neraca Saldo Gabungan for a period",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
         "/api/accounting/exchange-rates": {
             "get": {
                 "description": "Requires permission: `Accounting.ExchangeRates.View`.",
@@ -12536,6 +12997,365 @@
                     "Statement"
                 ],
                 "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/summary/account-breakdown": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "summary.account-breakdown",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "properties": {
+                                                        "normal_balance_consistent": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "normal_balance_consistent"
+                                                    ],
+                                                    "type": "object"
+                                                },
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "tenants",
+                                                "complete",
+                                                "rows",
+                                                "totals",
+                                                "checks"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Rincian akun per tenant: mutations and balances of one account code in every tenant",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
+        "/api/accounting/summary/profit-or-loss": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "summary.profit-or-loss",
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "period": {
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "total": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "period",
+                                                "tenants",
+                                                "complete",
+                                                "rows",
+                                                "total"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Ringkasan Laba Rugi per tenant: KPIs, margins, MoM and YoY deltas, combined total",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
+            }
+        },
+        "/api/accounting/summary/profit-or-loss/{tenant}": {
+            "get": {
+                "description": "Requires permission: `Accounting.ConsolidatedReports.View`.",
+                "operationId": "summary.profit-or-loss.show",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenant",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "complete": {
+                                                    "type": "boolean"
+                                                },
+                                                "report": {
+                                                    "type": "string"
+                                                },
+                                                "summary": {
+                                                    "additionalProperties": {},
+                                                    "type": [
+                                                        "object",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "tenants": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "error": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string"
+                                                            },
+                                                            "tenant": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "tenant",
+                                                            "status"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "report",
+                                                "title",
+                                                "tenants",
+                                                "complete",
+                                                "summary"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                },
+                "summary": "Ringkasan Laba Rugi of one tenant with its Laporan Laba Rugi (current vs previous period). JSON only",
+                "tags": [
+                    "ConsolidatedReport"
+                ],
+                "x-permission": "Accounting.ConsolidatedReports.View"
             }
         },
         "/api/accounting/tax-codes": {
