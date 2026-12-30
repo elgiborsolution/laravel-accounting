@@ -192,6 +192,8 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | GET | `exchange-rates`, `exchange-rates/lookup` | `Accounting.ExchangeRates.View` | Kurs (5.1) |
 | POST / PUT/PATCH / DELETE | `exchange-rates`, `exchange-rates/{id}` | `Accounting.ExchangeRates.{Create,Edit,Delete}` | Maintain rates |
 | POST | `fx/revaluations` | `Accounting.Fx.Revalue` | Revaluasi selisih kurs belum direalisasi |
+| GET | `consolidated/{tenants,financial-position,profit-or-loss,trial-balance}` (central only) | `Accounting.ConsolidatedReports.View` (+ `Accounting.ConsolidatedReports.Export` for CSV/XLSX/PDF) | Laporan gabungan antar-tenant (5.2) |
+| GET | `summary/profit-or-loss`, `summary/profit-or-loss/{tenant}`, `summary/account-breakdown` (central only) | `Accounting.ConsolidatedReports.View` (+ `.Export`) | Ringkasan Laba Rugi per tenant, rincian akun (5.2) |
 
 Request and response schemas: [docs/openapi.json](docs/openapi.json) (`x-permission` on every operation).
 
@@ -390,6 +392,22 @@ $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
 
 Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.
 Details: [docs/coa.md](docs/coa.md). The 4.x `reports/*` endpoints keep their shape and are deprecated.
+
+### Laporan gabungan antar-tenant (combined reports, 5.2)
+
+```php
+$c = app(\ESolution\LaravelAccounting\Services\ConsolidatedStatementService::class);
+$c->profitOrLoss(['toko-a', 'toko-b'], '2026-01-01', '2026-01-31');   // per-tenant columns + total
+$c->financialPosition($tenants, '2026-01-31', null, [], ['group_by' => 'role']);
+app(\ESolution\LaravelAccounting\Services\ProfitLossSummaryService::class)->summary($tenants, '2026-01-01', '2026-01-31'); // KPI, MoM/YoY
+```
+
+Each tenant's own statement, run through `Contracts\TenantRunner` (stancl in connection mode, `TenantResolver::runAs`
+in column mode) and added up by account code or role. Labelled **"Gabungan"**: no intra-group eliminations, so not
+PSAK 110 consolidation. A failing tenant is listed with `status: failed` (`complete: false`), never dropped. HTTP routes
+`consolidated/*`, `summary/*` see only the tenants of `Contracts\ConsolidationScope` (default
+`accounting.consolidation.tenants` + the `elgibor.tenant-access` Gate; empty = 403). Optional cache invalidated on
+posting. Details: [docs/consolidated-reports.md](docs/consolidated-reports.md).
 
 ### Ekspor XLSX, PDF dan XML Coretax (exports)
 

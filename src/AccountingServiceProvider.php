@@ -164,6 +164,11 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(Services\Subledger\OpenItemService::class);
         $this->app->singleton(Services\Subledger\SubledgerReportService::class);
         $this->app->singleton(Services\Subledger\BankReconciliationService::class);
+
+        // 5.2 G7a combined reports: tenant runner (by tenancy mode, read when resolved) and who may see which tenants.
+        $this->app->bindIf(Contracts\TenantRunner::class, fn () => Support\AccountingTenancy::columnMode()
+            ? new Support\Consolidation\ColumnTenantRunner : new Support\Consolidation\StanclTenantRunner);
+        $this->app->bindIf(Contracts\ConsolidationScope::class, Support\Consolidation\ConfigConsolidationScope::class);
     }
 
     public function boot()
@@ -196,6 +201,22 @@ class AccountingServiceProvider extends ServiceProvider
         Models\JournalEntry::updated(function (Models\JournalEntry $journal) {
             if ($journal->getRawOriginal('status') === Enums\JournalStatus::POSTED->value && $journal->status === Enums\JournalStatus::REVERSED) {
                 $this->app->make(Services\FixedAssetService::class)->journalReversed($journal);
+            }
+        });
+
+        // 5.2 G7a: a posted or reversed journal invalidates that tenant's cached combined-report results.
+        $this->app['events']->listen([Events\JournalPosted::class, Events\JournalReversed::class], function (Events\JournalPosted|Events\JournalReversed $event) {
+            if ((int) config('accounting.consolidation.cache_ttl')) {
+                $this->app->make(Services\ConsolidatedStatementService::class)->forget($event->tenantId);
+            }
+        });
+        // Account (name, code, type) and role-mapping edits change row labels and matching.
+        $this->app['events']->listen([
+            'eloquent.saved: '.Models\Account::class, 'eloquent.deleted: '.Models\Account::class,
+            'eloquent.saved: '.Models\AccountRole::class, 'eloquent.deleted: '.Models\AccountRole::class,
+        ], function (\Illuminate\Database\Eloquent\Model $model) {
+            if ((int) config('accounting.consolidation.cache_ttl')) {
+                $this->app->make(Services\ConsolidatedStatementService::class)->forgetFor($model);
             }
         });
 
