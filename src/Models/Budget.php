@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Models;
 
 use ESolution\LaravelAccounting\Enums\BudgetStatus;
 use ESolution\LaravelAccounting\Models\Concerns\Audited;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -38,6 +39,17 @@ class Budget extends TransactionDataModel
         'approved_at' => 'datetime',
         'locked_at' => 'datetime',
     ];
+
+    /** Stored as '' (unique key), exposed as null. */
+    protected function entityId(): Attribute
+    {
+        return Attribute::make(get: fn ($value) => $value === '' ? null : $value, set: fn ($value) => $value === null ? '' : (string) $value);
+    }
+
+    protected function branchId(): Attribute
+    {
+        return Attribute::make(get: fn ($value) => $value === '' ? null : $value, set: fn ($value) => $value === null ? '' : (string) $value);
+    }
 
     /** @return HasMany<BudgetLine, $this> */
     public function lines(): HasMany

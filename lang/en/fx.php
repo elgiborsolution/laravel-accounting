@@ -9,6 +9,7 @@ return [
         'manual' => 'Manual rate',
     ],
     'errors' => [
+        'period_closed' => 'The revaluation journal of :date cannot be posted: :reason',
         'rate_missing' => 'No :source rate for :currencies on or before :date. Add the rate and retry.',
         'outdated' => 'Revaluation journal :journal is posted with other figures than the current balances and rates. Run again with redo to reverse and repost it.',
         'period_invalid' => 'The period must have the format YYYY-MM.',
@@ -38,6 +39,7 @@ return [
         'revalued' => 'Foreign exchange revaluation finished.',
     ],
     'command' => [
+        'residual' => 'Account :account_code (:currency_code): zero foreign balance but :booked left in the book currency. That is a realised difference (settled without settlementLines), not revalued; book it once to the laba_rugi_selisih_kurs_direalisasi role.',
         'none' => 'No foreign-currency balances to revalue.',
         'posted' => 'Entity :entity, :period: revaluation journal :journal and reversal :reversal posted (net difference :net).',
         'unchanged' => 'Entity :entity, :period: revaluation :journal is already posted with the same figures.',

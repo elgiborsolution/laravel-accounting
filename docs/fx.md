@@ -47,29 +47,34 @@ overridden (`PUT accounts/{id}` with `is_monetary`).
 ## Selisih kurs belum direalisasi (unrealised, month end)
 
 ```bash
-php artisan accounting:fx-revalue --period=2026-03 [--entity=PT-A] [--source=bi_jisdor] [--dry-run] [--redo] [--tenant=ID]
+php artisan accounting:fx-revalue --period=2026-03 [--entity=PT-A] [--branch=JKT] [--source=bi_jisdor] [--dry-run] [--redo] [--tenant=ID]
 ```
-`POST fx/revaluations {period, entity_id?, source?, dry_run?, redo?}` (`Accounting.Fx.Revalue`), or
+`POST fx/revaluations {period, entity_id?, branch_id?, source?, dry_run?, redo?}` (`Accounting.Fx.Revalue`), or
 `Accounting::fx()->revalue('2026-03', [...])`.
 
-For each entity (absent = every entity with foreign-currency lines; `null` = journals without entity) and each monetary
+For each entity x branch (branch only while the `branch` dimension is enabled; absent = every one with foreign-currency
+lines; `null` = journals without one) and each monetary
 account x currency: foreign balance = sum of `debit_foreign - credit_foreign` up to the month end; booked = sum of the
 base `debit - credit` of the lines in that currency; revalued = foreign x closing rate (`revaluation_source` on the last
 day, nearest earlier rate); difference = revalued - booked.
 
-- One `FX_REVALUATION` journal on the last day of the month: each difference on its account, the net on the role
+- One `FX_REVALUATION` journal per entity x branch (header `entity_id` / `branch_id`, so each branch stays balanced)
+  on the last day of the month: each difference on its account, the net on the role
   **`laba_rugi_selisih_kurs_belum_direalisasi`** (Laba (Rugi) Selisih Kurs Belum Direalisasi; net gain credit, net
   loss debit). Lines are in the base currency.
 - One `FX_REVALUATION_REVERSAL` journal on the first day of the next month reverses it in full (separate journal, so a
   redo can reverse both). The next month therefore again revalues the historical amounts (reversal method).
-- Idempotent per month x entity: same figures = `unchanged` (nothing written); other figures (late postings, a changed
+- Idempotent per month x entity x branch (`source_id` `YYYY-MM|entity|branch`): same figures = `unchanged` (nothing written); other figures (late postings, a changed
   rate) = 409 `FX_REVALUATION_OUTDATED` unless `redo`, which reverses the posted pair on their own dates and posts again.
   A revaluation reversed by hand: the next run reverses its leftover auto-reversal and posts again.
-- A closed month = 409 `ACCOUNTING_PERIOD_LOCKED`; the next month must be open for the reversal. Missing rates = 422
+- A closed month = 409 `ACCOUNTING_PERIOD_LOCKED`; so is a closed (or, without `Accounting.Periods.PostSoftClosed`,
+  soft-closed) next month, which must take the reversal (nothing is posted). Missing rates = 422
   `EXCHANGE_RATE_NOT_FOUND` listing every currency. The period row lock serializes concurrent runs.
 - Both source types are reserved (`JournalService::RESERVED_SOURCE_TYPES`): callers cannot post them.
-- Limitation: the journal carries the entity, not the branch (branch-level balances of foreign accounts show the
-  revaluation without branch).
+- **Residuals**: a foreign balance of zero with a base amount left (a settlement booked at another rate without
+  `settlementLines()`) is a *realised* difference. It is not revalued (an unrealised entry would repeat every month);
+  the result lists it under `residuals` and the command prints a warning. Book it once with a base-currency journal to
+  the `laba_rugi_selisih_kurs_direalisasi` role (the list is per currency and keeps showing the pair afterwards).
 
 ## Selisih kurs direalisasi (realised, settlement)
 
@@ -92,8 +97,15 @@ select role overrides.
 Both roles are in every template (accounts 7110 / 7111 under Pendapatan Lain-lain, `cash_flow_tag` `fx`, type
 `other_income`; a loss shows as a negative other income, "Laba (Rugi)") and not required, so existing doctor runs stay
 green. Existing installs: `php artisan accounting:coa:seed` adds the accounts and roles (insert-missing). 4.x charts:
-`accounting:coa:migrate` inserts the two template accounts and maps the roles (like the `TAX_*` roles). The 5.0 roles
-`laba_selisih_kurs` / `rugi_selisih_kurs` stay for apps that post exchange differences themselves.
+`accounting:coa:migrate` inserts the two template accounts and maps the roles (like the `TAX_*` roles). Which role for which flow:
+
+| Flow | Role(s) |
+|---|---|
+| `accounting:fx-revalue` / `revalue()` (unrealised, auto-reversed) | `laba_rugi_selisih_kurs_belum_direalisasi` |
+| `settlementLines()` (realised on settlement), booking a residual | `laba_rugi_selisih_kurs_direalisasi` |
+| App services / manual journals that post exchange gains and losses themselves (5.0, unchanged) | `laba_selisih_kurs` / `rugi_selisih_kurs` |
+
+The package never posts to the 5.0 pair; keep using it only where your app already does.
 
 ## Per-currency scale (C3)
 

@@ -270,11 +270,13 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
   `Traits\ApiResponse` stay for off mode; with the envelope on they step aside on package routes.
 - FX (5.1): revaluation journals (`FX_REVALUATION` + `FX_REVALUATION_REVERSAL`, reserved) are written only by
   `FxRevaluationService`, in the base currency, one pair per month x entity (`source_id` `YYYY-MM|entity`); the booked basis
-  of a revaluation is the lines in that currency, so revaluation lines never feed the next one. Tax conversions use
+  of a revaluation is the lines in that currency, so revaluation lines never feed the next one. One pair per month x entity
+  x branch (branch while the dimension is on); zero-foreign residuals are reported, never revalued. Tax conversions use
   `kmk_pajak` rates only; accounting uses `fx.revaluation_source`. Only monetary accounts (`is_monetary`, else
   `FxRevaluationService::MONETARY_TAGS`) are revalued.
 - Budgets (5.1): amounts in the account's normal-balance direction; only drafts change; a change after approval is a new
-  version (unique tenant x year x name x version).
+  version (unique tenant x year x entity x branch x name x version; '' = none). Report rows per account add up to the
+  ledger (dimensioned lines exact, the undimensioned line or an `is_remainder` row takes the rest).
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 

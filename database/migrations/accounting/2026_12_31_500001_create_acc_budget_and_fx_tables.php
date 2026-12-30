@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * - acc_accounts.is_monetary: PSAK 221 monetary item flag for the FX revaluation; null = derived from the account's
  *   cash_flow_tag (docs/fx.md).
  * - acc_budgets / acc_budget_lines (transaction connection): budget header per fiscal year (+ entity/branch, version,
- *   status) and monthly lines per account x optional project / cost centre.
+ *   status; versions count per year x entity x branch x name) and monthly lines per account x optional project / cost centre.
  *
  * Every table carries tenant_id ('' in connection mode). Rerun-safe: only creates what is missing.
  */
@@ -54,8 +54,9 @@ return new class extends Migration
                 $table->unsignedSmallInteger('fiscal_year');
                 $table->string('name');
                 $table->unsignedInteger('version')->default(1);
-                $table->string('entity_id', 64)->nullable();
-                $table->string('branch_id', 64)->nullable();
+                // '' = none (not NULL) so the unique key also holds for budgets without entity / branch.
+                $table->string('entity_id', 64)->default('');
+                $table->string('branch_id', 64)->default('');
                 $table->string('status', 20)->default('draft');   // draft | approved | locked
                 $table->string('notes', 1000)->nullable();
                 $table->string('approved_by', 64)->nullable();
@@ -63,7 +64,7 @@ return new class extends Migration
                 $table->timestamp('locked_at')->nullable();
                 $table->timestamps();
 
-                $table->unique(['tenant_id', 'fiscal_year', 'name', 'version'], $prefix.'budgets_tenant_unique');
+                $table->unique(['tenant_id', 'fiscal_year', 'entity_id', 'branch_id', 'name', 'version'], $prefix.'budgets_tenant_unique');
             });
         }
 

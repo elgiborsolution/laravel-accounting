@@ -4605,6 +4605,13 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "dry_run": {
                                         "type": [
                                             "boolean",
@@ -4661,6 +4668,12 @@
                                         "data": {
                                             "items": {
                                                 "properties": {
+                                                    "branch_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
                                                     "entity_id": {
                                                         "type": [
                                                             "string",
@@ -4703,6 +4716,15 @@
                                                     "rate_date": {
                                                         "type": "string"
                                                     },
+                                                    "residuals": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
                                                     "reversal": {
                                                         "properties": {
                                                             "id": {
@@ -4732,10 +4754,12 @@
                                                     "status",
                                                     "period",
                                                     "entity_id",
+                                                    "branch_id",
                                                     "source",
                                                     "rate_date",
                                                     "net",
                                                     "lines",
+                                                    "residuals",
                                                     "journal",
                                                     "reversal"
                                                 ],
@@ -4771,7 +4795,7 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity through the role laba_rugi_selisih_kurs_belum_direalisasi, reversed\non the first day of the next month. Idempotent per month x entity (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id absent = every entity with foreign balances",
+                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity (x branch when the branch dimension is on) through the role\nlaba_rugi_selisih_kurs_belum_direalisasi, reversed on the first day of the next month (409 when that month is\nclosed). Idempotent per month x entity x branch (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id / branch_id absent = every one with foreign balances. `residuals`: base amounts left on zero foreign\nbalances (realised, settled without settlementLines), reported only",
                 "tags": [
                     "FxRevaluation"
                 ],
@@ -13895,6 +13919,13 @@
                         "application/json": {
                             "schema": {
                                 "properties": {
+                                    "branch_id": {
+                                        "maxLength": 64,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
                                     "dry_run": {
                                         "type": [
                                             "boolean",
@@ -13951,6 +13982,12 @@
                                         "data": {
                                             "items": {
                                                 "properties": {
+                                                    "branch_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
                                                     "entity_id": {
                                                         "type": [
                                                             "string",
@@ -13993,6 +14030,15 @@
                                                     "rate_date": {
                                                         "type": "string"
                                                     },
+                                                    "residuals": {
+                                                        "items": {
+                                                            "additionalProperties": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": "object"
+                                                        },
+                                                        "type": "array"
+                                                    },
                                                     "reversal": {
                                                         "properties": {
                                                             "id": {
@@ -14022,10 +14068,12 @@
                                                     "status",
                                                     "period",
                                                     "entity_id",
+                                                    "branch_id",
                                                     "source",
                                                     "rate_date",
                                                     "net",
                                                     "lines",
+                                                    "residuals",
                                                     "journal",
                                                     "reversal"
                                                 ],
@@ -14061,7 +14109,7 @@
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity through the role laba_rugi_selisih_kurs_belum_direalisasi, reversed\non the first day of the next month. Idempotent per month x entity (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id absent = every entity with foreign balances",
+                "summary": "Unrealised FX revaluation of a month (PSAK 221): monetary accounts' foreign balances restated at the closing\nrate, one FX_REVALUATION journal per entity (x branch when the branch dimension is on) through the role\nlaba_rugi_selisih_kurs_belum_direalisasi, reversed on the first day of the next month (409 when that month is\nclosed). Idempotent per month x entity x branch (same figures = `unchanged`); other figures =\n409 FX_REVALUATION_OUTDATED unless `redo`. Closed month = 409. `dry_run` computes without posting.\nentity_id / branch_id absent = every one with foreign balances. `residuals`: base amounts left on zero foreign\nbalances (realised, settled without settlementLines), reported only",
                 "tags": [
                     "FxRevaluation"
                 ],

@@ -29,6 +29,7 @@ return [
         'duplicate' => 'Akun :code dengan proyek dan pusat biaya yang sama tercantum lebih dari sekali.',
         'period_invalid' => 'Periode harus 1 sampai 12 (bulan tahun buku).',
         'adjust_invalid' => 'Persentase penyesuaian harus angka, minimal -100.',
+        'conflict' => 'Versi anggaran ini baru saja dibuat oleh permintaan lain. Ulangi.',
     ],
     'responses' => [
         'listed' => 'Daftar anggaran berhasil diambil.',

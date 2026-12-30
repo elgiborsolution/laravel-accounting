@@ -90,6 +90,42 @@ class BudgetTest extends TestCase
         $this->assertSame('Laporan Anggaran vs Realisasi', $report['title']);
     }
 
+    public function test_dimensioned_lines_get_exact_actuals_and_the_rest_goes_to_the_plain_or_remainder_row(): void
+    {
+        $this->book('2026-01-05', '6201', '110103', '70000');
+        $this->book('2026-01-06', '6201', '110103', '40000', ['project_id' => 'P1']);
+        $this->book('2026-01-07', '6201', '110103', '30000', ['project_id' => 'P2']);
+
+        // Mixed: undimensioned line + P1 line. P1 is not counted twice; P2 lands on the undimensioned line.
+        $mixed = Accounting::budgets()->create(['fiscal_year' => 2026, 'name' => 'Mixed', 'lines' => [
+            ['account_code' => '6201', 'annual' => '1200000'],
+            ['account_code' => '6201', 'project_id' => 'P1', 'amounts' => array_fill(0, 12, '50000')],
+        ]]);
+        $report = Accounting::budgets()->report($mixed->id, 1);
+        $this->assertSame([[null, '100000.00', false], ['P1', '40000.00', false]], array_map(fn ($r) => [$r['project_id'], $r['actual_period'], $r['is_remainder']], $report['rows']));
+        $this->assertSame(['150000.00', '140000.00'], [$report['totals']['expense']['budget_period'], $report['totals']['expense']['actual_period']]);
+        $this->assertSame('-140000.00', $report['totals']['laba_rugi']['actual_period'], 'equals the profit or loss');
+
+        // P1 only: other projects' actuals are not dropped, they show on a remainder row.
+        $p1 = Accounting::budgets()->create(['fiscal_year' => 2026, 'name' => 'P1 only', 'lines' => [
+            ['account_code' => '6201', 'project_id' => 'P1', 'amounts' => array_fill(0, 12, '50000')],
+        ]]);
+        $rows = Accounting::budgets()->report($p1->id, 1)['rows'];
+        $this->assertSame([[null, '0.00', '100000.00', true], ['P1', '50000.00', '40000.00', false]], array_map(fn ($r) => [$r['project_id'], $r['budget_period'], $r['actual_period'], $r['is_remainder']], $rows));
+    }
+
+    public function test_versions_are_per_entity_and_branch(): void
+    {
+        $budgets = Accounting::budgets();
+        $a = $budgets->create(['fiscal_year' => 2026, 'name' => 'Operasional', 'entity_id' => 'PT-A']);
+        $b = $budgets->create(['fiscal_year' => 2026, 'name' => 'Operasional', 'entity_id' => 'PT-B']);
+        $none = $budgets->create(['fiscal_year' => 2026, 'name' => 'Operasional']);
+        $a2 = $budgets->create(['fiscal_year' => 2026, 'name' => 'Operasional', 'entity_id' => 'PT-A']);
+        $none2 = $budgets->create(['fiscal_year' => 2026, 'name' => 'Operasional']);
+        $this->assertSame([1, 1, 1, 2, 2], [$a->version, $b->version, $none->version, $a2->version, $none2->version]);
+        $this->assertNull($none->fresh()->entity_id);
+    }
+
     public function test_lifecycle_versions_and_copies(): void
     {
         $budget = $this->budget();
@@ -147,7 +183,8 @@ class BudgetTest extends TestCase
         $this->book('2026-01-05', '6201', '110103', '40', ['project_id' => 'P1']);
         $this->book('2026-01-05', '6201', '110103', '999');        // other project: not in the P1 line
         $this->getJson("/api/accounting/budgets/{$id}/report?period=1")->assertOk()
-            ->assertJsonPath('data.rows.1.code', '6201')->assertJsonPath('data.rows.1.actual_period', '40.00')->assertJsonPath('data.rows.1.variance_period', '-10.00');
+            ->assertJsonPath('data.rows.1.is_remainder', true)->assertJsonPath('data.rows.1.actual_period', '999.00')
+            ->assertJsonPath('data.rows.2.project_id', 'P1')->assertJsonPath('data.rows.2.actual_period', '40.00')->assertJsonPath('data.rows.2.variance_period', '-10.00');
         $report = $this->get("/api/accounting/budgets/{$id}/report?period=1&format=csv")->assertOk()->streamedContent();
         $this->assertStringContainsString('Anggaran Bulan Ini', $report);
 

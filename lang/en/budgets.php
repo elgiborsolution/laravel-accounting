@@ -29,6 +29,7 @@ return [
         'duplicate' => 'Account :code with the same project and cost centre is listed more than once.',
         'period_invalid' => 'The period must be 1 to 12 (month of the fiscal year).',
         'adjust_invalid' => 'The adjustment percent must be a number of at least -100.',
+        'conflict' => 'Another request created this budget version at the same time. Retry.',
     ],
     'responses' => [
         'listed' => 'Budgets retrieved successfully.',

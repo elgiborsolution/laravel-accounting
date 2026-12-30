@@ -9,6 +9,7 @@ return [
         'manual' => 'Kurs Manual',
     ],
     'errors' => [
+        'period_closed' => 'Jurnal revaluasi tanggal :date tidak dapat diposting: :reason',
         'rate_missing' => 'Kurs :source untuk :currencies pada atau sebelum :date belum ada. Tambahkan kursnya lalu ulangi.',
         'outdated' => 'Jurnal revaluasi :journal sudah diposting dengan angka berbeda dari saldo dan kurs saat ini. Jalankan ulang dengan redo untuk membalik dan memposting ulang.',
         'period_invalid' => 'Periode harus berformat YYYY-MM.',
@@ -38,6 +39,7 @@ return [
         'revalued' => 'Revaluasi selisih kurs selesai.',
     ],
     'command' => [
+        'residual' => 'Akun :account_code (:currency_code): saldo valuta asing nol tetapi sisa :booked dalam mata uang buku. Itu selisih kurs direalisasi (pelunasan tanpa settlementLines), tidak direvaluasi; bukukan sekali ke peran laba_rugi_selisih_kurs_direalisasi.',
         'none' => 'Tidak ada saldo valuta asing untuk direvaluasi.',
         'posted' => 'Entitas :entity, :period: jurnal revaluasi :journal dan jurnal balik :reversal diposting (selisih neto :net).',
         'unchanged' => 'Entitas :entity, :period: revaluasi :journal sudah diposting dengan angka yang sama.',

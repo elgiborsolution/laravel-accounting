@@ -75,12 +75,13 @@ class FxRevaluationService
     }
 
     /**
-     * Revalue the month $period (YYYY-MM). Options: `entity_id` (absent = every entity with foreign balances, one
-     * journal each; null = the journals without an entity), `source` (ExchangeRateSource, default
+     * Revalue the month $period (YYYY-MM). Options: `entity_id` / `branch_id` (absent = every entity / branch with
+     * foreign balances, one journal per entity x branch; branch only when the branch dimension is on; null = journals
+     * without one), `source` (ExchangeRateSource, default
      * accounting.fx.revaluation_source), `dry_run`, `redo` (reverse a posted revaluation whose figures changed and
      * post it again; without it such a run throws FxRevaluationOutdatedException).
      *
-     * @return list<array{status: string, period: string, entity_id: ?string, source: string, rate_date: string, net: string, lines: list<array>, journal: ?JournalEntry, reversal: ?JournalEntry}>
+     * @return list<array{status: string, period: string, entity_id: ?string, branch_id: ?string, source: string, rate_date: string, net: string, lines: list<array>, residuals: list<array>, journal: ?JournalEntry, reversal: ?JournalEntry}>
      *                                                                                                                                                                          status: posted | unchanged | nothing | dry_run
      */
     public function revalue(string $period, array $options = []): array
@@ -93,27 +94,32 @@ class FxRevaluationService
         $source = $source instanceof ExchangeRateSource ? $source : (ExchangeRateSource::tryFrom((string) $source)
             ?? throw ValidationException::withMessages(['source' => [Trans::get('fx.errors.source_invalid', ['sources' => implode(', ', array_column(ExchangeRateSource::cases(), 'value'))])]]));
 
-        $entities = array_key_exists('entity_id', $options) ? [self::dimension($options['entity_id'])] : $this->entities($period, $end);
+        $byBranch = Dimensions::enabled('branch');
+        $scopes = array_values(array_filter($this->scopes($period, $end, $byBranch), fn (array $scope) => (! array_key_exists('entity_id', $options) || $scope[0] === self::dimension($options['entity_id']))
+            && (! $byBranch || ! array_key_exists('branch_id', $options) || $scope[1] === self::dimension($options['branch_id']))));
+        if ($scopes === [] && array_key_exists('entity_id', $options) && (! $byBranch || array_key_exists('branch_id', $options))) {
+            $scopes = [[self::dimension($options['entity_id']), $byBranch ? self::dimension($options['branch_id'] ?? null) : null]];
+        }
 
         $results = [];
-        foreach ($entities as $entity) {
-            $results[] = $this->revalueEntity($period, $end, $entity, $source, (bool) ($options['dry_run'] ?? false), (bool) ($options['redo'] ?? false));
+        foreach ($scopes as [$entity, $branch]) {
+            $results[] = $this->revalueEntity($period, $end, $entity, $branch, $byBranch, $source, (bool) ($options['dry_run'] ?? false), (bool) ($options['redo'] ?? false));
         }
 
         return $results;
     }
 
-    protected function revalueEntity(string $period, Carbon $end, ?string $entity, ExchangeRateSource $source, bool $dryRun, bool $redo): array
+    protected function revalueEntity(string $period, Carbon $end, ?string $entity, ?string $branch, bool $byBranch, ExchangeRateSource $source, bool $dryRun, bool $redo): array
     {
-        $result = ['status' => 'dry_run', 'period' => $period, 'entity_id' => $entity, 'source' => $source->value, 'rate_date' => $end->toDateString()];
+        $result = ['status' => 'dry_run', 'period' => $period, 'entity_id' => $entity, 'branch_id' => $branch, 'source' => $source->value, 'rate_date' => $end->toDateString()];
 
         if ($dryRun) {
-            $lines = $this->compute($end, $entity, $source);
+            ['lines' => $lines, 'residuals' => $residuals] = $this->compute($end, $entity, $source, $byBranch ? $branch : false);
 
-            return $result + ['net' => Money::sum(array_column($lines, 'difference')), 'lines' => $lines, 'journal' => null, 'reversal' => null];
+            return $result + ['net' => Money::sum(array_column($lines, 'difference')), 'lines' => $lines, 'residuals' => $residuals, 'journal' => null, 'reversal' => null];
         }
 
-        return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())->transaction(function () use ($result, $period, $end, $entity, $source, $redo) {
+        return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())->transaction(function () use ($result, $period, $end, $entity, $branch, $byBranch, $source, $redo) {
             // The month's period row lock serializes concurrent runs (posting takes the same lock).
             $fiscal = app(FiscalPeriodService::class)->ensureForJournalDate($end);
             $fiscal = FiscalPeriod::query()->lockForUpdate()->find($fiscal->getKey()) ?? $fiscal;
@@ -121,9 +127,10 @@ class FxRevaluationService
                 throw new PeriodLockedException;
             }
 
-            $lines = $this->compute($end, $entity, $source);
+            ['lines' => $lines, 'residuals' => $residuals] = $this->compute($end, $entity, $source, $byBranch ? $branch : false);
+            $result['residuals'] = $residuals;
             $net = Money::sum(array_column($lines, 'difference'));
-            $key = $period.'|'.($entity ?? '');
+            $key = $period.'|'.($entity ?? '').'|'.($branch ?? '');
             $posted = JournalEntry::query()->whereIn('source_type', [self::SOURCE_TYPE, self::REVERSAL_SOURCE_TYPE])
                 // reverse() copies source_type / source_id onto its reversal journal: those are not candidates.
                 ->where('source_id', $key)->where('status', JournalStatus::POSTED->value)->where('is_reversal', false)->lockForUpdate()->get();
@@ -149,29 +156,40 @@ class FxRevaluationService
                 return ['status' => 'nothing'] + $result + ['net' => $net, 'lines' => [], 'journal' => null, 'reversal' => null];
             }
 
-            $journal = $this->postRevaluation($lines, $net, $key, $period, $end, $entity, $source);
+            $journal = $this->postRevaluation($lines, $net, $key, $period, $end, $entity, $branch, $source);
 
             return ['status' => 'posted'] + $result + ['net' => $net, 'lines' => $lines, 'journal' => $journal, 'reversal' => $this->postReversal($journal, $key, $end)];
         });
     }
 
     /**
-     * Revaluation lines of one entity at $end: per monetary account x foreign currency with a non-zero difference.
+     * Revaluation lines of one entity (and branch; false = all branches) at $end: per monetary account x foreign
+     * currency with a non-zero difference. `residuals`: base amounts left on a zero foreign balance (a settlement booked
+     * without settlementLines()); they are realised differences, never revalued as unrealised (which would repeat every
+     * month), only reported. Book them once with a base-currency journal to the `laba_rugi_selisih_kurs_direalisasi` role.
      *
-     * @return list<array{account_id: string, account_code: string, account_name: string, currency_code: string, foreign_balance: string, booked: string, rate: string, revalued: string, difference: string}>
+     * @return array{lines: list<array{account_id: string, account_code: string, account_name: string, currency_code: string, foreign_balance: string, booked: string, rate: string, revalued: string, difference: string}>, residuals: list<array{account_id: string, account_code: string, currency_code: string, booked: string}>}
      *
      * @throws ExchangeRateNotFoundException listing every currency without a rate
      */
-    public function compute(Carbon $end, ?string $entity, ExchangeRateSource $source): array
+    public function compute(Carbon $end, ?string $entity, ExchangeRateSource $source, string|null|false $branch = false): array
     {
-        $balances = $this->foreignBalances($end, $entity);
+        $balances = $this->foreignBalances($end, $entity, $branch);
         $accounts = Account::query()->whereIn('id', array_unique(array_column($balances, 'account_id')))->get()->keyBy(fn (Account $a) => (string) $a->id);
 
         $lines = [];
+        $residuals = [];
         $missing = [];
         foreach ($balances as $row) {
             $account = $accounts->get($row['account_id']);
             if (! $account || ! self::isMonetary($account)) {
+                continue;
+            }
+            if (Money::isZero($row['foreign'])) {
+                if (! Money::isZero($row['booked'])) {
+                    $residuals[] = ['account_id' => (string) $account->id, 'account_code' => (string) $account->code, 'currency_code' => $row['currency_code'], 'booked' => $row['booked']];
+                }
+
                 continue;
             }
             try {
@@ -200,7 +218,7 @@ class FxRevaluationService
         }
         usort($lines, fn ($a, $b) => [$a['account_code'], $a['currency_code']] <=> [$b['account_code'], $b['currency_code']]);
 
-        return $lines;
+        return ['lines' => $lines, 'residuals' => $residuals];
     }
 
     /**
@@ -266,7 +284,8 @@ class FxRevaluationService
     }
 
     /** @return list<array{account_id: string, currency_code: string, foreign: string, booked: string}> */
-    protected function foreignBalances(Carbon $end, ?string $entity): array
+    /** @param  string|null|false  $branch  false = every branch */
+    protected function foreignBalances(Carbon $end, ?string $entity, string|null|false $branch = false): array
     {
         $details = (new JournalEntryDetail)->getTable();
         $headers = (new JournalEntry)->getTable();
@@ -277,6 +296,9 @@ class FxRevaluationService
             ->whereNotNull($details.'.currency_code')
             ->where($details.'.currency_code', '!=', Dimensions::baseCurrency());
         $entity === null ? $query->whereNull($headers.'.entity_id') : $query->where($headers.'.entity_id', $entity);
+        if ($branch !== false) {
+            $branch === null ? $query->whereNull($headers.'.branch_id') : $query->where($headers.'.branch_id', $branch);
+        }
         AccountingTenancy::scope($query, $headers);
 
         $grammar = $query->getGrammar();
@@ -295,8 +317,13 @@ class FxRevaluationService
         ])->values()->all();
     }
 
-    /** Entities with foreign-currency lines up to $end, plus those with a revaluation of the period still posted. */
-    protected function entities(string $period, Carbon $end): array
+    /**
+     * [entity, branch] pairs with foreign-currency lines up to $end, plus those with a revaluation of the period still
+     * posted; branch is always null unless $byBranch (one revaluation journal per entity x branch).
+     *
+     * @return list<array{0: ?string, 1: ?string}>
+     */
+    protected function scopes(string $period, Carbon $end, bool $byBranch): array
     {
         $details = (new JournalEntryDetail)->getTable();
         $headers = (new JournalEntry)->getTable();
@@ -307,17 +334,18 @@ class FxRevaluationService
             ->whereNotNull($details.'.currency_code')
             ->where($details.'.currency_code', '!=', Dimensions::baseCurrency());
         AccountingTenancy::scope($query, $headers);
-        $entities = $query->distinct()->pluck($headers.'.entity_id')->map(fn ($e) => self::dimension($e))->all();
+        $pair = fn ($row) => [self::dimension($row->entity_id), $byBranch ? self::dimension($row->branch_id) : null];
+        $scopes = $query->distinct()->get([$headers.'.entity_id', $headers.'.branch_id'])->map($pair)->all();
 
         foreach (JournalEntry::query()->where('source_type', self::SOURCE_TYPE)->where('source_id', 'like', $period.'|%')
-            ->where('status', JournalStatus::POSTED->value)->where('is_reversal', false)->pluck('entity_id') as $entity) {
-            $entities[] = self::dimension($entity);
+            ->where('status', JournalStatus::POSTED->value)->where('is_reversal', false)->get(['entity_id', 'branch_id']) as $journal) {
+            $scopes[] = $pair($journal);
         }
 
-        $entities = array_values(array_unique($entities, SORT_REGULAR));
-        usort($entities, fn ($a, $b) => (string) $a <=> (string) $b);
+        $scopes = array_values(array_unique($scopes, SORT_REGULAR));
+        usort($scopes, fn ($a, $b) => [(string) $a[0], (string) $a[1]] <=> [(string) $b[0], (string) $b[1]]);
 
-        return $entities;
+        return $scopes;
     }
 
     /** Posted figures per monetary account (debit - credit) equal the recomputed differences. */
@@ -347,7 +375,7 @@ class FxRevaluationService
         return $current === $posted;
     }
 
-    protected function postRevaluation(array $lines, string $net, string $key, string $period, Carbon $end, ?string $entity, ExchangeRateSource $source): JournalEntry
+    protected function postRevaluation(array $lines, string $net, string $key, string $period, Carbon $end, ?string $entity, ?string $branch, ExchangeRateSource $source): JournalEntry
     {
         $details = [];
         foreach ($lines as $line) {
@@ -360,19 +388,19 @@ class FxRevaluationService
         }
         if (! Money::isZero($net)) {
             $details[] = [
-                'account_id' => app(AccountRoleService::class)->resolveOrFail(self::ROLE_UNREALISED, array_filter(['entity_id' => $entity], fn ($v) => $v !== null)),
+                'account_id' => app(AccountRoleService::class)->resolveOrFail(self::ROLE_UNREALISED, array_filter(['entity_id' => $entity, 'branch_id' => $branch], fn ($v) => $v !== null)),
                 'type' => Money::cmp($net, '0') > 0 ? 'K' : 'D',
                 'amount' => ltrim($net, '-'),
                 'description' => Trans::persisted('fx.revaluation.role_line'),
             ];
         }
 
-        return app(JournalService::class)->journalManualForPackage(self::SOURCE_TYPE, [
+        return $this->post(self::SOURCE_TYPE, [
             'trx_date' => $end->toDateString(),
             'source_id' => $key,
             'description' => Trans::persisted('fx.revaluation.description', ['period' => $period, 'source' => $source->value]),
             'details' => $details,
-        ] + ($entity !== null ? ['entity_id' => $entity] : []));
+        ] + array_filter(['entity_id' => $entity, 'branch_id' => $branch], fn ($v) => $v !== null));
     }
 
     /** Full reversal of a revaluation on the first day of the next month (separate journal, so a redo can reverse both). */
@@ -385,13 +413,27 @@ class FxRevaluationService
             'description' => $d->description,
         ])->all();
 
-        return app(JournalService::class)->journalManualForPackage(self::REVERSAL_SOURCE_TYPE, [
+        return $this->post(self::REVERSAL_SOURCE_TYPE, [
             'trx_date' => $end->copy()->addDay()->toDateString(),
             'source_id' => $key,
             'reference_no' => (string) $journal->journal_no,
             'description' => Trans::persisted('fx.revaluation.reversal_description', ['journal' => $journal->journal_no]),
             'details' => $details,
-        ] + ($journal->entity_id !== null ? ['entity_id' => (string) $journal->entity_id] : []));
+        ] + array_filter(['entity_id' => $journal->entity_id, 'branch_id' => $journal->branch_id], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    /** A closed (or, without the permission, soft-closed) month answers 409 like the revalued month, not 422. */
+    protected function post(string $sourceType, array $data): JournalEntry
+    {
+        try {
+            return app(JournalService::class)->journalManualForPackage($sourceType, $data);
+        } catch (ValidationException $e) {
+            if (isset($e->errors()['trx_date'])) {
+                throw new PeriodLockedException(Trans::get('fx.errors.period_closed', ['date' => $data['trx_date'], 'reason' => $e->errors()['trx_date'][0]]));
+            }
+
+            throw $e;
+        }
     }
 
     protected static function dimension(mixed $value): ?string

@@ -4,6 +4,7 @@ namespace ESolution\LaravelAccounting\Services;
 
 use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Enums\BudgetStatus;
+use ESolution\LaravelAccounting\Exceptions\BudgetConflictException;
 use ESolution\LaravelAccounting\Exceptions\BudgetNotEditableException;
 use ESolution\LaravelAccounting\Models\Account;
 use ESolution\LaravelAccounting\Models\Budget;
@@ -13,6 +14,7 @@ use ESolution\LaravelAccounting\Support\Csv;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Trans;
 use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +42,7 @@ class BudgetService
         $header = $this->validateHeader($data, true);
 
         return $this->transaction(function () use ($header, $data) {
-            $budget = Budget::create($header + ['version' => $this->nextVersion($header['fiscal_year'], $header['name']), 'status' => BudgetStatus::DRAFT]);
+            $budget = Budget::create($header + ['version' => $this->nextVersion($header), 'status' => BudgetStatus::DRAFT]);
             if (isset($data['lines'])) {
                 $this->writeLines($budget, $this->validateLines((array) $data['lines']));
             }
@@ -56,8 +58,9 @@ class BudgetService
 
         return $this->transaction(function () use ($id, $header) {
             $budget = $this->lockedDraft($id, 'edit');
-            if (isset($header['name']) && $header['name'] !== $budget->name) {
-                $header['version'] = $this->nextVersion($budget->fiscal_year, $header['name']);
+            $scope = $header + ['fiscal_year' => $budget->fiscal_year, 'name' => $budget->name, 'entity_id' => $budget->entity_id, 'branch_id' => $budget->branch_id];
+            if ([$scope['name'], $scope['entity_id'], $scope['branch_id']] !== [$budget->name, $budget->entity_id, $budget->branch_id]) {
+                $header['version'] = $this->nextVersion($scope);
             }
             $budget->update($header);
 
@@ -224,7 +227,9 @@ class BudgetService
      * balance journals excluded, filtered by the budget's entity / branch and the line's project / cost centre),
      * variance = actual - budget and variance % of budget (null when the budget is 0), plus the annual budget.
      * favourable: revenue above / expense below budget (null for balance-sheet accounts). Profit-or-loss accounts
-     * with actuals but no budget line are listed with a zero budget. Balance-sheet lines only with $includeBalanceSheet.
+     * with actuals but no budget line are listed with a zero budget. Dimensioned lines get exactly their project /
+     * cost centre actuals; the account's undimensioned line (or an `is_remainder` row) gets the rest, so the totals equal
+     * the profit or loss. Balance-sheet lines only with $includeBalanceSheet.
      */
     public function report(string $id, int $period = 12, bool $includeBalanceSheet = false): array
     {
@@ -261,17 +266,48 @@ class BudgetService
             }
         }
 
+        // Per account: a line with a project / cost centre gets the actuals of exactly those dimensions; the line
+        // without dimensions gets the account total minus those (a remainder row "sisa" when the budget has none), so
+        // every account's rows add up to its ledger movement and the totals equal the profit or loss.
+        $total = $actual(null, null);
+        $byAccount = [];
+        foreach ($groups as $i => $group) {
+            $byAccount[$group['account_id']][] = $i;
+        }
+        foreach ($byAccount as $accountId => $indexes) {
+            $rest = ['month' => Money::of($total['month'][$accountId] ?? 0), 'ytd' => Money::of($total['ytd'][$accountId] ?? 0)];
+            $plain = null;
+            foreach ($indexes as $i) {
+                if ($groups[$i]['project_id'] === null && $groups[$i]['cost_center_id'] === null) {
+                    $plain = $i;
+
+                    continue;
+                }
+                $found = $actual($groups[$i]['project_id'], $groups[$i]['cost_center_id']);
+                foreach (['month', 'ytd'] as $span) {
+                    $groups[$i]['actual'][$span] = Money::of($found[$span][$accountId] ?? 0);
+                    $rest[$span] = Money::sub($rest[$span], $groups[$i]['actual'][$span]);
+                }
+            }
+            if ($plain === null && (! Money::isZero($rest['month']) || ! Money::isZero($rest['ytd']))) {
+                $groups[] = ['account_id' => (string) $accountId, 'project_id' => null, 'cost_center_id' => null, 'amounts' => array_fill(1, 12, Money::of(0)), 'remainder' => true];
+                $plain = array_key_last($groups);
+            }
+            if ($plain !== null) {
+                $groups[$plain]['actual'] = $rest;
+            }
+        }
+
         $rows = [];
         $totals = [];
         foreach ($groups as $group) {
             $account = $accounts->get($group['account_id']);
             $type = $this->type($account);
             $element = $type->element();
-            $found = $actual($group['project_id'], $group['cost_center_id']);
             $budgetMonth = $group['amounts'][$period];
             $budgetYtd = Money::sum(array_slice($group['amounts'], 0, $period));
-            $actualMonth = $this->normal($account, $found['month'][$group['account_id']] ?? '0');
-            $actualYtd = $this->normal($account, $found['ytd'][$group['account_id']] ?? '0');
+            $actualMonth = $this->normal($account, $group['actual']['month'] ?? '0');
+            $actualYtd = $this->normal($account, $group['actual']['ytd'] ?? '0');
             $varianceYtd = Money::sub($actualYtd, $budgetYtd);
 
             $rows[] = [
@@ -282,6 +318,8 @@ class BudgetService
                 'element' => Trans::get('budgets.elements.'.$element),
                 'project_id' => $group['project_id'],
                 'cost_center_id' => $group['cost_center_id'],
+                // Actuals of the account outside its dimensioned lines, when the budget has no line without dimensions.
+                'is_remainder' => (bool) ($group['remainder'] ?? false),
                 'budget_period' => $budgetMonth,
                 'actual_period' => $actualMonth,
                 'variance_period' => Money::sub($actualMonth, $budgetMonth),
@@ -331,7 +369,7 @@ class BudgetService
         $header = $this->validateHeader($data, true);
 
         return $this->transaction(function () use ($header, $rows) {
-            $budget = Budget::create($header + ['version' => $this->nextVersion($header['fiscal_year'], $header['name']), 'status' => BudgetStatus::DRAFT]);
+            $budget = Budget::create($header + ['version' => $this->nextVersion($header), 'status' => BudgetStatus::DRAFT]);
             $merged = [];
             foreach ($rows as $row) {
                 $key = implode('|', [$row['account_id'], $row['period'], $row['project_id'], $row['cost_center_id']]);
@@ -509,9 +547,12 @@ class BudgetService
         return AccountType::tryFrom((string) $account->account_type) ?? AccountType::ASSET;
     }
 
-    protected function nextVersion(int $fiscalYear, string $name): int
+    /** Next version per fiscal year x entity x branch x name (a concurrent duplicate hits the unique key: 409). */
+    protected function nextVersion(array $scope): int
     {
-        return (int) Budget::query()->where('fiscal_year', $fiscalYear)->where('name', $name)->max('version') + 1; // the unique key guards a concurrent duplicate
+        return (int) Budget::query()->where('fiscal_year', $scope['fiscal_year'])->where('name', $scope['name'])
+            ->where('entity_id', (string) ($scope['entity_id'] ?? ''))->where('branch_id', (string) ($scope['branch_id'] ?? ''))
+            ->max('version') + 1;
     }
 
     protected function locked(string $id): Budget
@@ -536,6 +577,10 @@ class BudgetService
 
     protected function transaction(Closure $callback)
     {
-        return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())->transaction($callback);
+        try {
+            return DB::connection(app(AccountingConnectionResolver::class)->resolveTransactionDataConnection())->transaction($callback);
+        } catch (UniqueConstraintViolationException) {
+            throw new BudgetConflictException;
+        }
     }
 }

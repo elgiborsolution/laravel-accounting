@@ -19,7 +19,7 @@ All notable changes to this project are documented here. The format is based on
 - **Selisih kurs (FX differences, G5c, C2)**: `accounting:fx-revalue --period= [--entity= --source= --dry-run --redo]` /
   `POST fx/revaluations` (`Accounting.Fx.Revalue`): month-end revaluation of monetary accounts (new nullable
   `acc_accounts.is_monetary`, else derived from `cash_flow_tag`) to the closing rate, one `FX_REVALUATION` journal per
-  entity through the new role `laba_rugi_selisih_kurs_belum_direalisasi`, auto-reversed on the first day of the next
+  entity (x branch) through the new role `laba_rugi_selisih_kurs_belum_direalisasi`, auto-reversed on the first day of the next
   month, idempotent per month x entity, refuses closed months; `Accounting::fx()->settlementLines()` for realised
   differences through the new role `laba_rugi_selisih_kurs_direalisasi`. New template accounts 7110 / 7111 (all
   templates; `accounting:coa:migrate` inserts them on 4.x charts). Reserved source types `FX_REVALUATION`,

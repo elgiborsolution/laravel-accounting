@@ -6,12 +6,16 @@ Gap inventory S3. Financia's `budget` / `budget_detail` (fiscal year x account x
 
 - `acc_budgets`: `fiscal_year` (months from `accounting.fiscal.start_month`), `name`, `version`, `entity_id?`,
   `branch_id?`, `status` (`draft` -> `approved` -> `locked`), `notes`, `approved_by`, `approved_at`, `locked_at`. Unique
-  per tenant x year x name x version. Audited (`acc_audit_logs`).
+  per tenant x year x entity x branch x name x version (no entity / branch is stored as `''`, returned as null), so
+  another entity's budget of the same name starts at version 1; a concurrent duplicate answers 409
+  `BUDGET_VERSION_CONFLICT` (retry). Audited (`acc_audit_logs`).
 - `acc_budget_lines`: `account_id` (postable account), `period` 1..12 (month of the fiscal year), `project_id?`,
   `cost_center_id?`, `amount` in the account's **normal-balance direction** (revenue and expense budgets are positive).
 
-A line without project / cost centre covers the whole account (within the budget's entity / branch); do not mix it with
-project lines of the same account.
+Actuals per account: a line with a project / cost centre gets the actuals of exactly those dimensions; the account's
+line without dimensions gets the rest (account total minus the dimensioned actuals). Without such a line, the rest is
+shown as an extra row with `is_remainder: true` and a zero budget. Every account's rows therefore add up to its ledger
+movement and the report totals equal the profit or loss.
 
 ## Lifecycle
 

@@ -41,9 +41,9 @@ class FxRevaluationTest extends TestCase
     }
 
     /** USD receivable 1000 @15000, USD bank 500 @15100, USD advance 100 @15000 (non-monetary), USD payable 200 @15000. */
-    private function seedJanuary(?string $entity = null): void
+    private function seedJanuary(?string $entity = null, ?string $branch = null): void
     {
-        $post = fn (string $date, array $details) => Accounting::journal()->journalManual(['trx_date' => $date, 'details' => $details] + ($entity ? ['entity_id' => $entity] : []));
+        $post = fn (string $date, array $details) => Accounting::journal()->journalManual(['trx_date' => $date, 'details' => $details] + array_filter(['entity_id' => $entity, 'branch_id' => $branch]));
         $post('2026-01-10', [
             ['account_id' => $this->id('110201'), 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '15000', 'amount_foreign' => '1000'],
             ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => '15000000'],
@@ -201,6 +201,59 @@ class FxRevaluationTest extends TestCase
         [$only] = Accounting::fx()->revalue('2026-01', ['entity_id' => 'PT-A']);
         $this->assertSame(['unchanged', 'PT-A'], [$only['status'], $only['entity_id']]);
         $this->artisan('accounting:fx-revalue', ['--period' => '2026-13'])->assertFailed();
+    }
+
+    public function test_one_balanced_journal_per_branch(): void
+    {
+        $this->seedJanuary(null, 'JKT');
+        $this->seedJanuary(null, 'SBY');
+        $this->rate('2026-01-30', '16000');
+
+        $results = Accounting::fx()->revalue('2026-01');
+        $this->assertSame([[null, 'JKT', '1250000.00'], [null, 'SBY', '1250000.00']], array_map(fn ($r) => [$r['entity_id'], $r['branch_id'], $r['net']], $results));
+        foreach ($results as $result) {
+            $this->assertSame($result['branch_id'], $result['journal']->branch_id);
+            $this->assertSame($result['branch_id'], $result['reversal']->branch_id);
+            $branch = Accounting::statements()->totals(null, Carbon::parse('2026-01-31'), ['branch_id' => $result['branch_id']]);
+            $this->assertSame('16000000.00', $branch[$this->id('110201')]);
+            $this->assertSame('0.00', array_reduce($branch, fn ($c, $v) => bcadd($c, $v, 2), '0'), 'each branch balances');
+        }
+        [$only] = Accounting::fx()->revalue('2026-01', ['branch_id' => 'SBY']);
+        $this->assertSame(['unchanged', 'SBY'], [$only['status'], $only['branch_id']]);
+    }
+
+    public function test_closed_next_month_is_a_409_and_posts_nothing(): void
+    {
+        $this->seedJanuary();
+        $this->rate('2026-01-30', '16000');
+        Accounting::closing()->closeMonth(2026, 2);
+
+        try {
+            Accounting::fx()->revalue('2026-01');
+            $this->fail('revaluation posted without its reversal');
+        } catch (PeriodLockedException $e) {
+            $this->assertSame(409, $e->status());
+        }
+        $this->assertSame(0, JournalEntry::whereIn('source_type', [FxRevaluationService::SOURCE_TYPE, FxRevaluationService::REVERSAL_SOURCE_TYPE])->count());
+    }
+
+    public function test_zero_foreign_residual_is_reported_not_revalued(): void
+    {
+        $post = fn (string $date, array $details) => Accounting::journal()->journalManual(['trx_date' => $date, 'details' => $details]);
+        $post('2026-01-10', [
+            ['account_id' => $this->id('110201'), 'type' => 'D', 'currency_code' => 'USD', 'exchange_rate' => '15000', 'amount_foreign' => '1000'],
+            ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => '15000000'],
+        ]);
+        // Settled at 16000 without settlementLines(): USD balance 0, IDR 1,000,000 left on the receivable.
+        $post('2026-01-20', [
+            ['account_id' => $this->id('110103'), 'type' => 'D', 'amount' => '16000000'],
+            ['account_id' => $this->id('110201'), 'type' => 'K', 'currency_code' => 'USD', 'exchange_rate' => '16000', 'amount_foreign' => '1000'],
+        ]);
+
+        [$result] = Accounting::fx()->revalue('2026-01');
+        $this->assertSame(['nothing', []], [$result['status'], $result['lines']]);
+        $this->assertSame([['110201', 'USD', '-1000000.00']], array_map(fn ($r) => [$r['account_code'], $r['currency_code'], $r['booked']], $result['residuals']));
+        $this->artisan('accounting:fx-revalue', ['--period' => '2026-01'])->expectsOutputToContain('110201')->assertSuccessful();
     }
 
     public function test_realised_settlement_lines_post_balanced_through_role(): void
