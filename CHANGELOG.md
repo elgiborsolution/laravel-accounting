@@ -7,6 +7,29 @@ All notable changes to this project are documented here. The format is based on
 ## [Unreleased] - 5.2.0
 
 ### Added
+- Tutup buku lintas tenant (closing runs, G7b, docs/closing-runs.md): `Services\ClosingRunService` (`create`, `start`,
+  `retryFailed`, `cancel`), tables `acc_closing_runs` / `acc_closing_run_items` on the central connection
+  (`closing_runs.connection`, else `tenancy.database.central_connection`; the shared database in column tenancy), one
+  queued `Jobs\CloseTenantMonthJob` per tenant calling `ClosingService::closeMonth()` (scope `month_and_year` also
+  `closeYear()`), item statuses pending/running/succeeded/failed/skipped with `attempts`, `last_error` and timings,
+  one active run per period (unique key, 409 `ACCOUNTING_CLOSING_RUN_CONFLICT`), idempotent re-runs (already closed =
+  skipped), events `ClosingRunStarted`, `ClosingRunCompleted`, `ClosingRunItemFailed`. CLI `accounting:close-run
+  --period=YYYY-MM [--tenants=] [--retry-failed] [--close-year] [--cutoff=] [--sync]`; API `closing-runs` (central
+  only; create/show/retry/cancel need access to every tenant of the run, the list shows only such runs); permissions `Accounting.ClosingRuns.{View,Create,Retry}`;
+  doctor check `closing_runs` (warning for failed tenants). Upstreams the generic part of the toko-bengkel fork's
+  `CloseTenantMonthJob` / closing runs.
+- Closing runs enter tenants through G7a's `Contracts\TenantRunner` (`keys()` = tenants of a run without an explicit
+  list, `run()`); one contract and one default binding for both workstreams.
+- Riwayat buka kembali periode: `acc_period_reopen_histories` (who, when, why, the close it undid), written by
+  `ClosingService::reopenMonthWithReason($year, $month, $userId = null, ?string $reason = null)` (`reopenMonth()` keeps
+  its signature and delegates without a reason; no history when the table is not migrated yet); `reason` on
+  `POST periods/{year}/{month}/reopen` and `accounting:close-month --reopen --reason=`; `GET periods/reopen-history`;
+  `ClosingService::reopenHistory()`.
+- `Contracts\JournalGuard`: app rules consulted inside the journal transaction before post (every posting), reverse,
+  update and delete of drafts; tag guards with `JournalGuard::TAG`; `JournalGuardException` renders 409
+  `ACCOUNTING_JOURNAL_GUARDED` with the guard's message. Replaces the fork's `BeforeApiHook` use for the
+  reconciliation lock (E-030); no generic API mutation hooks.
+- Strings in `lang/{id,en}/closing_runs.php` and `journal_guard.php`.
 - Laporan gabungan antar-tenant (G7a, docs/consolidated-reports.md): `Services\ConsolidatedStatementService`
   (`financialPosition`, `profitOrLoss`, `trialBalance` across tenants with per-tenant columns and a total, rows matched
   by account code or role (`group_by`), comparative column, `forEachTenant()` for any report), `Services\ProfitLossSummaryService`

@@ -29,6 +29,7 @@ use InvalidArgumentException;
  * template, journal total > 0 and balanced, idempotency_key replays (a different payload under the same key is refused). Manual journals: >= 2 lines, D/K, amounts
  * > 0, template account codes must exist and be postable, balanced. Not covered (use LedgerFactory with a real
  * database): period locks, approval gates, tax line validation, account active/postable checks on account_id.
+ * Contracts\JournalGuard is not consulted (no database, no transaction): test guards with the real JournalService.
  */
 class JournalServiceFake extends JournalService
 {
