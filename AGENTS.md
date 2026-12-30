@@ -68,6 +68,9 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\TaxReportService` (`taxReports()`) | `ppnMasa($masa)`, `ppnSummary($masa)`, `pphMasa($masa, $direction)`, `bupotRegister($masa, $taxType)`, `fiscalReconciliation($year, $filters)`, `calendar($year)` |
 | `Services\OpeningBalanceService` | `linesFromCsv($path)`; `import(array $lines, string $date, array $options)` (`entity_id`, `branch_id`, `replace`, `dry_run`) -> `{status: created\|replaced\|unchanged\|dry_run, journal, total_debit, total_credit, difference, lines}`; errors keyed `lines.{n}`; `OpeningBalanceConflictException` (409) |
 | `Services\LegacyImportService`, `Contracts\LegacyJournalSource` | `loadMap($csv)`, `import(LegacyJournalSource, $map, $from, $to, $dryRun)` -> `{imported, existing, unbalanced, unmapped, failed, verification}`; sources `Support\Legacy\CsvLegacyJournalSource`, `QueryLegacyJournalSource` (config `legacy_sources`) |
+| `Services\Subledger\OpenItemService` (`openItems()`) | AR/AP open items (5.1, docs/subledger.md): `describe($journalId, ['due_date', 'document_ref'])`, `update($itemId, ...)`, `allocate($debitItemId, $creditItemId, $amount = null)`, `release($allocationId, $date = null)`, `backfill($from, $to, $dryRun)`, `accounts()`, `syncJournal(JournalEntry)` (posting hook) |
+| `Services\Subledger\SubledgerReportService` (`subledger()`) | `aging('receivable'\|'payable', $asOf, $filters, $buckets = null, $detail = false)`, `statementOfAccount($kind, $counterpartyId, $from, $to, $filters)`, `items($kind, $filters)`, `controlDifferences()` |
+| `Services\Subledger\BankReconciliationService` (`bankReconciliation()`) | Bank reconciliation (5.1, docs/bank-reconciliation.md): `create(array)`, `importFile($id, $path, $profile)`, `importLines($id, array)`, `autoMatch($id)`, `match($id, $statementLineIds, $detailIds)`, `unmatch($id, $matchId)`, `adjust($id, $lineId, $type, $options)`, `report($id)`, `close($id)`, `bookLines(...)`, `accounts()`; parser `Support\Subledger\BankStatementParser` |
 | `Services\DoctorService` | `run(bool $deep = false)` -> findings `{code, severity error\|warning\|ok, title, message, hint, details}` |
 | `Services\ReportService` | 4.x reports, deprecated (same shape): `generalLedger($accountId, $startDate, $endDate)`, `trialBalance($year, $month)`, `profitLoss($year, $month, $startDate = null, $endDate = null)`, `balanceSheet($year, $month)`, `cashFlow(...)` |
 | `Services\AccountBalanceService` | `getBalances(array $accountIds, ?int $year = null, ?int $month = null, array $filters = []): Collection` / `getExactBalances(` same `)` (decimal strings) |
@@ -79,11 +82,13 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException`, `SubledgerStateException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
 `TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection).
+5.1 (transaction connection): `Subledger\OpenItem`, `Subledger\OpenItemAllocation`, `Subledger\BankReconciliation`,
+`Subledger\BankStatementLine`, `Subledger\BankMatch`, `Subledger\BankMatchLine`.
 
 Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--json --deep]`,
 `accounting:opening-balance {file} --date= [--entity= --branch= --dry-run --replace]`,
@@ -91,7 +96,7 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
-`accounting:rebuild-balances [--from= --to=]`.
+`accounting:rebuild-balances [--from= --to=]`, `accounting:open-items:backfill [--from= --to= --dry-run --json]`.
 
 Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
 `api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
@@ -125,6 +130,13 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code, or new version of a code (later `effective_from`; closes the previous one) |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Update a code without tax lines (409 otherwise) |
 | GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv`) | Tax reports |
+| GET | `receivables/{aging,statement,open-items}`, `payables/{aging,statement,open-items}` | `Accounting.Receivables.View` / `Accounting.Payables.View` (+ `Accounting.Reports.Export` for `format=csv`) | Umur Piutang/Utang, Kartu Piutang/Utang, open items (5.1) |
+| POST, PATCH | `open-items/allocations`, `open-items/allocations/{id}/release`, PATCH `open-items/{id}` | `Accounting.OpenItems.Allocate` | Allocate / release / due date + document_ref |
+| GET | `bank-reconciliations`, `bank-reconciliations/{id}`, `bank-reconciliations/{id}/report` | `Accounting.BankReconciliations.View` | Sessions, Laporan Rekonsiliasi Bank |
+| POST | `bank-reconciliations`, `bank-reconciliations/{id}/statement-lines` | `Accounting.BankReconciliations.Create` | Session, statement import |
+| POST, DELETE | `bank-reconciliations/{id}/{auto-match,matches}`, DELETE `.../matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
+| POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Adjusting journal through roles |
+| POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` | Close (difference 0) |
 
 ## Config (`config/accounting.php`)
 
@@ -143,6 +155,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
   `integrity.database_guards`, `seeding.sync`, `locale`.
 - `opening_balance.difference_role`: role absorbing an unbalanced opening balance (null = refuse);
   `legacy_sources`: named `QueryLegacyJournalSource` configs for `accounting:import-legacy`.
+- `subledger`: `roles` (role => receivable|payable), `default_due_days`, `aging_buckets`, `auto_allocate`;
+  `bank_reconciliation`: `roles`, `match_window_days`, `adjustments` (type => role + direction), `profiles` (CSV import).
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
@@ -158,7 +172,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 `Accounting.OpeningBalances.Create`, `Accounting.Reports.{View,Export}`, `Accounting.Roles.{View,Edit}`,
 `Accounting.Periods.{View,Close,Reopen,PostSoftClosed,CloseYear,ReopenYear}` (`PostSoftClosed` is not a route: posting
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
-`Accounting.TaxReports.{View,Export}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.TaxReports.{View,Export}`, `Accounting.Receivables.View`, `Accounting.Payables.View`,
+`Accounting.OpenItems.Allocate`, `Accounting.BankReconciliations.{View,Create,Match,Close}` (5.1). Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events
@@ -254,6 +269,10 @@ YearReopened}`, all `ShouldDispatchAfterCommit` (never fired on rollback), each 
 - Responses: both envelope modes are supported and tested; off = byte-identical legacy (golden fixtures in
   `tests/Fixtures/legacy/responses.json`, re-record only on purpose). The legacy `AccountingExceptionResponder` and
   `Traits\ApiResponse` stay for off mode; with the envelope on they step aside on package routes.
+- Subledger (5.1): open items / allocations / bank reconciliation rows reference posted lines by id and never change
+  them. Open items are written by the JournalEntry draft -> posted hook in the posting transaction (skipped while the
+  tables are missing); allocations are released (`released_on`), never deleted; a closed bank reconciliation is
+  frozen (409 `ACCOUNTING_SUBLEDGER_STATE`). Compare dates half-open (`>= next day`), never `<=` on a date column.
 - Released migrations are immutable: schema changes go in a new migration with rerun-safe guards (check
   before drop/create; no `Schema::hasForeignKey`, it is missing on older Laravel 12).
 

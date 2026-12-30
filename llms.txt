@@ -24,6 +24,8 @@
 - [Reference](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/reference.md)
 - [Chart of accounts](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/coa.md)
 - [Tax](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/tax.md)
+- [Subledger](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/subledger.md): AR/AP open items, allocations, aging, Kartu Piutang/Utang (5.1)
+- [Bank reconciliation](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/bank-reconciliation.md): statement import profiles, matching, adjustments, report (5.1)
 - [Adoption](https://github.com/elgiborsolution/laravel-accounting/blob/main/docs/adoption.md): opening balances, legacy import, dual-write, cut-over
 
 ## Optional

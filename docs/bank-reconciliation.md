@@ -1,0 +1,138 @@
+# Rekonsiliasi bank (bank reconciliation, 5.1)
+
+Statement import, matching statement lines to posted bank/cash journal lines, adjusting journals, Laporan
+Rekonsiliasi Bank and close. Gap inventory S4. AR/AP open items are in [subledger.md](subledger.md).
+
+## Model
+
+| Table | Model | Holds |
+|---|---|---|
+| `acc_bank_reconciliations` | `Subledger\BankReconciliation` | Session: one bank/cash account x statement period, `statement_closing_balance` (saldo menurut bank), `statement_opening_balance?`, `status` open/closed, `report_snapshot` (frozen at close). Periods of one account never overlap. Audited. |
+| `acc_bank_statement_lines` | `Subledger\BankStatementLine` | Imported mutasi rekening: `line_date`, `description`, `reference`, signed `amount` (money in > 0, out < 0), `balance?`, `line_hash` (unique per account: dedupe), `match_id`, `journal_entry_id` (adjusting journal). |
+| `acc_bank_matches` | `Subledger\BankMatch` | Match group (`auto`, `manual`, `adjustment`). Audited. |
+| `acc_bank_match_lines` | `Subledger\BankMatchLine` | Book side: a posted journal line (`journal_entry_detail_id`, unique per tenant: reconciled at most once) with its signed movement (debit - credit). |
+
+Posted journal lines are never changed; reconciliation state lives only in these tables. All carry `tenant_id`.
+
+**Reconcilable accounts**: accounts mapped (any scope) to `accounting.bank_reconciliation.roles` (default `bank`,
+`kas`, `kas_kecil`) or with `cash_flow_tag = cash`.
+
+## Flow
+
+```php
+$rec = Accounting::bankReconciliation();
+$session = $rec->create(['account_id' => Accounting::roles()->resolveOrFail('bank'), 'period_start' => '2026-01-01',
+    'period_end' => '2026-01-31', 'statement_closing_balance' => '11334000.00']);
+$rec->importFile($session->id, '/path/mutasi-januari.csv', 'default');   // or importLines($id, [['date', 'amount', ...]])
+$rec->autoMatch($session->id);                                          // exact amount, date window, reference first
+$rec->match($session->id, [$statementLineId], [$detailId1, $detailId2]);// manual 1:1, 1:n, n:1, n:n
+$rec->adjust($session->id, $feeLineId, 'bank_charge');                  // adjusting journal through roles, matched
+$rec->report($session->id);                                             // Laporan Rekonsiliasi Bank
+$rec->close($session->id);                                              // difference must be 0; matches locked
+```
+
+### Statement import (CSV profiles)
+
+`accounting.bank_reconciliation.profiles.<name>`:
+
+| Key | Meaning |
+|---|---|
+| `columns` | `date`, `description`, `reference`, `balance` and either `debit` + `credit` or `amount`; header names (case-insensitive) or 0-based indexes |
+| `amount` | `debit_credit` (two columns; `debit_is_outflow` true = the bank's view, debit is money out) or `signed` (one column: leading `-`, `(...)`, trailing `DB`/`D` = out, `CR`/`K` = in) |
+| `decimal` | `comma` = Indonesian `1.234.567,89`; `dot` = `1,234,567.89`; thousands separators are checked, not guessed |
+| `date_format` | PHP format, e.g. `d/m/Y` (strict: 31/02 is refused) |
+| `delimiter`, `skip_rows` | separator (`;` for Excel with an Indonesian locale); preamble rows before the header |
+
+Shipped profiles: `default` (Tanggal, Keterangan, Referensi, Debit, Kredit, Saldo; `d/m/Y`; comma decimals) and `signed`
+(date, description, reference, amount, balance; `Y-m-d`; dot decimals). Add one per bank export in your config.
+Invalid rows are all reported (`rows.<line>`), lines outside the session period are refused, and nothing is stored
+unless the whole file is valid. Dedupe: `sha256(account, date, amount, description, reference, balance, occurrence)`;
+re-importing a file skips every line, while two identical fees on one day stay two lines.
+
+### Matching
+
+- **Auto** (`autoMatch`): one statement line to one unreconciled book line with exactly the same signed amount, dated
+  within `match_window_days` (default 3) of each other; pairs whose statement reference/description contains the
+  journal's `reference_no` or `journal_no` win, then the smallest date gap.
+- **Manual** (`match`): any statement lines of the session with any posted, unreconciled lines of the account dated
+  up to the period end, when the signed totals are equal (at least two lines; book-only groups summing to zero, e.g.
+  a journal and its reversal, are allowed). `unmatch($id, $matchId)` while the session is open.
+- Book lines dated after `period_end` belong to the next session.
+
+### Adjusting journals
+
+`adjust($sessionId, $statementLineId, $type, ['entity_id'?, 'branch_id'?, 'description'?])` posts a manual journal on
+the statement date against the bank account, with the contra account from the type's role, then matches it:
+
+| Type (`accounting.bank_reconciliation.adjustments`) | Direction | Contra role |
+|---|---|---|
+| `bank_charge` (biaya administrasi bank) | out | `beban_administrasi_bank` |
+| `interest_income` (pendapatan bunga / jasa giro) | in | `pendapatan_bunga` |
+| `interest_tax` (PPh final Pasal 4 ayat 2 atas bunga, withheld by the bank) | out | `beban_pph_final` |
+
+Add types (e.g. `'interest_expense' => ['role' => 'beban_bunga', 'direction' => 'out']`). Journals carry
+`source_type = bank_reconciliation`, `source_id` = statement line, idempotency key `bank-reconciliation:<line id>`.
+**Period close applies**: a closed month refuses the journal (422 `trx_date`, the soft-close permission rules of
+`JournalService`), and nothing is matched.
+
+### Laporan Rekonsiliasi Bank
+
+```
+Saldo menurut bank                                   statement_balance
+  + setoran dalam perjalanan                         deposits_in_transit   (unreconciled book debits)
+  - cek/transfer beredar                             outstanding_payments  (unreconciled book credits)
+= Saldo bank setelah penyesuaian                     adjusted_bank_balance
+Saldo menurut buku                                   book_balance          (all posted lines up to period_end)
+  + penerimaan di bank belum dicatat                 unrecorded_credits    (unmatched statement money in)
+  - pengeluaran di bank belum dicatat                unrecorded_debits     (unmatched statement money out)
+= Saldo buku setelah penyesuaian                     adjusted_book_balance
+Selisih                                              difference            (0 = reconciled)
+```
+
+With `outstanding_book_lines` and `unmatched_statement_lines`. Outstanding book lines start at the account's first
+session (`period_start` of the earliest session is the cut-over: older lines are taken as reconciled) and count
+only matches of sessions ending on or before this one. `close()` requires `difference = 0`, freezes the report
+(`report_snapshot`) and locks the session: import, match, unmatch, adjust and close then answer 409
+`ACCOUNTING_SUBLEDGER_STATE`. There is no reopen in 5.1.
+
+## HTTP
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `bank-reconciliations` (`account_id`, `status`), `bank-reconciliations/{id}`, `bank-reconciliations/{id}/report` (`format=csv` + `Accounting.Reports.Export`) | `Accounting.BankReconciliations.View` |
+| POST | `bank-reconciliations`, `bank-reconciliations/{id}/statement-lines` (`file` + `profile`, or `lines[]`) | `Accounting.BankReconciliations.Create` |
+| POST / DELETE | `bank-reconciliations/{id}/auto-match`, `.../matches`, DELETE `.../matches/{matchId}` | `Accounting.BankReconciliations.Match` |
+| POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` |
+| POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` |
+
+## Migrating toko-bengkel off its reconciliation columns
+
+toko-bengkel (`api/database/migrations/tenant/2026_09_16_1000*`) keeps sessions in `reconciliation_sessions`,
+statement rows in `reconciliation_bank_statements`, matches in `reconciliation_match_groups` /
+`reconciliation_match_lines`, and adds `is_reconciled`, `is_locked`, `reconciliation_session_id`,
+`reconciliation_match_group_id`, `reconciliation_category`, `reconciliation_notes` to `acc_journal_entry_details`
+(`2026_09_16_100005`). Since 5.0 the MySQL/PostgreSQL ledger triggers refuse every UPDATE of a posted journal line,
+so those columns can no longer be written on posted lines; 5.1 keeps the same facts outside the ledger:
+
+| toko-bengkel | 5.1 |
+|---|---|
+| `reconciliation_sessions` (type bank/kas, account_id, start/end_date, end_external_balance, status) | `acc_bank_reconciliations` (`account_id`, `period_start`/`period_end`, `statement_closing_balance` = `end_external_balance`, `statement_opening_balance` = `start_external_balance`); `completed` -> `close()`, `draft`/`running` -> open; `cancelled` -> not migrated |
+| `reconciliation_bank_statements` (trx_date, description, reference_no, direction, amount, running_balance, hash_baris) | `acc_bank_statement_lines` via `importLines()`: `amount` = `direction == 'in' ? amount : -amount`, `balance` = `running_balance`; the package recomputes the hash |
+| `reconciliation_match_groups` + `reconciliation_match_lines` (line_type book/external) | `match($sessionId, $statementLineIds, $journalEntryDetailIds)` per group (book lines = `acc_journal_entry_details_id`, external = mapped statement line ids) |
+| `acc_journal_entry_details.is_reconciled` | the line exists in `acc_bank_match_lines` |
+| `.is_locked` | its match belongs to a `closed` session |
+| `.reconciliation_session_id` / `.reconciliation_match_group_id` | `acc_bank_match_lines.reconciliation_id` / `.match_id` |
+| `.reconciliation_category` / `.reconciliation_notes`, statement `category` / `contra_account_id` | adjustment `type` (config `adjustments`, add the shop's categories with their roles) and the adjusting journal; free-text notes stay in an app table keyed by `match_id` |
+| kas sessions with `cash_denominations` | the kas account is reconcilable (role `kas`); the physical count stays app-side, entered as the session's `statement_closing_balance` |
+
+Steps (per tenant, `TenantResolver::runAs()` / `--tenant`):
+
+1. Upgrade to 5.1 and `php artisan migrate`.
+2. For each non-cancelled session ordered by `start_date`: `create()`, then `importLines()` with its statement rows
+   in their original order (the returned `lines` come back in that order: keep an old id -> new id map), then one
+   `match()` per match group. Then `close()` the completed ones; a historic session that does not balance stays open
+   and shows its difference.
+3. Switch reads: `is_reconciled` -> `whereIn('id', BankMatchLine::query()->select('journal_entry_detail_id'))`; the
+   reconciliation screens read `report()` / `bookLines()`.
+4. Verify per account that the closed sessions' `report_snapshot.difference` is 0 and the counts of reconciled lines
+   match, then drop the six columns in a toko-bengkel migration and run `php artisan accounting:doctor`.

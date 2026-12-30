@@ -275,6 +275,70 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | AR/AP subledger (5.1 G5b, docs/subledger.md)
+    |--------------------------------------------------------------------------
+    |
+    | roles: account roles whose posted lines become open items, role => receivable|payable (every account
+    | mapped to the role, any scope). default_due_days: due date = journal date + N days until the app sets one
+    | (Accounting::openItems()->describe()). aging_buckets: upper bounds in days overdue (default Belum Jatuh
+    | Tempo, 1-30, 31-60, 61-90, > 90 hari). auto_allocate: settle an open item with opposite items of the same
+    | account, counterparty and document_ref (journal reference_no) when it is posted.
+    |
+    */
+    'subledger' => [
+        'roles' => [
+            'piutang_usaha' => 'receivable',
+            'utang_usaha' => 'payable',
+        ],
+        'default_due_days' => 30,
+        'aging_buckets' => [30, 60, 90],
+        'auto_allocate' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bank reconciliation (5.1 G5b, docs/bank-reconciliation.md)
+    |--------------------------------------------------------------------------
+    |
+    | roles: account roles that make an account reconcilable (any account with cash_flow_tag = cash is too).
+    | match_window_days: auto-match date window. adjustments: type => [role of the contra account, direction of
+    | the statement line (in | out)], posted through roles. profiles: CSV import profiles; columns are header
+    | names (case-insensitive) or 0-based indexes; decimal = comma (1.234.567,89) | dot (1,234,567.89);
+    | amount = debit_credit (two columns) | signed (one column; a trailing CR/DB or K/D marker sets the sign).
+    |
+    */
+    'bank_reconciliation' => [
+        'roles' => ['bank', 'kas', 'kas_kecil'],
+        'match_window_days' => 3,
+        'adjustments' => [
+            'bank_charge' => ['role' => 'beban_administrasi_bank', 'direction' => 'out'],
+            'interest_income' => ['role' => 'pendapatan_bunga', 'direction' => 'in'],
+            'interest_tax' => ['role' => 'beban_pph_final', 'direction' => 'out'],
+        ],
+        'profiles' => [
+            'default' => [
+                'delimiter' => ',',
+                'skip_rows' => 0,
+                'columns' => ['date' => 'tanggal', 'description' => 'keterangan', 'reference' => 'referensi', 'debit' => 'debit', 'credit' => 'kredit', 'balance' => 'saldo'],
+                'date_format' => 'd/m/Y',
+                'decimal' => 'comma',
+                'amount' => 'debit_credit',
+                // Bank statements: debit = money out of the account.
+                'debit_is_outflow' => true,
+            ],
+            'signed' => [
+                'delimiter' => ',',
+                'skip_rows' => 0,
+                'columns' => ['date' => 'date', 'description' => 'description', 'reference' => 'reference', 'amount' => 'amount', 'balance' => 'balance'],
+                'date_format' => 'Y-m-d',
+                'decimal' => 'dot',
+                'amount' => 'signed',
+            ],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Routes
     |--------------------------------------------------------------------------
     |
@@ -359,6 +423,22 @@ return [
         ],
         'opening_balances' => [
             'create' => 'Accounting.OpeningBalances.Create',
+        ],
+        // 5.1 G5b subledger
+        'receivables' => [
+            'view' => 'Accounting.Receivables.View',
+        ],
+        'payables' => [
+            'view' => 'Accounting.Payables.View',
+        ],
+        'open_items' => [
+            'allocate' => 'Accounting.OpenItems.Allocate',
+        ],
+        'bank_reconciliations' => [
+            'view' => 'Accounting.BankReconciliations.View',
+            'create' => 'Accounting.BankReconciliations.Create',
+            'match' => 'Accounting.BankReconciliations.Match',
+            'close' => 'Accounting.BankReconciliations.Close',
         ],
     ],
 

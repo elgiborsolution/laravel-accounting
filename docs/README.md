@@ -6,6 +6,8 @@ This documentation is the main technical reference for the package. It now uses 
 
 - [Chart of accounts, roles, statements](./coa.md)
 - [Tax](./tax.md)
+- [AR/AP subledger: open items, aging, Kartu Piutang/Utang](./subledger.md) (5.1)
+- [Bank reconciliation](./bank-reconciliation.md) (5.1)
 - [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)

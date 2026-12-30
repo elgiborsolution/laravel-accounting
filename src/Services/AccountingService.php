@@ -69,6 +69,24 @@ class AccountingService
         return app(TaxReportService::class);
     }
 
+    /** AR/AP open items (5.1): describe(), allocate(), release(), backfill(). */
+    public function openItems(): Subledger\OpenItemService
+    {
+        return app(Subledger\OpenItemService::class);
+    }
+
+    /** Umur Piutang / Utang (aging) and Kartu Piutang / Utang (5.1). */
+    public function subledger(): Subledger\SubledgerReportService
+    {
+        return app(Subledger\SubledgerReportService::class);
+    }
+
+    /** Rekonsiliasi bank (5.1): sessions, statement import, matching, adjustments, report, close. */
+    public function bankReconciliation(): Subledger\BankReconciliationService
+    {
+        return app(Subledger\BankReconciliationService::class);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));

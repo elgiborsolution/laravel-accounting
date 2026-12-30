@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.1.0
+
+### Added
+- Subbuku besar piutang/utang (G5b, gap S1): `acc_open_items` + `acc_open_item_allocations`. Setiap baris terposting
+  pada akun peran `piutang_usaha` / `utang_usaha` (config `accounting.subledger.roles`) menjadi pos terbuka (mitra,
+  no. dokumen, jatuh tempo); pelunasan otomatis berdasarkan no. dokumen atau `Accounting::openItems()->allocate()`
+  (parsial, banyak-ke-banyak), jurnal balik membuka kembali pos yang dilunasi. Umur Piutang / Umur Utang (kelompok
+  umur dapat diatur, default Belum Jatuh Tempo, 1-30, 31-60, 61-90, > 90 hari) dan Kartu Piutang / Kartu Utang
+  (`Accounting::subledger()`, JSON + CSV), `accounting:open-items:backfill`, doctor `subledger_control` (warning).
+  AR/AP open items, settlement, aging and statements of account from posted lines; posted lines stay untouched.
+- Rekonsiliasi bank (G5b, gap S4): `acc_bank_reconciliations`, `acc_bank_statement_lines`, `acc_bank_matches`,
+  `acc_bank_match_lines`; impor rekening koran CSV dengan profil (`accounting.bank_reconciliation.profiles`, desimal
+  Indonesia `1.234.567,89`, debit/kredit atau jumlah bertanda), dedupe hash, pencocokan otomatis (jumlah + rentang
+  tanggal + referensi) dan manual (1:1, 1:n, n:1), jurnal penyesuaian lewat peran (biaya administrasi bank,
+  pendapatan bunga, PPh final atas bunga), Laporan Rekonsiliasi Bank, tutup sesi (pencocokan terkunci).
+  `Accounting::bankReconciliation()`; docs/bank-reconciliation.md includes the toko-bengkel migration path.
+- Permissions `Accounting.Receivables.View`, `Accounting.Payables.View`, `Accounting.OpenItems.Allocate`,
+  `Accounting.BankReconciliations.{View,Create,Match,Close}`; error code `ACCOUNTING_SUBLEDGER_STATE` (409).
+
 ## [5.0.1] - 2026-12-30
 
 ### Fixed

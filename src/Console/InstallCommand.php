@@ -92,6 +92,10 @@ class InstallCommand extends Command
         } elseif ($this->forTenant($tenant, fn () => $this->seed($choices)) === self::FAILURE) {
             return self::FAILURE;
         }
+        // 5.1: open items for receivable/payable lines posted before the subledger existed (idempotent).
+        if ($seedHere) {
+            $this->call('accounting:open-items:backfill', array_filter(['--tenant' => $tenant]));
+        }
 
         $this->syncPermissions();
 
