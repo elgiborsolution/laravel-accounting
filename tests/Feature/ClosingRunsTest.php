@@ -145,13 +145,12 @@ class ClosingRunsTest extends TestCase
     public function test_doctor_ignores_a_failure_superseded_by_a_later_run_that_closed_the_tenant(): void
     {
         $this->useColumnTenancy();
-        $this->postUnbalancedJournal('tenant-b');
-        $this->assertSame(ClosingRun::FAILED, $this->runs()->start($this->runs()->create('2026-01'), true)->status);
+        // Run A: tenant-b's close fails (posted journals are immutable on mysql/pgsql, so the failure is injected).
+        $this->partialMock(ClosingService::class, fn ($mock) => $mock->shouldReceive('closeMonth')->andThrow(new \RuntimeException('boom')));
+        $this->assertSame(ClosingRun::FAILED, $this->runs()->start($this->runs()->create('2026-01', ['tenant-b']), true)->status);
+        $this->forgetMock(ClosingService::class)->forgetMock(ClosingRunService::class);
 
-        // Fix the data, close tenant-b with a new run: run A's failed item no longer warns.
-        $raw = DB::table('acc_journal_entries')->where('journal_no', 'RAW/1')->value('id');
-        DB::table('acc_journal_entry_details')->where('journal_entry_id', $raw)->delete();
-        DB::table('acc_journal_entries')->where('id', $raw)->delete();
+        // Run B closes tenant-b: run A's failed item no longer warns.
         $this->assertSame(ClosingRun::COMPLETED, $this->runs()->start($this->runs()->create('2026-01', ['tenant-b']), true)->status);
         $this->assertTrue($this->periodClosed('tenant-b'));
 
