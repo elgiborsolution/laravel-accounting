@@ -54,6 +54,18 @@ class ClosingService
         return $this->tables->table('journal_entry_details');
     }
 
+    /** @deprecated 5.1.2 Raw name incl. the connection prefix; do not pass it to wrapTable() (adds the prefix again). */
+    protected function journalTableRaw(): string
+    {
+        return $this->tables->connectionTable('journal_entries', $this->transactionConnection());
+    }
+
+    /** @deprecated 5.1.2 Raw name incl. the connection prefix; do not pass it to wrapTable() (adds the prefix again). */
+    protected function journalDetailTableRaw(): string
+    {
+        return $this->tables->connectionTable('journal_entry_details', $this->transactionConnection());
+    }
+
     /** Quoted table name with the connection prefix (wrapTable adds it: pass the unprefixed name). */
     protected function wrapTable(string $table): string
     {

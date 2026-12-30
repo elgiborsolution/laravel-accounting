@@ -75,8 +75,9 @@ php artisan accounting:install
 2. Publishes `config/accounting.php` (`--force` overwrites) and runs `migrate --force` (`--no-migrate` skips it).
    Migrations are auto-loaded (`accounting.migrations.autoload`, default true);
    `php artisan vendor:publish --tag=accounting-migrations` copies them only if you want them in your app.
-3. **stancl/tenancy (database per tenant):** runs `tenants:migrate` with the package migrations (only the `--tenant=`
-   tenant when given) and skips the central `migrate` unless `--central` (since 5.1.2). Seed
+3. **stancl/tenancy (database per tenant):** runs `tenants:migrate` with the package migrations with `--tenants` /
+   `--tenant=` (only that tenant) or after a confirmation (`--no-interaction` alone only prints it), and skips the
+   central `migrate` unless `--central` and the central doctor without `--tenant=` (since 5.1.2). Seed
    each tenant with `php artisan accounting:install --tenant=<id> --no-interaction` (or
    `accounting:coa:seed --tenant=<id>`).
 4. Seeds the chart of accounts template, account roles, service catalog and tax codes (insert-missing only; a 4.x

@@ -165,15 +165,17 @@ class InstallCommandTest extends TestCase
     private array $tenantMigrations = [];
 
     /** Stand-in for stancl's tenants:migrate: records the call and optionally migrates the test database as "the tenant". */
-    private function fakeStancl(bool $migrate): void
+    private function fakeStancl(bool $migrate, int $exitCode = 0): void
     {
         $this->registerTenant('t1');
         $calls = &$this->tenantMigrations;
-        $this->app[Kernel::class]->registerCommand(new ClosureCommand('tenants:migrate {--path=*} {--realpath} {--force} {--tenants=*}', function () use (&$calls, $migrate) {
+        $this->app[Kernel::class]->registerCommand(new ClosureCommand('tenants:migrate {--path=*} {--realpath} {--force} {--tenants=*}', function () use (&$calls, $migrate, $exitCode) {
             $calls[] = $this->options();
             if ($migrate) {
                 $this->call('migrate', ['--path' => $this->option('path'), '--realpath' => true, '--force' => true]);
             }
+
+            return $exitCode;
         }));
     }
 
@@ -186,8 +188,11 @@ class InstallCommandTest extends TestCase
     {
         $this->fakeStancl(migrate: false);
 
-        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--no-interaction' => true])
-            ->expectsOutputToContain('tenants:migrate');
+        // No acc_* tables centrally: the doctor is skipped (per tenant), so the install succeeds (set -e deploys).
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--tenants' => true, '--no-interaction' => true])
+            ->expectsOutputToContain('tenants:migrate')
+            ->expectsOutputToContain('accounting:doctor --tenant=<id>')
+            ->assertSuccessful();
 
         $this->assertCount(1, $this->tenantMigrations);
         $this->assertSame([], $this->tenantMigrations[0]['tenants'], 'every tenant');
@@ -195,9 +200,44 @@ class InstallCommandTest extends TestCase
         $this->assertTrue($this->tenantMigrations[0]['realpath']);
         $this->assertFalse($this->hasAccountingTables(), 'central migrate skipped');
 
-        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--central' => true, '--no-interaction' => true]);
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--tenants' => true, '--central' => true, '--no-interaction' => true])->assertSuccessful();
         $this->assertCount(2, $this->tenantMigrations);
         $this->assertTrue($this->hasAccountingTables(), '--central migrates the central database');
+    }
+
+    public function test_stancl_without_interaction_or_flags_only_prints_tenants_migrate(): void
+    {
+        $this->fakeStancl(migrate: false);
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--no-interaction' => true])
+            ->expectsOutputToContain('php artisan tenants:migrate --path=')
+            ->assertSuccessful();
+
+        $this->assertSame([], $this->tenantMigrations);
+    }
+
+    public function test_stancl_interactive_asks_before_migrating_every_tenant(): void
+    {
+        $this->fakeStancl(migrate: false);
+
+        $this->artisan('accounting:install', ['--industry' => 'dagang', '--entity' => 'pt', '--tier' => 'sak_ep', '--tenancy' => 'connection'])
+            ->expectsConfirmation('Jalankan tenants:migrate sekarang?', 'no')
+            ->assertSuccessful();
+        $this->assertSame([], $this->tenantMigrations);
+
+        $this->artisan('accounting:install', ['--industry' => 'dagang', '--entity' => 'pt', '--tier' => 'sak_ep', '--tenancy' => 'connection'])
+            ->expectsConfirmation('Jalankan tenants:migrate sekarang?', 'yes')
+            ->assertSuccessful();
+        $this->assertCount(1, $this->tenantMigrations);
+    }
+
+    public function test_a_failing_tenants_migrate_stops_the_install(): void
+    {
+        $this->fakeStancl(migrate: false, exitCode: 1);
+
+        $this->artisan('accounting:install', ['--tenancy' => 'connection', '--tenant' => 't1', '--no-interaction' => true])
+            ->expectsOutputToContain('tenants:migrate gagal')
+            ->assertFailed();
     }
 
     public function test_stancl_with_tenant_migrates_and_seeds_that_tenant(): void

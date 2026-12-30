@@ -13,7 +13,8 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 
 - `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --skip-backfill --central --no-migrate --force]`;
   interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl
-  (5.1.2): runs `tenants:migrate` (only `--tenant=` when given) and skips central `migrate` unless `--central`;
+  (5.1.2): `tenants:migrate` with `--tenants` / `--tenant=` (that tenant) or confirmation (`--no-interaction` alone
+  prints it; failure = exit 1), central `migrate` only with `--central`, doctor only with `--tenant=`;
   `--no-migrate` skips all migrations. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
   map their roles with `accounting:coa:migrate`); returns the doctor's code.
 - Migrations are **auto-loaded** (`loadMigrationsFrom`, console only) unless `accounting.migrations.autoload=false`

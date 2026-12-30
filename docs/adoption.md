@@ -187,14 +187,16 @@ perlu hak `TRIGGER`; pada MySQL dengan binary logging aktif juga `SUPER`, atau s
 ACCOUNTING_MIGRATIONS_AUTOLOAD=false
 
 # migrasi di semua tenant (tenants:migrate dengan jalur migrasi paket), lalu isi data awal per tenant
-php artisan accounting:install --tenancy=connection --no-interaction
+php artisan accounting:install --tenancy=connection --tenants --no-interaction
 php artisan accounting:install --tenancy=connection --tenant=<id> --no-interaction   # ulangi per tenant
 ```
 
 - Sejak 5.1.2, bila stancl terdeteksi `accounting:install` menjalankan `tenants:migrate
-  --path=vendor/elgibor-solution/laravel-accounting/database/migrations/accounting --realpath` (hanya tenant
-  `--tenant=` bila diberikan) dan **tidak** menjalankan `migrate` pusat; `--central` ikut memigrasi database pusat,
-  `--no-migrate` melewati semua migrasi.
+  --path=vendor/elgibor-solution/laravel-accounting/database/migrations/accounting --realpath` dengan `--tenants`
+  (semua tenant) atau `--tenant=` (hanya tenant itu), atau setelah konfirmasi bila interaktif (`--no-interaction`
+  tanpa opsi itu hanya mencetak perintahnya); gagal = exit 1. `migrate` pusat **tidak** dijalankan (`--central` ikut
+  memigrasi pusat, `--no-migrate` melewati semua migrasi), dan tanpa `--tenant=` doctor dilewati: jalankan
+  `accounting:doctor --tenant=<id>`.
 - Alternatif tanpa `accounting:install`: `php artisan tenants:migrate --path=vendor/elgibor-solution/laravel-accounting/database/migrations/accounting --realpath`,
   atau salin migrasinya ke folder migrasi tenant (`php artisan vendor:publish --tag=accounting-migrations`, lalu pindahkan
   `database/migrations/accounting/*` ke `database/migrations/tenant/`) agar ikut `tenants:migrate` biasa.
@@ -203,5 +205,5 @@ php artisan accounting:install --tenancy=connection --tenant=<id> --no-interacti
 
 **Prefix tabel koneksi (connection table prefix).** Prefix koneksi database (mis. `'prefix' => 'es_'` di
 `config/database.php`, gaya Financia) didukung sejak 5.1.2: tabel menjadi `es_acc_*` dan semua query, termasuk SQL
-mentah, laporan, doctor dan trigger, memakai prefix itu. CI menjalankan seluruh suite dengan prefix `es_` di SQLite
-dan MySQL.
+mentah, laporan, doctor dan trigger, memakai prefix itu. CI menjalankan seluruh suite dengan prefix `es_` di SQLite,
+MySQL dan PostgreSQL.
