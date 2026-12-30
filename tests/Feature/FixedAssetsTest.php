@@ -294,6 +294,13 @@ class FixedAssetsTest extends TestCase
         $this->fa->saveCategory(['accumulated_account_id' => $this->id('120205')], $category->fresh());
     }
 
+    public function test_category_accounts_lock_for_assets_with_opening_accumulated_depreciation(): void
+    {
+        $car = $this->car(['acquisition_date' => '2025-01-01', 'opening_period' => '2025-12']);
+        $this->expectException(StructureLockedException::class);
+        $this->fa->saveCategory(['accumulated_account_id' => $this->id('120205')], $car->category);
+    }
+
     public function test_disposal_debits_the_accounts_stored_at_posting_not_the_current_role_mapping(): void
     {
         // category without accounts: roles aset_tetap / akumulasi_penyusutan (120104 / 120204)

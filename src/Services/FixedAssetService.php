@@ -74,9 +74,9 @@ class FixedAssetService
         if ($category->fiscal_group === FiscalGroup::TANAH && ! isset($data['method'])) {
             $category->method = 'none';
         }
-        // Accounts already holding cost / accumulated depreciation of posted assets must not move under them.
+        // Accounts already holding cost / accumulated depreciation (posted, or opening balance via opening_period) must not move.
         if ($category->exists && $category->isDirty(['asset_account_id', 'accumulated_account_id'])
-            && $category->assets()->where(fn (Builder $q) => $q->where('status', FixedAsset::STATUS_DISPOSED)->orWhereHas('depreciations'))->exists()) {
+            && $category->assets()->where(fn (Builder $q) => $q->where('status', FixedAsset::STATUS_DISPOSED)->orWhereHas('depreciations')->orWhereNotNull('opening_period'))->exists()) {
             throw new StructureLockedException(Trans::get('fixed_assets.errors.category_accounts_locked'));
         }
         $this->assertDepreciationTerms($category->method, $category->useful_life_months, $category->fiscal_group, $category->fiscal_method, null);

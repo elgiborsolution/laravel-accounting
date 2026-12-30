@@ -34,7 +34,7 @@ Each posting takes the account from the category, or from the account role when 
 At the first posting the asset and accumulated accounts are stored on the asset, and every depreciation row stores
 the expense and accumulated account it posted to; later postings and the disposal use these stored accounts, so a
 later role re-mapping never splits an asset's balances. A category's asset / accumulated accounts cannot change
-(409) while any of its assets has a posting or is disposed; the expense account may change (future postings only).
+(409) while any of its assets has a posting, an `opening_period` (opening accumulated depreciation) or is disposed; the expense account may change (future postings only).
 
 The two new roles are optional (not required: the doctor does not flag them) and map to template accounts 1205 Aset
 Takberwujud and 1206 Akumulasi Amortisasi Aset Takberwujud in every template. Existing 5.0 ledgers get them with

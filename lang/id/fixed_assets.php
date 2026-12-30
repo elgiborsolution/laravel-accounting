@@ -52,7 +52,7 @@ return [
     ],
     'errors' => [
         'locked' => 'Aset sudah disusutkan atau dilepas: :field tidak dapat diubah (perubahan estimasi masa manfaat belum didukung).',
-        'category_accounts_locked' => 'Akun aset dan akumulasi kategori tidak dapat diubah selama ada aset kategori ini yang sudah disusutkan atau dilepas.',
+        'category_accounts_locked' => 'Akun aset dan akumulasi kategori tidak dapat diubah selama ada aset kategori ini yang sudah disusutkan (termasuk saldo awal) atau dilepas.',
         'concurrent_run' => 'Penyusutan periode :period sedang dijalankan proses lain; coba lagi.',
         'reverse_disposed' => 'Aset :code sudah dilepas: batalkan dulu jurnal pelepasannya sebelum membatalkan jurnal penyusutan.',
     ],

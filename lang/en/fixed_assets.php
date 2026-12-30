@@ -52,7 +52,7 @@ return [
     ],
     'errors' => [
         'locked' => 'The asset has been depreciated or disposed: :field cannot change (a change in useful-life estimate is not supported yet).',
-        'category_accounts_locked' => 'The category asset and accumulated accounts cannot change while assets of this category are depreciated or disposed.',
+        'category_accounts_locked' => 'The category asset and accumulated accounts cannot change while assets of this category are depreciated (incl. opening balance) or disposed.',
         'concurrent_run' => 'Depreciation for :period is being run by another process; try again.',
         'reverse_disposed' => 'Asset :code is disposed: reverse its disposal journal before reversing the depreciation journal.',
     ],
