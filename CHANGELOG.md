@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.2.1] - 2026-12-31
+
+### Fixed
+- Doctor `closing_runs`: a failed tenant in a closing run no longer warns forever once a later run closed (or skipped
+  as already closed) the same tenant and period.
+- `accounting:roles:map` strips the leading `'` that `accounting:roles:template` adds before cells starting with `=`,
+  `+`, `-`, `@` (formula-injection guard), so the template round-trips for such account codes.
+- Upgrade scenario test covers 5.1.2 → 5.2 (both 5.2 migrations apply on a 5.1.2 schema and re-run idempotently).
+
 ## [5.2.0] - 2026-12-31
 
 ### Added
