@@ -69,6 +69,8 @@ return [
     'pendapatan_bunga' => 'Pendapatan Bunga',
     'laba_selisih_kurs' => 'Laba Selisih Kurs',
     'rugi_selisih_kurs' => 'Rugi Selisih Kurs',
+    'laba_rugi_selisih_kurs_direalisasi' => 'Laba (Rugi) Selisih Kurs Direalisasi',
+    'laba_rugi_selisih_kurs_belum_direalisasi' => 'Laba (Rugi) Selisih Kurs Belum Direalisasi',
     'laba_pelepasan_aset_tetap' => 'Laba Pelepasan Aset Tetap',
     'rugi_pelepasan_aset_tetap' => 'Rugi Pelepasan Aset Tetap',
     'beban_bunga' => 'Beban Bunga',

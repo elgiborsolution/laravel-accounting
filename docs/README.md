@@ -7,6 +7,7 @@ This documentation is the main technical reference for the package. It now uses 
 - [Chart of accounts, roles, statements](./coa.md)
 - [Tax](./tax.md)
 - [Fixed assets (aset tetap)](./fixed-assets.md)
+- [Budgets (Anggaran)](./budgets.md), [Foreign exchange (kurs, selisih kurs)](./fx.md) (5.1)
 - [Coretax XML export](./coretax.md) (5.1)
 - [XLSX / PDF exports](./exports.md) (5.1)
 - [Adoption: moving an existing app onto the package](./adoption.md)

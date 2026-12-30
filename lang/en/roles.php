@@ -69,6 +69,8 @@ return [
     'pendapatan_bunga' => 'Interest Income',
     'laba_selisih_kurs' => 'Foreign Exchange Gain',
     'rugi_selisih_kurs' => 'Foreign Exchange Loss',
+    'laba_rugi_selisih_kurs_direalisasi' => 'Realised Foreign Exchange Gain (Loss)',
+    'laba_rugi_selisih_kurs_belum_direalisasi' => 'Unrealised Foreign Exchange Gain (Loss)',
     'laba_pelepasan_aset_tetap' => 'Gain on Disposal of Fixed Assets',
     'rugi_pelepasan_aset_tetap' => 'Loss on Disposal of Fixed Assets',
     'beban_bunga' => 'Interest Expense',

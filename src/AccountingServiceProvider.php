@@ -206,6 +206,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
                 Console\DepreciateCommand::class,
+                Console\FxRevalueCommand::class,
                 Console\CoretaxExportCommand::class,
                 Console\ExportReportCommand::class,
             ]);
