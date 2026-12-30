@@ -31,7 +31,10 @@ class CoaMigrateTest extends TestCase
         $this->artisan('accounting:coa:migrate', ['--map' => $map])->assertSuccessful();
 
         // Existing codes untouched; only the 17 template accounts the TAX_* roles need are added.
-        $this->assertSame($codes, array_intersect_key(Account::pluck('code', 'id')->all(), $codes));
+        $after = array_intersect_key(Account::pluck('code', 'id')->all(), $codes);
+        ksort($codes);
+        ksort($after); // PostgreSQL returns updated rows in another order
+        $this->assertSame($codes, $after);
         $this->assertSame(count($codes) + 17, Account::count());
         $cash = Account::where('code', '1000')->first();
         $this->assertSame('cash', $cash->cash_flow_tag);
