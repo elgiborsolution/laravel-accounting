@@ -7,6 +7,7 @@ use ESolution\LaravelAccounting\Http\Controllers\Api\AuditLogController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\BudgetController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\ExchangeRateController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FxRevaluationController;
+use ESolution\LaravelAccounting\Http\Controllers\Api\CoretaxExportController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\FiscalYearController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\JournalController;
 use ESolution\LaravelAccounting\Http\Controllers\Api\OpeningBalanceController;
@@ -135,6 +136,9 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::match(['put', 'patch'], $prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'update'])->name($name('exchange-rates.update'))->middleware($can('exchange_rates.edit'));
     Route::delete($prefix.'exchange-rates/{id}', [ExchangeRateController::class, 'destroy'])->name($name('exchange-rates.destroy'))->middleware($can('exchange_rates.delete'));
     Route::post($prefix.'fx/revaluations', [FxRevaluationController::class, 'store'])->name($name('fx.revaluations.store'))->middleware($can('fx.revalue'));
+    // Coretax import XML (5.1 G5d): e-Faktur keluaran, e-Bupot BPPU / BP21 / BPMP
+    Route::get($prefix.'tax/exports/coretax/{form}', [CoretaxExportController::class, 'show'])->name($name('tax.exports.coretax'))
+        ->whereIn('form', ['efaktur', 'bppu', 'bp21', 'bpmp'])->middleware($can('tax_reports.export'));
 };
 
 // routes.enabled / routes.prefix are read by PackageRoutes; the exceptions middleware is always appended.

@@ -351,7 +351,8 @@ class TaxService
             ? $status : throw new InvalidArgumentException(__('accounting::tax.errors.ptkp_status', ['allowed' => implode(', ', self::PTKP_STATUSES)]));
     }
 
-    protected function bracketRate(string $amount, array $brackets): string
+    /** Rate (percent string) of the first bracket [upper bound inclusive|null, rate] containing $amount. */
+    public function bracketRate(string $amount, array $brackets): string
     {
         foreach ($brackets as [$upper, $rate]) {
             if ($upper === null || bccomp($amount, (string) $upper, 2) <= 0) {
