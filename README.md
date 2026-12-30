@@ -79,7 +79,9 @@ php artisan accounting:install
    `accounting:coa:seed --tenant=<id>`).
 4. Seeds the chart of accounts template, account roles, service catalog and tax codes (insert-missing only; a 4.x
    chart is left alone, see [UPGRADE.md](UPGRADE.md)). **Column mode:** pass `--tenant=<id>`; without it the seed is
-   skipped with a hint, because nothing is ever written without a tenant.
+   skipped with a hint, because nothing is ever written without a tenant. **Your own chart (5.2):** `--chart=none`
+   seeds no template account or category, only tax codes and the services with role-keyed lines; then
+   `accounting:coa:import` and `accounting:roles:map` (see [Bring your own chart](docs/coa.md#bring-your-own-chart-accountingcoaimport-52)).
 5. With [laravel-authentication](https://github.com/elgiborsolution) installed, runs
    `authentication:sync-permissions` for every `Accounting.*` permission; otherwise prints the list to define as Gates.
 6. Runs `accounting:doctor` and prints the next steps (Indonesian and English). The exit code is the doctor's.
@@ -351,7 +353,7 @@ only). In column mode without `--tenant` it checks every tenant that has data. E
 | `db_guards` | MySQL/PostgreSQL immutability triggers and CHECK installed |
 | `permissions` | Every `Accounting.*` permission exists (laravel-authentication) |
 | `tenancy` | Tenancy mode matches the schema (`tenant_id` columns; no stamped rows in connection mode) |
-| `roles_required` | Required account roles are mapped |
+| `roles_required` | Required account roles are mapped (warning `empty_chart` while an `--chart=none` install has no accounts yet) |
 | `mapped_accounts` | Mapping lines point at active, postable accounts of the right type |
 | `services_unmapped` | Active services have mapping lines |
 | `saldo_laba` | `saldo_laba` maps to an active equity account (year-end close) |
@@ -445,7 +447,8 @@ Gate::define('elgibor.tenant-access', fn ($user, string $tenantId) => $user->ten
 ### Chart of accounts and tax
 
 - [docs/coa.md](docs/coa.md): templates, account attributes, roles, service lines, statements, `accounting:coa:seed`,
-  `accounting:coa:migrate` (4.x charts).
+  `accounting:coa:migrate` (4.x charts), bring your own chart (5.2: `accounting:install --chart=none`,
+  `accounting:coa:import`, `accounting:roles:template`, `accounting:roles:map`).
 - [docs/tax.md](docs/tax.md): tax codes, tax lines, calculator (`Accounting::tax()`), posting templates
   (`Accounting::taxPosting()`), PPN/PPh reports (`Accounting::taxReports()`).
 
@@ -489,7 +492,8 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 ### Commands
 
 `accounting:install`, `accounting:doctor`, `accounting:opening-balance`, `accounting:import-legacy`,
-`accounting:coa:seed`, `accounting:coa:migrate`, `accounting:close-month`, `accounting:close-year`,
+`accounting:coa:seed`, `accounting:coa:migrate`, `accounting:coa:import`, `accounting:roles:template`, `accounting:roles:map`,
+`accounting:close-month`, `accounting:close-year`,
 `accounting:rebuild-balances`, `accounting:open-items:backfill`, `accounting:depreciate`, `accounting:coretax:export`, `accounting:export`, `accounting:fx-revalue`. All take `--tenant=`.
 
 ## Events

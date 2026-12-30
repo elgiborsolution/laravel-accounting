@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.2.0
+
+### Added
+- Bagan akun sendiri (bring your own chart, G7c, docs/coa.md, docs/adoption.md §1a): aplikasi yang memakai kode
+  akunnya sendiri (Financia, toko-bengkel) kini bisa memasang paket tanpa bagan templat.
+  - `accounting:install --chart=template|none` (default `template`, perilaku lama). `none`: config, migrasi, kode
+    pajak, semua layanan templat dengan baris pemetaan berkunci peran (tanpa akun), hak akses, doctor; tanpa akun
+    atau kategori templat. Doctor `roles_required` menjadi peringatan (`empty_chart`) selama bagan masih kosong,
+    dengan petunjuk langkah berikutnya.
+  - `accounting:coa:import {source} [--format=csv --update --dry-run --suggest-names --rename-legacy-terms --tenant=]`
+    (`Services\ChartImportService`): CSV (`code, name, account_type, parent_code`, opsional `normal_balance`,
+    `cash_flow_tag`, `is_monetary`, `active`, `category_code` dan atribut klasifikasi lain) atau kelas
+    `Contracts\LegacyChartSource`. Validasi gagal-tertutup dengan laporan lengkap (kode ganda, jenis tidak dikenal,
+    hierarki melingkar, induk hilang, jenis tidak sejalan dengan induk, akun bertransaksi yang akan menjadi header),
+    upsert idempoten per kode dalam satu transaksi, kolom struktural akun yang sudah bertransaksi tidak pernah diubah
+    (dilaporkan `locked`), log audit per akun. Istilah lama pada nama (Hutang, Laba Ditahan, Aktiva, Dibayar Dimuka,
+    ...) dilaporkan sebagai peringatan dengan usulan nama SAK (`Support\Coa\LegacyTerms`); nama hanya diganti dengan
+    `--rename-legacy-terms`.
+  - `accounting:roles:map {csv} [--dry-run --tenant=]`: pemetaan peran massal (`role_key, account_code[, entity |
+    branch]`), divalidasi semua dulu (peran dikenal, akun aktif dan detail, kelas akun sesuai peran), lalu semuanya
+    atau tidak sama sekali; mencetak peran wajib yang belum dipetakan. `accounting:roles:template [--output=]`: CSV
+    awal semua peran dengan kelas yang diharapkan, wajib/tidak dan deskripsi id/en.
+  - English: `install --chart=none`, `accounting:coa:import`, `accounting:roles:map`, `accounting:roles:template`
+    adopt an existing chart with its own codes; see docs/coa.md "Bring your own chart".
+
+### Changed
+- `integration.install.legacy_coa` and the doctor `roles_required` hint also point to `accounting:coa:import` /
+  `accounting:roles:map`. The doctor's `retained_earnings_fallback` check is skipped while the chart is empty.
+
 ## [5.1.1] - 2026-12-30
 
 ### Fixed

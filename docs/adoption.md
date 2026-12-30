@@ -12,13 +12,77 @@ onto `elgibor-solution/laravel-accounting` without a big-bang rewrite. Example t
 
 1. Install the package next to the old ledger (`php artisan accounting:install`) and run `accounting:doctor` until it
    is clean.
-2. Map the old chart of accounts to the template (`legacy-map.csv`, below). Add accounts the template lacks with
-   `POST accounts`, or keep old codes with `accounting:coa:migrate` if the old chart is a 4.x package chart.
+2. Either **keep your own chart and codes** (5.2, [Bring your own chart](#1a-bagan-akun-sendiri-bring-your-own-chart-52)):
+   `install --chart=none` → `accounting:coa:import` → `accounting:roles:map` → doctor, and `legacy-map.csv` becomes an
+   identity map; or map the old chart to the template (`legacy-map.csv`, below) and add accounts the template lacks
+   with `POST accounts`; or keep old codes with `accounting:coa:migrate` if the old chart is a 4.x package chart.
 3. Choose the cut-over date (first day of a month or of the fiscal year).
 4. Either import history (`accounting:import-legacy`) or start from an opening balance (`accounting:opening-balance`) at
    the cut-over date. History gives comparative statements; an opening balance is faster and enough when the old
    system stays readable for older years.
 5. Dual-write for one or more closed months, compare, then cut over.
+
+## 1a. Bagan akun sendiri (bring your own chart, 5.2)
+
+The usual path for an app whose accountants know its codes (Financia, toko-bengkel): keep every code, no template
+accounts. Per tenant (`--tenant=`; column tenancy needs it, stancl initializes the tenant):
+
+```bash
+# 1. config, migrations, tax codes, services with role-keyed mapping lines, permissions; no template accounts/categories
+php artisan accounting:install --chart=none --no-interaction
+#    doctor: roles_required is a warning ("bagan akun masih kosong") naming steps 2 and 3
+
+# 2. import the chart (CSV or a LegacyChartSource class); read the report, fix the file, repeat until clean
+php artisan accounting:coa:import bagan-akun.csv --dry-run --suggest-names
+php artisan accounting:coa:import bagan-akun.csv            # re-runnable; --update to apply later changes
+
+# 3. map the roles ("Pemetaan Akun")
+php artisan accounting:roles:template --output=peran.csv    # every role, expected class, required, id/en description
+php artisan accounting:roles:map peran.csv --dry-run
+php artisan accounting:roles:map peran.csv                  # prints the required roles still unmapped
+
+# 4. health check: exit 0 = 0 errors
+php artisan accounting:doctor
+
+# 5. opening balance at the cut-over date, or history with an identity map (legacy_code = account_code)
+php artisan accounting:opening-balance saldo-awal.csv --date=2027-01-01
+php artisan accounting:import-legacy financia --map=identity.csv --from=2026-01-01 --to=2026-12-31 --dry-run
+```
+
+```csv
+code,name,account_type,parent_code,normal_balance,cash_flow_tag,current_class
+100,Aset Lancar,aset,,,,lancar
+100.001,Kas,aset,100,,cash,
+100.003,Piutang Usaha,aset,100,,receivables,
+150.009,Akumulasi Penyusutan Peralatan,aset,150,kredit,depreciation,
+400,Modal,ekuitas,,,,
+400.002,Saldo Laba,ekuitas,400,,retained_earnings,
+500.002,Retur Penjualan,pendapatan,500,debit,revenue,
+```
+
+`account_type` is always explicit (4xx can be equity). A normal balance opposite to the type's marks a contra account.
+Accounts that already have postings keep their structure on `--update` (reported as `locked`). Legacy names (Hutang,
+Laba Ditahan, Aktiva, Dibayar Dimuka, ...) are warnings with a suggested SAK name; they are renamed only with
+`--rename-legacy-terms`. Full column reference and rules: [docs/coa.md](coa.md#bring-your-own-chart-accountingcoaimport-52).
+
+A `LegacyChartSource` reading the app's table (bind it, pass the class name as the source; column names illustrative):
+
+```php
+final class FinanciaChartSource implements \ESolution\LaravelAccounting\Contracts\LegacyChartSource
+{
+    public function accounts(): iterable
+    {
+        foreach (DB::connection('legacy')->table('es_gl_accounts')->whereNull('deleted_at')->orderBy('code')->cursor() as $row) {
+            yield [
+                'code' => $row->code, 'name' => $row->name,
+                'account_type' => $this->type($row->gl_account_type_id),   // app map: type id -> aset/liabilitas/...
+                'parent_code' => $row->parent_code ?: null,
+                'active' => (bool) $row->is_active,
+            ];
+        }
+    }
+}
+```
 
 ## 2. Pemetaan akun (account map)
 

@@ -1,0 +1,11 @@
+role_key,account_code,entity,branch
+kas,100.001,,
+bank,100.002,,
+piutang_usaha,100.003,,
+persediaan,100.004,,
+ppn_masukan,100.005,,
+utang_usaha,200.001,,
+ppn_keluaran,200.002,,
+saldo_laba,400.002,,
+pendapatan_penjualan,500.001,,
+beban_pokok_penjualan,600.001,,

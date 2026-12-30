@@ -17,6 +17,7 @@ use Illuminate\Support\Arr;
 /**
  * One-command setup, safe to re-run: publish config, migrate, seed the CoA template + account roles + services +
  * tax codes (insert-missing), sync permissions (laravel-authentication), run the doctor, print next steps.
+ * `--chart=none` (5.2): no template accounts or categories, only tax codes + services with role-keyed lines.
  * Exit code = the doctor's (1 when it finds errors).
  */
 class InstallCommand extends Command
@@ -26,10 +27,14 @@ class InstallCommand extends Command
 
     public const TENANCY_MODES = ['connection', 'column'];
 
+    /** 5.2: template = seed the standard chart (default); none = bring your own chart (accounting:coa:import). */
+    public const CHARTS = ['template', 'none'];
+
     protected $signature = 'accounting:install
         {--industry= : dagang | jasa | manufaktur}
         {--entity= : pt | cv | ud | koperasi}
         {--tier= : sak_indonesia | sak_ep | sak_emkm}
+        {--chart=template : template (seed the standard chart) | none (bring your own chart: no template accounts or categories)}
         {--tenancy= : connection (database per tenant / single tenant) | column (shared database, tenant_id)}
         {--locale= : id | en (names of the seeded accounts; default accounting.default_language)}
         {--tenant= : Tenant to seed and check (column mode, or a stancl/tenancy tenant)}
@@ -41,6 +46,11 @@ class InstallCommand extends Command
 
     public function handle(): int
     {
+        if (! in_array($this->option('chart'), self::CHARTS, true)) {
+            $this->error(Trans::get('messages.template.invalid_option', ['option' => 'chart', 'value' => (string) $this->option('chart'), 'allowed' => implode(', ', self::CHARTS)]));
+
+            return self::FAILURE;
+        }
         $env = [];
         $choices = [];
         foreach ([
@@ -115,8 +125,11 @@ class InstallCommand extends Command
 
         $this->newLine();
         $this->info(Trans::get('integration.install.next_steps'));
-        foreach (['step_opening', 'step_post', 'step_doctor', 'step_docs'] as $i => $step) {
-            $this->line(($i + 1).'. '.Trans::get('integration.install.'.$step));
+        $steps = $this->option('chart') === 'none'
+            ? ['adoption.install.step_import', 'adoption.install.step_roles', 'integration.install.step_doctor', 'integration.install.step_opening', 'integration.install.step_docs']
+            : ['integration.install.step_opening', 'integration.install.step_post', 'integration.install.step_doctor', 'integration.install.step_docs'];
+        foreach ($steps as $i => $step) {
+            $this->line(($i + 1).'. '.Trans::get($step));
         }
 
         return $doctor === self::SUCCESS ? self::SUCCESS : self::FAILURE;
@@ -124,6 +137,10 @@ class InstallCommand extends Command
 
     protected function seed(array $choices): int
     {
+        if ($this->option('chart') === 'none') {
+            return $this->seedWithoutChart($choices);
+        }
+
         $seeder = (new AccountingSeeder)->withOptions(array_filter([
             'industry' => $choices['industry'],
             'entity' => $choices['entity'],
@@ -150,6 +167,22 @@ class InstallCommand extends Command
 
         $report = $seeder->report;
         $this->info(Trans::get('integration.install.template_created', ['template' => $report['template'], 'created' => json_encode($report['created'] ?: (object) [])]));
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Bring your own chart: tax codes and every template service with its mapping lines (role keys, no accounts),
+     * no template account or category. Insert-missing, safe to re-run; roles are mapped with accounting:roles:map.
+     */
+    protected function seedWithoutChart(array $choices): int
+    {
+        $taxCodes = (new TaxCodeSeeder)->withOptions(['locale' => $this->option('locale')]);
+        $taxCodes->run();
+        $this->info(Trans::get('integration.install.tax_codes_created', ['count' => $taxCodes->created]));
+        $template = CoaTemplate::make(array_filter(['industry' => $choices['industry'], 'entity' => $choices['entity'], 'tier' => $choices['tier'], 'locale' => $this->option('locale')]));
+        $services = app(CoaInstaller::class)->installServices($template, '');
+        $this->info(Trans::get('adoption.install.services_created', ['created' => json_encode($services['created'] ?: (object) [])]));
 
         return self::SUCCESS;
     }

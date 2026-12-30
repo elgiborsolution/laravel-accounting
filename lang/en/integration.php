@@ -63,7 +63,7 @@ return [
         'stancl' => 'Database per tenant (stancl/tenancy): run the accounting migrations in every tenant:',
         'run_tenants_migrate' => 'Run tenants:migrate now?',
         'column_needs_tenant' => 'Column mode: seed data (chart of accounts, account roles, tax codes) is per tenant. Run for every tenant:',
-        'legacy_coa' => 'A 4.x chart of accounts was found; the template was not installed. See UPGRADE.md (accounting:coa:migrate).',
+        'legacy_coa' => 'A chart of accounts without template accounts was found; the template was not installed. A 4.x chart: see UPGRADE.md (accounting:coa:migrate). Your own chart: accounting:coa:import + accounting:roles:map (docs/adoption.md).',
         'permissions_synced' => 'Permissions synced with authentication:sync-permissions.',
         'permissions_manual' => 'laravel-authentication is not installed: define Gates for these abilities:',
         'next_steps' => 'Next steps / Langkah berikutnya:',
@@ -104,7 +104,11 @@ return [
         'roles_required' => [
             'title' => 'Required account roles mapped',
             'message' => 'Required account roles not mapped: :roles.',
-            'hint' => 'Map them with PUT api/accounting/account-roles/{role} or Accounting::roles()->assign(), or run accounting:coa:seed.',
+            'hint' => 'Map them with PUT api/accounting/account-roles/{role} or Accounting::roles()->assign(), in bulk from a CSV with accounting:roles:map, or run accounting:coa:seed.',
+            'empty_chart' => [
+                'message' => 'The chart of accounts is still empty (accounting:install --chart=none): required account roles are not mapped: :roles.',
+                'hint' => 'Step 2: import your chart (php artisan accounting:coa:import chart.csv). Step 3: map the roles (php artisan accounting:roles:template --output=roles.csv, fill account_code, then php artisan accounting:roles:map roles.csv).',
+            ],
         ],
         'mapped_accounts' => [
             'title' => 'Accounts in mappings',

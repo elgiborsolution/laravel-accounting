@@ -14,7 +14,14 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 - `accounting:install [--industry= --entity= --tier= --tenancy=connection|column --locale= --tenant= --tenants --skip-backfill --force]`;
   interactive unless options / `--no-interaction` (then config). Column mode seeds only with `--tenant=`; stancl:
   `--tenants` runs `tenants:migrate`. A 4.x chart is left alone (tax codes and `TAX_*` services still seeded via `CoaInstaller::installServices($template, 'TAX_')`;
-  map their roles with `accounting:coa:migrate`); returns the doctor's code.
+  map their roles with `accounting:coa:migrate`); returns the doctor's code. `--chart=none` (5.2; default `template`):
+  no template accounts/categories, only tax codes + every template service via `installServices($template, '')`
+  (lines carry role keys, no account); doctor `roles_required` is a warning (variant `empty_chart`) while the chart is empty.
+- Bring your own chart (5.2, `docs/coa.md`): `accounting:coa:import {csv|LegacyChartSource class} [--update --dry-run
+  --suggest-names --rename-legacy-terms --tenant=]` (`Services\ChartImportService`: fail-closed full report, upsert by
+  code, posted accounts keep structural fields = `locked`, legacy-term warnings via `Support\Coa\LegacyTerms`);
+  `accounting:roles:template [--output=]`; `accounting:roles:map {csv} [--dry-run --tenant=]` (role_key, account_code,
+  entity|branch; all-or-nothing through `AccountRoleService::assign()`).
 - Migrations are **auto-loaded** (`loadMigrationsFrom`, console only); publishing them is optional.
 - `AccountingSeeder` (= `accounting:coa:seed`) installs the CoA template (`accounting.coa` industry/entity/tier), roles,
   the service catalog, role-based mapping lines and the tax codes. Insert-missing only; refuses a 4.x chart unless
@@ -103,6 +110,8 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:import-legacy {source} --map= [--source-name= (CSV, required) --force --from= --to= --dry-run --json]`,
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
+`accounting:coa:import {source} [--format=csv --update --dry-run --suggest-names --rename-legacy-terms]` (5.2),
+`accounting:roles:template [--output=]` (5.2), `accounting:roles:map {csv} [--dry-run]` (5.2),
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
 `accounting:rebuild-balances [--from= --to=]`, `accounting:open-items:backfill [--from= --to= --dry-run --json]`,
 `accounting:depreciate [--period= --entity= --branch= --dry-run]`,
