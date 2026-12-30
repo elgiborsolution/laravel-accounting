@@ -23,6 +23,10 @@
         "phpoffice/phpspreadsheet": "^5.0",
         "phpunit/phpunit": "^11.5|^12.0"
     },
+    "suggest": {
+        "phpoffice/phpspreadsheet": "XLSX export of statements and tax reports (format=xlsx, accounting:export)",
+        "dompdf/dompdf": "PDF export of statements and tax reports (format=pdf, accounting:export)"
+    },
     "autoload": {
         "psr-4": {
             "ESolution\\LaravelAccounting\\": "src/",

@@ -6,6 +6,8 @@ This documentation is the main technical reference for the package. It now uses 
 
 - [Chart of accounts, roles, statements](./coa.md)
 - [Tax](./tax.md)
+- [Coretax XML export](./coretax.md) (5.1)
+- [XLSX / PDF exports](./exports.md) (5.1)
 - [Adoption: moving an existing app onto the package](./adoption.md)
 - [Technical Design](./technical-design.md)
 - [Package Architecture](./architecture.md)

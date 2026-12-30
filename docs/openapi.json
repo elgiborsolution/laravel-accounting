@@ -6188,6 +6188,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -6298,6 +6303,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -6396,6 +6406,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -6515,6 +6530,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -6629,6 +6649,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -6729,6 +6754,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -6827,6 +6857,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -7809,6 +7844,111 @@
                 "x-permission": "Accounting.TaxCodes.Edit"
             }
         },
+        "/api/accounting/tax/exports/coretax/{form}": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.Export`.",
+                "operationId": "tax.exports.coretax",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "form",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "masa",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "include_numbered",
+                        "schema": {
+                            "type": [
+                                "boolean",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "part",
+                        "schema": {
+                            "minimum": 1,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/xml; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Download the Coretax XML of a form (efaktur | bppu | bp21 | bpmp) for a masa (YYYY-MM)",
+                "tags": [
+                    "CoretaxExport"
+                ],
+                "x-permission": "Accounting.TaxReports.Export"
+            }
+        },
         "/api/accounting/tax/reports/bupot": {
             "get": {
                 "description": "Requires permission: `Accounting.TaxReports.View`.",
@@ -7871,6 +8011,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -7960,6 +8105,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -8052,6 +8202,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -8150,6 +8305,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -8240,6 +8400,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -9418,7 +9583,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_68",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_69",
                 "parameters": [
                     {
                         "in": "path",
@@ -10183,7 +10348,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_62",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_63",
                 "parameters": [
                     {
                         "in": "path",
@@ -13209,7 +13374,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_74",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_75",
                 "parameters": [
                     {
                         "in": "path",
@@ -13841,6 +14006,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -13961,6 +14131,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -14069,6 +14244,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -14198,6 +14378,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -14322,6 +14507,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -14432,6 +14622,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -14540,6 +14735,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -15540,6 +15740,111 @@
                 "x-permission": "Accounting.TaxCodes.Edit"
             }
         },
+        "/api/accounting/{tenantId}/tax/exports/coretax/{form}": {
+            "get": {
+                "description": "Requires permission: `Accounting.TaxReports.Export`.",
+                "operationId": "tenant.tax.exports.coretax",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "form",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "masa",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "entity_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "branch_id",
+                        "schema": {
+                            "maxLength": 64,
+                            "type": [
+                                "string",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "include_numbered",
+                        "schema": {
+                            "type": [
+                                "boolean",
+                                "null"
+                            ]
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "part",
+                        "schema": {
+                            "minimum": 1,
+                            "type": [
+                                "integer",
+                                "null"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/xml; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Download the Coretax XML of a form (efaktur | bppu | bp21 | bpmp) for a masa (YYYY-MM)",
+                "tags": [
+                    "CoretaxExport"
+                ],
+                "x-permission": "Accounting.TaxReports.Export"
+            }
+        },
         "/api/accounting/{tenantId}/tax/reports/bupot": {
             "get": {
                 "description": "Requires permission: `Accounting.TaxReports.View`.",
@@ -15612,6 +15917,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -15711,6 +16021,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -15813,6 +16128,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }
@@ -15921,6 +16241,11 @@
                                     "format": "binary",
                                     "type": "string"
                                 }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
                             }
                         },
                         "description": "",
@@ -16021,6 +16346,11 @@
                             "text/csv; charset=UTF-8": {
                                 "schema": {
                                     "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
                                     "type": "string"
                                 }
                             }

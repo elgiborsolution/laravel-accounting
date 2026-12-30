@@ -93,7 +93,7 @@ class CoretaxExportService
             throw ValidationException::withMessages(['masa' => [Trans::get('exports.coretax.empty', ['form' => Trans::get('exports.coretax.forms.'.$form), 'masa' => $masa, 'skipped' => $skipped])]]);
         }
 
-        $parts = (int) ceil(count($records) / self::MAX_FAKTUR_PER_FILE);
+        $parts = intdiv(count($records) + self::MAX_FAKTUR_PER_FILE - 1, self::MAX_FAKTUR_PER_FILE);
         $part = $options['part'] ?? null;
         if ($form === 'efaktur' && $parts > 1 && $part === null) {
             throw ValidationException::withMessages(['part' => [Trans::get('exports.coretax.too_many', ['count' => count($records), 'max' => self::MAX_FAKTUR_PER_FILE, 'parts' => $parts])]]);
@@ -139,7 +139,7 @@ class CoretaxExportService
             'efaktur' => $query->whereIn('tax_type', ['ppn', 'ppnbm'])->where('document_type', 'faktur'),
             'bppu' => $query->whereIn('tax_type', self::BPPU_TAX_TYPES)->where(fn ($q) => $q->whereNull('document_type')->orWhere('document_type', 'bupot_bppu')),
             'bp21' => $query->where('tax_type', 'pph21')->where('document_type', 'bupot_bp21'),
-            'bpmp' => $query->where('tax_type', 'pph21')->where('document_type', 'bupot_bpmp'),
+            default => $query->where('tax_type', 'pph21')->where('document_type', 'bupot_bpmp'), // bpmp
         };
 
         return $query->get()->sortBy(fn (JournalTaxLine $l) => [
@@ -238,7 +238,7 @@ class CoretaxExportService
         $rate = $this->rate($line->rate);
         $items = $details['items'] ?? [[
             'price' => $line->dpp, 'qty' => '1', 'discount' => '0', 'tax_base' => $line->dpp, 'vat' => $line->amount,
-            'stlg' => $ppnbm?->amount ?? '0', 'stlg_rate' => $ppnbm?->rate ?? '0',
+            'stlg' => $ppnbm->amount ?? '0', 'stlg_rate' => $ppnbm->rate ?? '0',
         ]];
         $rows = [];
         $totals = ['tax_base' => '0.00', 'vat' => '0.00', 'stlg' => '0.00'];
@@ -247,7 +247,7 @@ class CoretaxExportService
             $row = [
                 'Opt' => $this->enum($line, 'Opt', $item['opt'] ?? null, ['A', 'B']),
                 'Code' => $this->pattern($line, 'Code', (string) ($item['code'] ?? '000000'), '/^\d{6}$/', true),
-                'Name' => $this->text($line, 'Name', $item['name'] ?? $line->detail?->description ?? $line->journal->description, true),
+                'Name' => $this->text($line, 'Name', $item['name'] ?? $line->detail->description ?? $line->journal->description, true),
                 'Unit' => $this->pattern($line, 'Unit', $item['unit'] ?? null, '/^UM\.\d{4}$/', true),
                 'Price' => $this->decimal($line, 'Price', $item['price'] ?? null),
                 'Qty' => $this->decimal($line, 'Qty', $item['qty'] ?? null),
@@ -265,7 +265,7 @@ class CoretaxExportService
             $rows[] = $row;
         }
         if (isset($details['items'])) {
-            foreach (['tax_base' => [$line->dpp, 'TaxBase'], 'vat' => [$line->amount, 'VAT'], 'stlg' => [$ppnbm?->amount ?? '0', 'STLG']] as $key => [$expected, $field]) {
+            foreach (['tax_base' => [$line->dpp, 'TaxBase'], 'vat' => [$line->amount, 'VAT'], 'stlg' => [$ppnbm->amount ?? '0', 'STLG']] as $key => [$expected, $field]) {
                 if (Money::cmp($totals[$key], Money::of($expected)) !== 0) {
                     $this->fail($line, Trans::get('exports.coretax.fields.items_total', ['field' => $field, 'items' => $totals[$key], 'line' => Money::of($expected)]));
                 }
@@ -330,7 +330,7 @@ class CoretaxExportService
         }
 
         // bp21: the ledger keeps the withholding base (gross x deemed %) as DPP and the rate on that base.
-        $deemed = (string) ($details['deemed'] ?? $line->taxCode?->base_percent ?? '100');
+        $deemed = (string) ($details['deemed'] ?? $line->taxCode->base_percent ?? '100');
 
         return $common + $document + [
             'StatusTaxExemption' => $this->enum($line, 'StatusTaxExemption', $details['ptkp_status'] ?? null, self::PTKP['bp21']),
@@ -432,7 +432,7 @@ class CoretaxExportService
         if ($value === null || $value === '') {
             return $this->missing($line, $field);
         }
-        $amount = is_numeric($value) ? Money::of($value) : null;
+        $amount = preg_match('/^-?\d+(\.\d+)?$/', (string) $value) ? Money::of($value) : null;
         if ($amount === null || ! str_ends_with($amount, '.00') || Money::cmp($amount, '0') < 0) {
             $this->fail($line, Trans::get('exports.coretax.fields.whole', ['field' => $this->label($field), 'value' => (string) $value]));
 
@@ -453,7 +453,7 @@ class CoretaxExportService
         if ($value === null || $value === '') {
             return $this->missing($line, $field);
         }
-        if (! is_numeric($value) || (float) $value < 0) {
+        if (! preg_match('/^\d+(\.\d{1,4})?$/', (string) $value)) {
             $this->fail($line, Trans::get('exports.coretax.fields.format', ['field' => $this->label($field), 'value' => (string) $value]));
 
             return null;
@@ -465,7 +465,7 @@ class CoretaxExportService
     /** Percent without trailing zeros ("12.0000" -> "12", "0.5000" -> "0.5"); null stays null. */
     protected function rate(mixed $value): ?string
     {
-        return $value === null || $value === '' || ! is_numeric($value) ? null : $this->trim(bcadd((string) $value, '0', 4));
+        return $value === null || ! preg_match('/^\d+(\.\d+)?$/', (string) $value) ? null : $this->trim(bcadd((string) $value, '0', 4));
     }
 
     protected function trim(string $number): string

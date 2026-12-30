@@ -198,6 +198,7 @@ class AccountingServiceProvider extends ServiceProvider
                 Console\OpeningBalanceCommand::class,
                 Console\ImportLegacyCommand::class,
                 Console\CoretaxExportCommand::class,
+                Console\ExportReportCommand::class,
             ]);
 
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/accounting');

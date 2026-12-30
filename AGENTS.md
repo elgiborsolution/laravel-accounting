@@ -24,7 +24,8 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
   `ACCOUNTING_BASE_CURRENCY`, `ACCOUNTING_DATABASE_GUARDS`, `ACCOUNTING_RETAINED_EARNINGS_ACCOUNT`,
   `ACCOUNTING_COA_INDUSTRY`, `ACCOUNTING_COA_ENTITY`, `ACCOUNTING_COA_TIER`, `ACCOUNTING_CLOSING_USE_INCOME_SUMMARY`,
   `ACCOUNTING_TAX_ROUNDING`, `ACCOUNTING_TAX_PPN_KODE`, `ACCOUNTING_OPENING_BALANCE_DIFFERENCE_ROLE`,
-  `ACCOUNTING_STATEMENTS_MAX_PER_PAGE`, `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE`. Shared
+  `ACCOUNTING_STATEMENTS_MAX_PER_PAGE`, `ACCOUNTING_ROUTES_ENABLED`, `ACCOUNTING_ROUTES_AUTHORIZE`, `ACCOUNTING_TAXPAYER_NAME`,
+  `ACCOUNTING_TAXPAYER_NPWP`, `ACCOUNTING_TAXPAYER_NITKU`, `ACCOUNTING_EXPORT_XLSX_MAX_ROWS`, `ACCOUNTING_EXPORT_PDF_MAX_ROWS`. Shared
   (laravel-support): `ELGIBOR_RESPONSE_ENVELOPE`, `ELGIBOR_TENANT_USER_ATTRIBUTE`.
 - Multi-tenant apps define the `elgibor.tenant-access` Gate (receives the tenant key string) or rely on the user's
   tenant attribute if they send `{tenantId}` / `X-Tenant` (see Invariants).
@@ -66,6 +67,8 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\TaxService` (`tax()`) | Calculator, bcmath, whole-rupiah rounding (`accounting.tax.rounding`): `code($code, $date)`, `ppn($price, $code = 'PPN_UMUM', $date, $options)` (`ppnbm_rate`, `dpp_ratio`, `rate`, `kode_transaksi`), `withholding($code, $gross, $hasNpwp, $date, $options)` (`rate` needs `facility_code`), `pph21Monthly`, `pph21Daily`, `pph21Annual(array)`, `corporateIncomeTax($pkp, $turnover, $date, $apply31E)`, `pph25Installment`, `deferredTax`, `round`, `floorThousand` |
 | `Services\TaxPostingService` (`taxPosting()`) | Templates through `journalByMapping()` (`TAX_*` services, role lines): `salesWithPpn`, `salesReturn`, `purchaseWithPpn`, `purchaseReturn`, `ppnNetting($masa)` (idempotent per masa), `vendorPaymentWithholding`, `customerPaymentWithholding`, `payroll`, `pph25Installment`, `currentIncomeTax` (idempotent per year), `deferredTax`, `attachDocument($taxLineId, $number, $date)` |
 | `Services\TaxReportService` (`taxReports()`) | `ppnMasa($masa)`, `ppnSummary($masa)`, `pphMasa($masa, $direction)`, `bupotRegister($masa, $taxType)`, `fiscalReconciliation($year, $filters)`, `calendar($year)` |
+| `Services\CoretaxExportService` (container, 5.1) | `export($form, $masa, $options)` (`efaktur`, `bppu`, `bp21`, `bpmp`; options `entity_id`, `branch_id`, `include_numbered`, `part`) -> `{xml, form, masa, filename, records, skipped, parts}`; ValidationException keyed `lines.<tax line id>` listing every problem; skips numbered (already issued) and cancelled lines; whole rupiah or error. Extra data via `Contracts\TaxExportDataProvider` (`taxpayer($entityId)`, `lineDetails($line, $form)`; default `Support\Exports\ConfigTaxExportDataProvider` = `accounting.exports`). Spec + DJP sources: `docs/coretax.md` |
+| `Support\Exports\DocumentExporter` (5.1) | XLSX (phpoffice/phpspreadsheet) / PDF (dompdf/dompdf) of a statement or tax report, `?format=xlsx\|pdf`; `idr($amount)` Indonesian notation; optional libraries (501 `ExportUnavailableException`); row caps `exports.{xlsx,pdf}_max_rows` (422). `docs/exports.md` |
 | `Services\OpeningBalanceService` | `linesFromCsv($path)`; `import(array $lines, string $date, array $options)` (`entity_id`, `branch_id`, `replace`, `dry_run`) -> `{status: created\|replaced\|unchanged\|dry_run, journal, total_debit, total_credit, difference, lines}`; errors keyed `lines.{n}`; `OpeningBalanceConflictException` (409) |
 | `Services\LegacyImportService`, `Contracts\LegacyJournalSource` | `loadMap($csv)`, `import(LegacyJournalSource, $map, $from, $to, $dryRun)` -> `{imported, existing, unbalanced, unmapped, failed, verification}`; sources `Support\Legacy\CsvLegacyJournalSource`, `QueryLegacyJournalSource` (config `legacy_sources`) |
 | `Services\DoctorService` | `run(bool $deep = false)` -> findings `{code, severity error\|warning\|ok, title, message, hint, details}` |
@@ -79,7 +82,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Support\Money` | bcmath helpers: `of`, `round`, `add`, `sub`, `cmp`, `isZero`, `sum`, `applyMovement` |
 | `Enums\AccountingServiceCode` | Seeded service codes (`SALES_CASH`, `PURCHASE_CREDIT`, `PURCHASE_CREDIT_VAT`, `STOCK_TRANSFER`, `TAX_*`, ...; `MONTH_END_CLOSING` deprecated) |
 | `Enums\AccountType`, `Enums\CashFlowTag` | Account class (`element()`, `normalBalance()`, `isProfitOrLoss()`); cash-flow tag (`defaultActivity()`, `isNonCashAdjustment()`, `directLine()`) |
-| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500) |
+| `Exceptions\AccountingException` | Base of `TenantRequiredException` (403), `StructureLockedException`, `PeriodStateException`, `JournalNotDraftException`, `JournalApprovalPendingException`, `PeriodLockedException`, `JournalAlreadyReversedException`, `JournalNotReversibleException`, `DuplicateJournalException`, `IdempotencyKeyReusedException`, `JournalImmutableException`, `OpeningBalanceConflictException`, `FiscalYearClosedException`, `FiscalYearNotClosableException`, `TaxCodeInUseException`, `TaxSettlementOutdatedException`, `TaxLinesRequiredException` (409), `InvalidHierarchyException`, `UnbalancedJournalException`, `InvalidJournalLineException`, `TaxCodeNotFoundException` (422), `AccountingConfigurationException` (500), `ExportUnavailableException` (501, 5.1) |
 
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
@@ -91,7 +94,9 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:coa:seed [--industry= --entity= --tier= --locale= --sync --allow-legacy]`,
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
-`accounting:rebuild-balances [--from= --to=]`.
+`accounting:rebuild-balances [--from= --to=]`,
+`accounting:coretax:export {efaktur|bppu|bp21|bpmp} --masa=YYYY-MM [--entity= --branch= --include-numbered --part= --output=]`,
+`accounting:export {report} [--format=xlsx|pdf|csv --param=key=value... --output=]`.
 
 Routes (registered with laravel-support `PackageRoutes::api('accounting')`; prefix `accounting.routes.prefix`, default
 `api/accounting`; middleware `accounting.routes.middleware` (`api, auth:api`) + `accounting.api.exceptions`; each route is
@@ -116,7 +121,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST | `periods/{year}/{month}/close`, `.../reopen` | `Accounting.Periods.Close` / `Accounting.Periods.Reopen` | Hard close (`mode=soft` for soft close) / reopen |
 | GET | `audit-logs` | `Accounting.AuditLogs.View` | Audit trail (`auditable_type`, `auditable_id`, `event`) |
 | GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | 4.x reports (deprecated) |
-| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv`) | SAK statements |
+| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` (+ `Accounting.Reports.Export` for `format=csv\|xlsx\|pdf`) | SAK statements |
 | GET | `account-roles` | `Accounting.Roles.View` | Roles with mappings + `missing_required` |
 | PUT | `account-roles/{role}` | `Accounting.Roles.Edit` | Map a role (`account_id`, optional `scope_type` + `scope_id`) |
 | POST | `periods/{year}/close-year` | `Accounting.Periods.CloseYear` | Year-end close |
@@ -124,7 +129,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | GET | `tax-codes`, `tax-codes/{id}` | `Accounting.TaxCodes.View` | List (`tax_type`, `code`, `date` filters) / show (`is_used`) |
 | POST | `tax-codes` | `Accounting.TaxCodes.Create` | New code, or new version of a code (later `effective_from`; closes the previous one) |
 | PUT/PATCH | `tax-codes/{id}` | `Accounting.TaxCodes.Edit` | Update a code without tax lines (409 otherwise) |
-| GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv`) | Tax reports |
+| GET | `tax/reports/{ppn-masa,pph-masa,bupot,fiscal-reconciliation,calendar}` | `Accounting.TaxReports.View` (+ `Accounting.TaxReports.Export` for `format=csv\|xlsx\|pdf`) | Tax reports |
+| GET | `tax/exports/coretax/{efaktur,bppu,bp21,bpmp}?masa=` | `Accounting.TaxReports.Export` | Coretax import XML (5.1, `docs/coretax.md`) |
 
 ## Config (`config/accounting.php`)
 
@@ -147,6 +153,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
 - `money`: `scale` for bcmath math (2, matches `decimal(18,2)` columns).
+- `exports` (5.1): `taxpayer` {name, npwp, nitku, entities.<id>} (Coretax TIN, XLSX/PDF header), `coretax.defaults.<form>`
+  (per-line extra fields), `xlsx_max_rows`, `pdf_max_rows`.
 - `removed_env`: names of removed env vars still set (read by `LegacyConfig`; do not edit).
 - Removed in 4.0: `route`, `tenancy` (customized values throw `LegacyConfigException`, see UPGRADE.md). Tenancy and the
   envelope switch live in `config/elgibor.php` (laravel-support).

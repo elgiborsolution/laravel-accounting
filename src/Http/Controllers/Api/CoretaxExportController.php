@@ -16,8 +16,6 @@ class CoretaxExportController extends BaseController
 
     /**
      * Download the Coretax XML of a form (efaktur | bppu | bp21 | bpmp) for a masa (YYYY-MM).
-     *
-     * @response \Symfony\Component\HttpFoundation\StreamedResponse
      */
     public function show(Request $request, string $form)
     {
