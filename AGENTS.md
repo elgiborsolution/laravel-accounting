@@ -55,7 +55,7 @@ php artisan accounting:doctor                            # exit 1 = errors to fi
 
 Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingService` (container alias
 `laravel-accounting`): `journal()`, `coa()`, `mapping()`, `closing()`, `report()`, `roles()`, `statements()`, `tax()`,
-`taxPosting()`, `taxReports()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
+`taxPosting()`, `taxReports()`, `fixedAssets()`, `service(string|AccountingServiceCode $code): ?Service`, `catalog(): ServiceCatalog`;
 `Accounting::fake(array $template = []): Testing\AccountingFake` (see Testing in apps).
 
 | Class | Purpose / key methods |
@@ -67,6 +67,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 | `Services\TaxService` (`tax()`) | Calculator, bcmath, whole-rupiah rounding (`accounting.tax.rounding`): `code($code, $date)`, `ppn($price, $code = 'PPN_UMUM', $date, $options)` (`ppnbm_rate`, `dpp_ratio`, `rate`, `kode_transaksi`), `withholding($code, $gross, $hasNpwp, $date, $options)` (`rate` needs `facility_code`), `pph21Monthly`, `pph21Daily`, `pph21Annual(array)`, `corporateIncomeTax($pkp, $turnover, $date, $apply31E)`, `pph25Installment`, `deferredTax`, `round`, `floorThousand` |
 | `Services\TaxPostingService` (`taxPosting()`) | Templates through `journalByMapping()` (`TAX_*` services, role lines): `salesWithPpn`, `salesReturn`, `purchaseWithPpn`, `purchaseReturn`, `ppnNetting($masa)` (idempotent per masa), `vendorPaymentWithholding`, `customerPaymentWithholding`, `payroll`, `pph25Installment`, `currentIncomeTax` (idempotent per year), `deferredTax`, `attachDocument($taxLineId, $number, $date)` |
 | `Services\TaxReportService` (`taxReports()`) | `ppnMasa($masa)`, `ppnSummary($masa)`, `pphMasa($masa, $direction)`, `bupotRegister($masa, $taxType)`, `fiscalReconciliation($year, $filters)`, `calendar($year)` |
+| `Services\FixedAssetService` (`fixedAssets()`, 5.1) | `saveCategory(array, ?FixedAssetCategory)`, `deleteCategory()`, `saveAsset(array, ?FixedAsset)` (financial fields locked after the first posting), `deleteAsset()`, `commercialSchedule(FixedAsset)`, `fiscalSchedule(FixedAsset)` (PMK 72/2023, `Enums\FiscalGroup`), `card(FixedAsset)`, `depreciate(string $period, ['entity_id','branch_id','dry_run'])` (one journal per entity x branch, idempotent per asset x period, `PeriodLockedException` on a closed month), `dispose(FixedAsset, ['disposed_at','type' sale\|write_off,'proceeds','proceeds_account_id'])`, `register($asOf, $filters)` (commercial vs fiscal book value), `annualDifferences(int $year)`; calculator `Support\FixedAssets\DepreciationCalculator::schedule()` (docs/fixed-assets.md) |
 | `Services\CoretaxExportService` (container, 5.1) | `export($form, $masa, $options)` (`efaktur`, `bppu`, `bp21`, `bpmp`; options `entity_id`, `branch_id`, `include_numbered`, `part`) -> `{xml, form, masa, filename, records, skipped, parts}`; ValidationException keyed `lines.<tax line id>` listing every problem; skips numbered (already issued) and cancelled lines; whole rupiah or error. Extra data via `Contracts\TaxExportDataProvider` (`taxpayer($entityId)`, `lineDetails($line, $form)`; default `Support\Exports\ConfigTaxExportDataProvider` = `accounting.exports`). Spec + DJP sources: `docs/coretax.md` |
 | `Support\Exports\DocumentExporter` (5.1) | XLSX (phpoffice/phpspreadsheet) / PDF (dompdf/dompdf) of a statement or tax report, `?format=xlsx\|pdf`; `idr($amount)` Indonesian notation; optional libraries (501 `ExportUnavailableException`); row caps `exports.{xlsx,pdf}_max_rows` (422). `docs/exports.md` |
 | `Services\OpeningBalanceService` | `linesFromCsv($path)`; `import(array $lines, string $date, array $options)` (`entity_id`, `branch_id`, `replace`, `dry_run`) -> `{status: created\|replaced\|unchanged\|dry_run, journal, total_debit, total_credit, difference, lines}`; errors keyed `lines.{n}`; `OpeningBalanceConflictException` (409) |
@@ -93,7 +94,7 @@ Facade `ESolution\LaravelAccounting\Facades\Accounting` -> `Services\AccountingS
 Models (`Models\`): `Account`, `AccountCategory`, `AccountRole`, `Service`, `ServiceAccount`, `JournalEntry`,
 `JournalEntryDetail`, `FiscalPeriod`, `MonthlyBalance`, `FiscalYearClosing`, `ReportMapping`, `AuditLog` (append-only),
 `TaxCode` (master connection, `effective($code, $date)`, `isUsed()`), `JournalTaxLine` (transaction connection);
-5.1: `ExchangeRate` (master, audited), `Budget` (audited), `BudgetLine` (transaction connection).
+5.1: `ExchangeRate` (master, audited), `Budget` (audited), `BudgetLine`, `FixedAssetCategory`, `FixedAsset` (audited), `FixedAssetDepreciation` (transaction connection).
 5.1 (transaction connection): `Subledger\OpenItem`, `Subledger\OpenItemAllocation`, `Subledger\BankReconciliation`,
 `Subledger\BankStatementLine`, `Subledger\BankMatch`, `Subledger\BankMatchLine`.
 
@@ -104,6 +105,7 @@ Commands (all take `--tenant=`): `accounting:install`, `accounting:doctor [--jso
 `accounting:coa:migrate --map=file.csv [--industry= --entity= --tier= --dry-run]`,
 `accounting:close-month {year} {month} [--soft] [--reopen] [--user=]`, `accounting:close-year {year} [--reopen] [--user=]`,
 `accounting:rebuild-balances [--from= --to=]`, `accounting:open-items:backfill [--from= --to= --dry-run --json]`,
+`accounting:depreciate [--period= --entity= --branch= --dry-run]`,
 `accounting:coretax:export {efaktur|bppu|bp21|bpmp} --masa=YYYY-MM [--entity= --branch= --include-numbered --part= --output=]`,
 `accounting:export {report} [--format=xlsx|pdf|csv --param=key=value... --output=]`,
 `accounting:fx-revalue --period=YYYY-MM [--entity= --branch= --source= --dry-run --redo]`.
@@ -148,6 +150,8 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 | POST, DELETE | `bank-reconciliations/{id}/{auto-match,matches}`, DELETE `.../matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
 | POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Adjusting journal through roles |
 | POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` | Close (difference 0) |
+| CRUD | `fixed-asset-categories[/{id}]`, `fixed-assets[/{id}]`; GET `fixed-assets/register` | `Accounting.FixedAssets.View/Create/Edit/Delete` | Fixed assets (5.1); `GET fixed-assets/{id}` = Kartu Aset |
+| POST | `fixed-assets/depreciate`, `fixed-assets/{id}/dispose` | `Accounting.FixedAssets.Depreciate` / `Accounting.FixedAssets.Dispose` | Monthly run (`period`, `dry_run`) / disposal |
 | GET | `budgets`, `budgets/{id}`, `budgets/{id}/report` (`period`, `include_balance_sheet`, `format`), `budgets/{id}/export` | `Accounting.Budgets.View` | Budgets (5.1) |
 | POST | `budgets`, `budgets/copy` | `Accounting.Budgets.Create` | Draft / copy (`source` budget\|actuals) |
 | PUT/PATCH | `budgets/{id}`; PUT `budgets/{id}/lines`; POST `budgets/{id}/import` | `Accounting.Budgets.Edit` | Edit a draft (409 otherwise) |
@@ -177,6 +181,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
   `legacy_sources`: named `QueryLegacyJournalSource` configs for `accounting:import-legacy`.
 - `subledger`: `roles` (role => receivable|payable), `default_due_days`, `aging_buckets`, `auto_allocate`;
   `bank_reconciliation`: `roles`, `match_window_days`, `adjustments` (type => role + direction), `profiles` (CSV import).
+- `fixed_assets.commercial_convention` (5.1): `full_month` (default), `next_month`, `mid_month`.
 - Removed in 5.0: `cash_flow` (the cash flow reads account `cash_flow_tag` / `cash_flow_activity`).
 - `routes`: `enabled`, `prefix` (required while enabled), `middleware`, `authorize` (adds the `can:` middleware).
 - `permissions`: route ability names, nested `resource => [action => ability]`.
@@ -196,7 +201,7 @@ also registered under `{tenantId}/`). Ability = value of `accounting.permissions
 into a soft-closed month), `Accounting.AuditLogs.View`, `Accounting.TaxCodes.{View,Create,Edit}`,
 `Accounting.TaxReports.{View,Export}`, 5.1: `Accounting.Receivables.View`, `Accounting.Payables.View`,
 `Accounting.OpenItems.Allocate`, `Accounting.BankReconciliations.{View,Create,Match,Close}`, `Accounting.Budgets.{View,Create,Edit,Approve,Delete}`,
-`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`. Renamable in `accounting.permissions`; a missing/empty name denies the route
+`Accounting.ExchangeRates.{View,Create,Edit,Delete}`, `Accounting.Fx.Revalue`, `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`. Renamable in `accounting.permissions`; a missing/empty name denies the route
 (fail closed). `accounting:install` syncs them with laravel-authentication; the doctor reports missing ones.
 
 ## Events

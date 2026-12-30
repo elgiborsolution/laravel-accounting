@@ -25,6 +25,22 @@ All notable changes to this project are documented here. The format is based on
   `Accounting::bankReconciliation()`; docs/bank-reconciliation.md includes the toko-bengkel migration path.
 - Permissions `Accounting.Receivables.View`, `Accounting.Payables.View`, `Accounting.OpenItems.Allocate`,
   `Accounting.BankReconciliations.{View,Create,Match,Close}`; error code `ACCOUNTING_SUBLEDGER_STATE` (409).
+- Aset tetap dan aset takberwujud (G5a, [docs/fixed-assets.md](docs/fixed-assets.md)): kategori dan daftar aset
+  (`acc_fixed_asset_categories`, `acc_fixed_assets`, diaudit), penyusutan komersial garis lurus / saldo menurun dan
+  fiskal per kelompok PMK 72/2023 (`Enums\FiscalGroup`, termasuk masa manfaat bangunan permanen yang lebih panjang),
+  dihitung dengan bcmath per bulan. Fixed assets with commercial and fiscal schedules.
+- `accounting:depreciate --period=YYYY-MM [--entity= --branch= --dry-run --tenant=]`, `Accounting::fixedAssets()->depreciate()`
+  and `POST fixed-assets/depreciate`: one journal per entity x branch through the roles, idempotent per asset x period
+  (`acc_fixed_asset_depreciations`), refused in a closed period; reversing the journal frees the period.
+- Pelepasan aset (`dispose()`, `POST fixed-assets/{id}/dispose`): sale / write-off with laba / rugi pelepasan aset tetap;
+  reversing the disposal journal reactivates the asset. Accounts are fixed at the first posting (stored per asset and
+  depreciation row); category account changes and depreciation reversals of disposed assets are refused (409).
+- Daftar Aset Tetap (`GET fixed-assets/register`), Kartu Aset (`GET fixed-assets/{id}`) and the deferred-tax feed
+  (commercial vs fiscal book value per asset; `annualDifferences()`); the fiscal reconciliation report adds
+  `beda_waktu_aset_tetap` when assets exist (its totals are unchanged).
+- Roles `aset_takberwujud`, `akumulasi_amortisasi` (optional, all templates); permissions
+  `Accounting.FixedAssets.{View,Create,Edit,Delete,Depreciate,Dispose}`; config `fixed_assets.commercial_convention`.
+  Run `php artisan migrate` and `php artisan accounting:install` (permissions, insert-missing role mappings).
 - **Anggaran (budgets, G5c, gap S3)**: `acc_budgets` / `acc_budget_lines`, `Accounting::budgets()` (`BudgetService`):
   draft -> approved -> locked with versions, monthly lines per account x optional project / cost centre (`amounts` or
   `annual` spread evenly / by pattern), copy from a budget or prior-year actuals with % adjustment, CSV import/export,

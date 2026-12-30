@@ -298,6 +298,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Fixed assets (5.1 G5a, docs/fixed-assets.md)
+    |--------------------------------------------------------------------------
+    |
+    | commercial_convention: first month of commercial depreciation. full_month (default, the month of acquisition,
+    | same as the fiscal rule of PMK 72/2023 Ps. 5), next_month, or mid_month (acquired on day 1-15: that month,
+    | else the next). Fiscal depreciation always starts in the month of acquisition. No depreciation in the month
+    | of disposal.
+    |
+    */
+    'fixed_assets' => [
+        'commercial_convention' => env('ACCOUNTING_FIXED_ASSETS_CONVENTION', 'full_month'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Statements
     |--------------------------------------------------------------------------
     |
@@ -491,6 +506,15 @@ return [
             'create' => 'Accounting.BankReconciliations.Create',
             'match' => 'Accounting.BankReconciliations.Match',
             'close' => 'Accounting.BankReconciliations.Close',
+        ],
+        // 5.1 fixed assets (categories use the same abilities)
+        'fixed_assets' => [
+            'view' => 'Accounting.FixedAssets.View',
+            'create' => 'Accounting.FixedAssets.Create',
+            'edit' => 'Accounting.FixedAssets.Edit',
+            'delete' => 'Accounting.FixedAssets.Delete',
+            'depreciate' => 'Accounting.FixedAssets.Depreciate',
+            'dispose' => 'Accounting.FixedAssets.Dispose',
         ],
         // 5.1 budgets (Anggaran) and foreign exchange
         'budgets' => [
