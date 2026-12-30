@@ -144,8 +144,10 @@ class DoctorService
     {
         $roles = app(AccountRoleService::class);
         $unmapped = array_values(array_filter($roles->requiredRoles(), fn ($role) => $roles->resolve($role) === null));
+        // 5.2 `install --chart=none`: no chart yet is a setup step to finish (coa:import, roles:map), not a broken ledger.
+        $empty = $unmapped !== [] && ! Account::query()->exists();
 
-        $this->add('roles_required', $unmapped === [] ? 'ok' : 'error', ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped]);
+        $this->add('roles_required', $unmapped === [] ? 'ok' : ($empty ? 'warning' : 'error'), ['roles' => implode(', ', $unmapped)], ['roles' => $unmapped], $empty ? 'empty_chart' : null);
     }
 
     protected function mappedAccounts(): void
@@ -206,7 +208,8 @@ class DoctorService
 
     protected function retainedEarningsFallback(): void
     {
-        if (Account::query()->whereNotNull('template_key')->exists() || app(AccountRoleService::class)->resolve('saldo_laba') !== null) {
+        // No chart at all (5.2 install --chart=none): roles_required already says what to do.
+        if (! Account::query()->exists() || Account::query()->whereNotNull('template_key')->exists() || app(AccountRoleService::class)->resolve('saldo_laba') !== null) {
             $this->add('retained_earnings_fallback', 'ok');
 
             return;

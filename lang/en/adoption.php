@@ -1,0 +1,48 @@
+<?php
+
+// 5.2 "Bring your own chart": accounting:install --chart=none, accounting:coa:import, accounting:roles:map / roles:template.
+return [
+    'install' => [
+        'services_created' => 'Services and mapping lines (no accounts yet, waiting for role mapping): created :created.',
+        'step_import' => 'Import your chart of accounts (codes kept): php artisan accounting:coa:import chart.csv --dry-run, then without --dry-run',
+        'step_roles' => 'Map the account roles: php artisan accounting:roles:template --output=roles.csv, fill account_code, then php artisan accounting:roles:map roles.csv',
+    ],
+    'import' => [
+        'file_missing' => 'File :file not found.',
+        'header_invalid' => 'Required columns missing from the header row: :columns.',
+        'format_unknown' => 'Format :format is not supported (use csv).',
+        'source_unknown' => 'Source :source is neither a file nor a LegacyChartSource class.',
+        'code_invalid' => 'Line :line: the account code is required, at most 30 characters.',
+        'duplicate' => 'Line :line: duplicate code :code (already on line :first).',
+        'name_invalid' => 'Line :line (:code): the account name is required, at most 200 characters.',
+        'type_unknown' => 'Line :line (:code): unknown account type ":value". Allowed: :allowed.',
+        'boolean_invalid' => 'Line :line (:code): :column is ":value", expected 1/0, yes/no, true/false.',
+        'normal_balance_invalid' => 'Line :line (:code): unknown normal balance ":value" (debit/credit).',
+        'attribute_invalid' => 'Line :line (:code): invalid attributes: :messages',
+        'parent_missing' => 'Line :line (:code): parent account :parent is neither in the file nor in the chart.',
+        'parent_type_mismatch' => 'Line :line (:code): type :type does not match parent account :parent (:parent_type).',
+        'cycle' => 'Line :line (:code): the account hierarchy is circular (:path).',
+        'category_missing' => 'Line :line (:code): category :category does not exist.',
+        'category_type_mismatch' => 'Line :line (:code): category :category is of type :type, which does not match the account type.',
+        'category_clash' => 'Category code :category is already used for type :type (expected :expected); fill the category_code column.',
+        'parent_has_postings' => 'Account :code already has postings; it cannot become a parent (header) account.',
+        'parent_failed' => 'Line :line (:code): parent account :parent could not be saved.',
+        'save_failed' => 'Line :line (:code): :messages',
+        'locked' => 'Account :code already has postings: :fields kept unchanged (5.0 structure lock).',
+        'naming' => ':count account names use legacy terms. See --suggest-names; they are renamed only with --rename-legacy-terms.',
+        'summary' => 'Created :created, updated :updated, unchanged :unchanged, locked :locked, errors :errors.',
+        'nothing_written' => 'There are errors: nothing was written.',
+        'dry_run' => 'Dry run (--dry-run): nothing written.',
+        'next' => 'Next: php artisan accounting:roles:template --output=roles.csv, then accounting:roles:map roles.csv and accounting:doctor.',
+    ],
+    'roles' => [
+        'unknown' => 'Line :line: unknown role :role.',
+        'one_scope' => 'Line :line (:role): fill entity or branch, not both.',
+        'duplicate' => 'Line :line (:role): the same role and scope is already on line :first.',
+        'account_missing' => 'Line :line (:role): account :code does not exist.',
+        'account_not_postable' => 'Line :line (:role): account :code is inactive or a parent (header) account.',
+        'type_mismatch' => 'Line :line (:role): account :code is of type :actual, this role needs class :expected.',
+        'summary' => 'Roles mapped: :mapped, errors :errors.',
+        'required_unmapped' => 'Required roles still unmapped: :roles.',
+    ],
+];

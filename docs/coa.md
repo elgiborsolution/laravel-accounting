@@ -6,6 +6,7 @@ numbering (for example 4xx = equity) keeps working once its accounts carry the r
 
 Contents: [account attributes](#account-attributes), [templates](#templates), [installing a template](#installing-a-template),
 [account roles](#account-roles), [services](#services-and-mapping-lines), [statements](#statements),
+[bring your own chart](#bring-your-own-chart-accountingcoaimport-52),
 [migrating a 4.x chart](#migrating-a-4x-chart-accountingcoamigrate), [template accounts](#template-accounts),
 [4.x to 5.0 mapping](#4x-to-50-mapping).
 
@@ -273,6 +274,80 @@ Year-end close posts into the `saldo_laba` role, one closing journal per entity 
 statements of the next year therefore open with no P&L balance. An unmapped role is an error on a 5.0 chart; only a pure 4.x chart
 (no template accounts) falls back to `accounting.closing.retained_earnings_account` (null = 4.x seed code `3101`). With `accounting.closing.use_income_summary` the closing journal also passes through the
 `ikhtisar_laba_rugi` role.
+
+## Bring your own chart (`accounting:coa:import`, 5.2)
+
+For an app that keeps its own chart and codes (Financia, toko-bengkel 4/5-digit codes, Elgibor's
+legacy numbering where 4xx is equity): install without the template, import the chart, map the roles.
+
+```bash
+php artisan accounting:install --chart=none [--industry= --entity= --tier= --tenancy= --tenant=ID]
+php artisan accounting:coa:import bagan-akun.csv --dry-run [--tenant=ID] [--suggest-names]
+php artisan accounting:coa:import bagan-akun.csv [--update] [--rename-legacy-terms] [--tenant=ID]
+php artisan accounting:roles:template --output=peran.csv [--tenant=ID]
+php artisan accounting:roles:map peran.csv [--dry-run] [--tenant=ID]
+php artisan accounting:doctor [--tenant=ID]
+```
+
+**`install --chart=none`** (default `--chart=template`, unchanged) publishes the config, migrates, seeds the tax codes
+and every template service with its mapping lines (role keys, no account yet: `--industry/--entity/--tier` pick the
+service set), syncs permissions and runs the doctor. No template account or category is created. While the chart is
+empty the doctor reports `roles_required` as a **warning** that names the next two steps; once accounts exist,
+unmapped required roles are an error again.
+
+**`accounting:coa:import {source}`**: `source` is a CSV file (`--format=csv`, the only format) or the class name of
+an app binding of `Contracts\LegacyChartSource` (`accounts(): iterable` of rows with the same keys, e.g. an app
+reading its own accounts table). Columns (header row, any order, case-insensitive; `,` or `;` separated, detected
+from the header line, as `accounting:roles:map`):
+
+| Column | Required | Values |
+|---|---|---|
+| `code` | yes | the app's code, kept as is (max 30) |
+| `name` | yes | max 200 |
+| `account_type` | yes | explicit, never derived from the code: `asset`, `liability`, `equity`, `revenue`, `cost_of_revenue`, `operating_expense`, `other_income`, `other_expense`, `income_tax`, or `aset`, `liabilitas`, `ekuitas`, `pendapatan`, `beban_pokok`, `beban` / `beban_usaha`, `pendapatan_lain`, `beban_lain`, `beban_pajak` |
+| `parent_code` | no | a code in the file or already in the chart; the parent becomes a non-postable header |
+| `normal_balance` | no | `debit`/`kredit` (`d`/`k`, `credit`); opposite of the type's normal balance = contra account (`is_contra`), e.g. Akumulasi Penyusutan, Retur Penjualan |
+| `cash_flow_tag` | no | a `CashFlowTag` value (`cash`, `receivables`, `payables`, ...); else inherited from the parent / category |
+| `is_monetary` | no | `1/0`, `ya/tidak`, `true/false` (asset/liability only; FX revaluation) |
+| `active` | no | same booleans; default active |
+| `category_code` | no | an existing category of the same element |
+| `current_class`, `cash_flow_activity`, `expense_function`, `expense_nature`, `oci_recycle`, `fiscal_treatment`, `fiscal_line`, `psak118_category`, `is_contra` | no | as in [Account attributes](#account-attributes) |
+
+Accounts without a parent or `category_code` go to the template's root category for their type, created on first use
+(`11`/`12`/`1` aset lancar / tidak lancar / no `current_class`, `21`/`22`/`2` liabilitas, `3` ekuitas, `4` pendapatan,
+`5` beban pokok, `6` beban usaha, `7`/`8` lain-lain, `9` beban pajak), so they inherit its defaults (cash-flow tag,
+fiscal line). Children use their parent's category. Give `current_class` on balance-sheet headers so the Laporan
+Posisi Keuangan can split lancar / tidak lancar.
+
+Validation is fail-closed: every row is checked first and **all** problems are printed (duplicate codes, missing
+code/name, unknown types or attribute values, invalid booleans / normal balance, missing parents, cycles, a type whose
+element differs from its parent's, unknown or mismatching categories, an account with postings that would become a
+header); then all rows are written in one transaction through Eloquent (AccountAttributes validation, `acc_audit_logs`
+entries). Any error rolls the whole import back and exits 1. `--dry-run` runs the same writes and rolls them back.
+
+Idempotent upsert keyed by code: without `--update` an existing code is left as is (insert-missing; the only change
+is that an existing postable account without postings that receives sub-accounts becomes a header); with `--update`
+its name, active flag, `is_monetary`, parent and attributes follow the file. An account that already has postings
+never gets a structural field changed (`Account::STRUCTURAL_FIELDS`: type, normal balance, contra, parent, category,
+current class, cash-flow tag/activity): the difference is reported as `locked` and kept (a set value never changes,
+an empty 4.x value may only receive its category default, like the model lock); other fields and other rows are
+still applied. An unchanged re-run writes nothing (no audit rows).
+
+Naming: names with legacy terms (Hutang, Kewajiban, Harga Pokok, Laba Ditahan, Aktiva, Pasiva, Dibayar/Diterima
+Dimuka) are counted as warnings; `--suggest-names` lists each with the SAK name (Utang, Liabilitas, Beban Pokok, Saldo
+Laba, Aset, ..., all-caps names stay all caps). Names are renamed only with `--rename-legacy-terms`.
+
+**`accounting:roles:template`** prints (or `--output=` writes) a CSV of every role: `role_key, account_code (current
+default mapping), entity, branch, expected_type, required, description_id, description_en`. Fill `account_code` and
+feed it back. Cells starting with `=`, `+`, `-`, `@`, tab or CR are prefixed with `'` (spreadsheet
+formula injection).
+
+**`accounting:roles:map {csv}`**: columns `role_key, account_code` and optional `entity` or `branch` (one scope per
+row; both empty = the default mapping); other columns are ignored and rows with an empty `account_code` are skipped.
+Every row is validated first (known role, account exists, active, postable, element equal to the role's expected class,
+no duplicate role+scope); any error = nothing mapped, exit 1. Then all rows are assigned in one transaction through
+`AccountRoleService::assign()` (service lines of the role follow the new default). The command ends with the required
+roles still unmapped.
 
 ## Migrating a 4.x chart (`accounting:coa:migrate`)
 

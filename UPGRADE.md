@@ -43,6 +43,14 @@ Combined (cross-tenant) reports (G7a), [docs/consolidated-reports.md](docs/conso
    `profit_loss_summary` account/category mappings (classification comes from `account_type`). Reports are labelled
    "Gabungan" (no eliminations), not "konsolidasi".
 
+Bring your own chart (G7c): new commands only, no migration, no new permission.
+
+1. Nothing to do for existing installs: `accounting:install` keeps seeding the template (`--chart=template` is the
+   default). Apps that adopt the package with their own chart run `accounting:install --chart=none`, then
+   `accounting:coa:import`, `accounting:roles:map` and `accounting:doctor` ([docs/coa.md](docs/coa.md#bring-your-own-chart-accountingcoaimport-52)).
+2. New messages live in `lang/{id,en}/adoption.php` and `integration.doctor.roles_required.empty_chart`; published
+   `lang/vendor/accounting` overrides keep working (missing keys fall back to the package).
+
 ## From 5.1.x to 5.1.2
 
 No PHP API change. **Behaviour change for database-per-tenant apps (stancl/tenancy, `tenancy.mode=connection`):**

@@ -1,0 +1,48 @@
+<?php
+
+// 5.2 "Bring your own chart": accounting:install --chart=none, accounting:coa:import, accounting:roles:map / roles:template.
+return [
+    'install' => [
+        'services_created' => 'Layanan dan baris pemetaan (tanpa akun, menunggu pemetaan peran): dibuat :created.',
+        'step_import' => 'Impor bagan akun Anda (kode tetap): php artisan accounting:coa:import bagan-akun.csv --dry-run, lalu tanpa --dry-run',
+        'step_roles' => 'Petakan peran akun: php artisan accounting:roles:template --output=peran.csv, isi account_code, lalu php artisan accounting:roles:map peran.csv',
+    ],
+    'import' => [
+        'file_missing' => 'Berkas :file tidak ditemukan.',
+        'header_invalid' => 'Kolom wajib tidak ada di baris judul: :columns.',
+        'format_unknown' => 'Format :format tidak didukung (pakai csv).',
+        'source_unknown' => 'Sumber :source bukan berkas maupun kelas LegacyChartSource.',
+        'code_invalid' => 'Baris :line: kode akun wajib diisi, maksimal 30 karakter.',
+        'duplicate' => 'Baris :line: kode :code ganda (sudah ada di baris :first).',
+        'name_invalid' => 'Baris :line (:code): nama akun wajib diisi, maksimal 200 karakter.',
+        'type_unknown' => 'Baris :line (:code): jenis akun ":value" tidak dikenal. Pilihan: :allowed.',
+        'boolean_invalid' => 'Baris :line (:code): :column bernilai ":value", harus 1/0, ya/tidak, true/false.',
+        'normal_balance_invalid' => 'Baris :line (:code): saldo normal ":value" tidak dikenal (debit/kredit).',
+        'attribute_invalid' => 'Baris :line (:code): atribut tidak valid: :messages',
+        'parent_missing' => 'Baris :line (:code): akun induk :parent tidak ada di berkas maupun di bagan akun.',
+        'parent_type_mismatch' => 'Baris :line (:code): jenis :type tidak sejalan dengan akun induk :parent (:parent_type).',
+        'cycle' => 'Baris :line (:code): hierarki akun melingkar (:path).',
+        'category_missing' => 'Baris :line (:code): kategori :category tidak ada.',
+        'category_type_mismatch' => 'Baris :line (:code): kategori :category berjenis :type, tidak sejalan dengan jenis akun.',
+        'category_clash' => 'Kode kategori :category sudah dipakai untuk jenis :type (diharapkan :expected); isi kolom category_code.',
+        'parent_has_postings' => 'Akun :code sudah punya transaksi; tidak boleh menjadi akun induk (header).',
+        'parent_failed' => 'Baris :line (:code): akun induk :parent gagal disimpan.',
+        'save_failed' => 'Baris :line (:code): :messages',
+        'locked' => 'Akun :code sudah punya transaksi: :fields tidak diubah (kunci struktur 5.0).',
+        'naming' => ':count nama akun memakai istilah lama. Lihat --suggest-names; ganti otomatis hanya dengan --rename-legacy-terms.',
+        'summary' => 'Dibuat :created, diperbarui :updated, tidak berubah :unchanged, terkunci :locked, galat :errors.',
+        'nothing_written' => 'Ada galat: tidak ada yang ditulis.',
+        'dry_run' => 'Uji coba (--dry-run): tidak ada yang ditulis.',
+        'next' => 'Berikutnya: php artisan accounting:roles:template --output=peran.csv, lalu accounting:roles:map peran.csv dan accounting:doctor.',
+    ],
+    'roles' => [
+        'unknown' => 'Baris :line: peran :role tidak dikenal.',
+        'one_scope' => 'Baris :line (:role): isi entity atau branch, tidak keduanya.',
+        'duplicate' => 'Baris :line (:role): peran dengan cakupan yang sama sudah ada di baris :first.',
+        'account_missing' => 'Baris :line (:role): akun :code tidak ada.',
+        'account_not_postable' => 'Baris :line (:role): akun :code tidak aktif atau akun induk (header).',
+        'type_mismatch' => 'Baris :line (:role): akun :code berjenis :actual, peran ini memerlukan kelas :expected.',
+        'summary' => 'Peran dipetakan: :mapped, galat :errors.',
+        'required_unmapped' => 'Peran wajib yang belum dipetakan: :roles.',
+    ],
+];
