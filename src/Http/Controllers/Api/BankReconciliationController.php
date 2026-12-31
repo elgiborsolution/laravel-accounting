@@ -41,6 +41,7 @@ class BankReconciliationController extends BaseController
     }
 
     /** Open a session for a bank/cash account and statement period (no overlap per account). */
+    #[Response(409, 'Period overlaps another session of the account, or an earlier session of it was reopened and is still open.', type: "array{status: int, message: string, code: 'ACCOUNTING_SUBLEDGER_STATE'|'ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED', errors: null, data: null}")]
     public function store(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
@@ -138,9 +139,25 @@ class BankReconciliationController extends BaseController
     }
 
     /** Close a reconciled session (difference zero); its matches are locked. */
+    #[Response(404, 'Session not found (or not a UUID).', type: 'array{message: string}')]
+    #[Response(409, 'Session already closed, or difference not zero.', type: "array{status: int, message: string, code: 'ACCOUNTING_SUBLEDGER_STATE', errors: null, data: null}")]
     public function close(Request $request)
     {
         return $this->successResponse(Trans::get('subledger.messages.closed'), $this->reconciliations->close($this->routeId($request, 'id')));
+    }
+
+    /**
+     * Reopen the latest closed session of its account (5.3): `reason` required; matches are kept, the frozen report
+     * moves to the reopen history. 409 ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED / _NOT_LATEST / _PERIOD_CLOSED.
+     */
+    #[Response(404, 'Session not found (or not a UUID).', type: 'array{message: string}')]
+    #[Response(409, 'Reopen refused; or the reopen history table is not migrated (ACCOUNTING_SUBLEDGER_STATE).', type: "array{status: int, message: string, code: 'ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED'|'ACCOUNTING_BANK_RECONCILIATION_NOT_LATEST'|'ACCOUNTING_BANK_RECONCILIATION_PERIOD_CLOSED'|'ACCOUNTING_SUBLEDGER_STATE', errors: null, data: null}")]
+    public function reopen(Request $request)
+    {
+        $id = $this->routeId($request, 'id');
+        $data = $request->validate(['reason' => 'required|string|max:1000']);
+
+        return $this->successResponse(Trans::get('subledger.messages.reopened'), $this->reconciliations->reopen($id, $data['reason']));
     }
 
     /** Laporan Rekonsiliasi Bank (live for open sessions, frozen for closed ones). */

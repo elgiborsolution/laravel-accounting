@@ -168,6 +168,7 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::delete($prefix.'bank-reconciliations/{id}/matches/{matchId}', [BankReconciliationController::class, 'unmatch'])->name($name('bank-reconciliations.unmatch'))->middleware($can('bank_reconciliations.match'));
     Route::post($prefix.'bank-reconciliations/{id}/adjustments', [BankReconciliationController::class, 'adjust'])->name($name('bank-reconciliations.adjust'))->middleware([...$can('bank_reconciliations.match'), ...$can('journals.create')]);
     Route::post($prefix.'bank-reconciliations/{id}/close', [BankReconciliationController::class, 'close'])->name($name('bank-reconciliations.close'))->middleware($can('bank_reconciliations.close'));
+    Route::post($prefix.'bank-reconciliations/{id}/reopen', [BankReconciliationController::class, 'reopen'])->name($name('bank-reconciliations.reopen'))->middleware($can('bank_reconciliations.reopen'));
     // Budgets (Anggaran, 5.1 G5c)
     Route::get($prefix.'budgets', [BudgetController::class, 'index'])->name($name('budgets.index'))->middleware($can('budgets.view'));
     Route::post($prefix.'budgets', [BudgetController::class, 'store'])->name($name('budgets.store'))->middleware($can('budgets.create'));

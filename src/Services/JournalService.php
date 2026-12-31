@@ -31,6 +31,7 @@ use ESolution\LaravelAccounting\Repositories\FiscalPeriodRepository;
 use ESolution\LaravelAccounting\Repositories\JournalRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceAccountRepository;
 use ESolution\LaravelAccounting\Repositories\ServiceRepository;
+use ESolution\LaravelAccounting\Support\ActingUser;
 use ESolution\LaravelAccounting\Support\AccountingCache;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\AccountingTableResolver;
@@ -1103,9 +1104,7 @@ class JournalService
 
     protected function currentUserKey(): ?string
     {
-        $id = auth()->id();
-
-        return $id === null ? null : (string) $id;
+        return ActingUser::key();
     }
 
     protected function buildReversalDescription(JournalEntry $journal, string $reason): string

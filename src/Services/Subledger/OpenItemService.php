@@ -465,9 +465,7 @@ class OpenItemService
 
     protected function userKey(): ?string
     {
-        $id = auth()->id();
-
-        return $id === null ? null : (string) $id;
+        return \ESolution\LaravelAccounting\Support\ActingUser::key();
     }
 
     protected function connection(): ?string

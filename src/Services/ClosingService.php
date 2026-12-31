@@ -14,6 +14,7 @@ use ESolution\LaravelAccounting\Events\YearReopened;
 use ESolution\LaravelAccounting\Exceptions\PeriodStateException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\ActingUser;
 use ESolution\LaravelAccounting\Support\Trans;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
 use ESolution\LaravelAccounting\Exceptions\FiscalYearClosedException;
@@ -81,6 +82,7 @@ class ClosingService
      */
     public function softCloseMonth($year, $month, $userId = null): FiscalPeriod
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create((int) $year, (int) $month, 1));
             $period = $this->lockPeriod($year, $month);
@@ -140,6 +142,7 @@ class ClosingService
      */
     public function closeMonth($year, $month, $userId = null)
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create($year, $month, 1));
 
@@ -309,6 +312,7 @@ class ClosingService
 
     protected function reopenMonthRecording($year, $month, $userId, ?string $reason)
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId, $reason) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
             $period = $this->lockPeriod($year, $month);
@@ -423,6 +427,7 @@ class ClosingService
      */
     public function closeYear(int $fiscalYear, $userId = null): FiscalYearClosing
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear, $userId) {
             [$start, $end] = $this->fiscalYearRange($fiscalYear);
 
@@ -494,7 +499,9 @@ class ClosingService
      */
     public function reopenYear(int $fiscalYear, $userId = null): ?JournalEntry
     {
-        return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear) {
+        $userId ??= ActingUser::key(); // 5.3: posted_by of the reversals; was always auth()->id()
+
+        return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear, $userId) {
             $closing = FiscalYearClosing::where('fiscal_year', $fiscalYear)->lockForUpdate()->first();
             if (! $closing) {
                 throw new FiscalYearNotClosableException(Trans::get('messages.year_not_closed', ['year' => $fiscalYear]));
@@ -517,7 +524,8 @@ class ClosingService
                     Trans::persisted('messages.reversal_description', ['journal_no' => $original->journal_no]),
                     $original->reference_no,
                     $original,
-                    array_filter(['entity_id' => $original->entity_id, 'branch_id' => $original->branch_id], fn ($v) => $v !== null && $v !== '')
+                    array_filter(['entity_id' => $original->entity_id, 'branch_id' => $original->branch_id], fn ($v) => $v !== null && $v !== ''),
+                    $userId === null ? null : (string) $userId
                 );
                 $original->update(['status' => JournalStatus::REVERSED, 'reversed_at' => now()]);
                 if ((string) $original->id === (string) $closing->journal_entry_id) {
@@ -706,7 +714,7 @@ class ClosingService
      * Post a YEAR_END_CLOSING journal into an already-closed month and fold it into
      * that month's snapshot (the period lock is bypassed on purpose).
      */
-    protected function postClosingJournal(Carbon $date, array $lines, string $description, ?string $reference, ?JournalEntry $reversalOf = null, array $dimensions = []): JournalEntry
+    protected function postClosingJournal(Carbon $date, array $lines, string $description, ?string $reference, ?JournalEntry $reversalOf = null, array $dimensions = [], ?string $postedBy = null): JournalEntry
     {
         $service = app(ServiceRepository::class)->findByCode(AccountingServiceCode::YEAR_END_CLOSING->value);
 
@@ -728,8 +736,7 @@ class ClosingService
             JournalEntryDetail::create($line + ['journal_entry_id' => $journal->id]);
         }
 
-        $userId = auth()->id();
-        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => $userId === null ? null : (string) $userId]);
+        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => $postedBy ?? ActingUser::key()]);
 
         $types = $this->categories->allOrdered()->pluck('type', 'id')->map(fn ($type) => strtoupper((string) $type));
         $accounts = Account::query()->whereIn('id', array_column($lines, 'account_id'))->get()->keyBy('id');

@@ -41,6 +41,7 @@ return [
         'unmatched' => 'Match removed.',
         'adjusted' => 'Bank adjusting journal posted.',
         'closed' => 'Bank reconciliation closed.',
+        'reopened' => 'Bank reconciliation reopened.',
     ],
     'errors' => [
         'state' => 'The subledger state does not allow this action.',
@@ -70,6 +71,12 @@ return [
         'not_migrated_hint' => 'Run php artisan migrate.',
     ],
     'bank' => [
+        'earlier_reopened' => 'An earlier reconciliation session of this account has been reopened: close it before starting a later session.',
+        'user_invalid' => 'The user key may have at most 64 characters.',
+        'reopen_reason_required' => 'A reopen reason is required (at most 1000 characters).',
+        'reopen_not_closed' => 'Only a closed reconciliation session can be reopened.',
+        'reopen_not_latest' => 'Only the latest reconciliation session of this account can be reopened: a later session exists.',
+        'reopen_period_closed' => 'This session ends in the closed accounting period :period: reopen that period first.',
         'profile_invalid' => 'Statement import profile [:profile] is missing or incomplete.',
         'file_unreadable' => 'The statement file cannot be read.',
         'column_missing' => 'Column [:column] is not in the statement file.',
