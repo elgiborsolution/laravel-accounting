@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - 5.4.0
+## [5.4.0] - 2026-12-31
 
 ### Added
 - Migration `2027_01_04_900001`: nullable `acc_bank_statement_lines.original_hash` + index (rerun-safe).
