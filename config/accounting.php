@@ -565,6 +565,7 @@ return [
             'create' => 'Accounting.BankReconciliations.Create',
             'match' => 'Accounting.BankReconciliations.Match',
             'close' => 'Accounting.BankReconciliations.Close',
+            'reopen' => 'Accounting.BankReconciliations.Reopen', // 5.3
         ],
         // 5.1 fixed assets (categories use the same abilities)
         'fixed_assets' => [

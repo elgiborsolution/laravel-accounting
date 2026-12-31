@@ -41,6 +41,7 @@ return [
         'unmatched' => 'Pencocokan dibatalkan.',
         'adjusted' => 'Jurnal penyesuaian bank diposting.',
         'closed' => 'Rekonsiliasi bank ditutup.',
+        'reopened' => 'Rekonsiliasi bank dibuka kembali.',
     ],
     'errors' => [
         'state' => 'Status subbuku besar tidak mengizinkan tindakan ini.',
@@ -70,6 +71,10 @@ return [
         'not_migrated_hint' => 'Jalankan php artisan migrate.',
     ],
     'bank' => [
+        'reopen_reason_required' => 'Alasan buka kembali wajib diisi (paling banyak 1000 karakter).',
+        'reopen_not_closed' => 'Hanya sesi rekonsiliasi yang sudah ditutup yang dapat dibuka kembali.',
+        'reopen_not_latest' => 'Hanya sesi rekonsiliasi terakhir akun ini yang dapat dibuka kembali: sudah ada sesi setelahnya.',
+        'reopen_period_closed' => 'Akhir periode sesi ini jatuh di periode akuntansi :period yang sudah ditutup: buka kembali periode itu dulu.',
         'profile_invalid' => 'Profil impor rekening koran [:profile] tidak ada atau tidak lengkap.',
         'file_unreadable' => 'Berkas rekening koran tidak dapat dibaca.',
         'column_missing' => 'Kolom [:column] tidak ada di berkas rekening koran.',

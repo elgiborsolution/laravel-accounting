@@ -1,7 +1,7 @@
 # Rekonsiliasi bank (bank reconciliation, 5.1)
 
 Statement import, matching statement lines to posted bank/cash journal lines, adjusting journals, Laporan
-Rekonsiliasi Bank and close. Gap inventory S4. AR/AP open items are in [subledger.md](subledger.md).
+Rekonsiliasi Bank, close and (5.3) reopen. Gap inventory S4. AR/AP open items are in [subledger.md](subledger.md).
 
 ## Model
 
@@ -15,7 +15,14 @@ Rekonsiliasi Bank and close. Gap inventory S4. AR/AP open items are in [subledge
 Posted journal lines are never changed; reconciliation state lives only in these tables. All carry `tenant_id`.
 
 **Reconcilable accounts**: accounts mapped (any scope) to `accounting.bank_reconciliation.roles` (default `bank`,
-`kas`, `kas_kecil`) or with `cash_flow_tag = cash`.
+`kas`, `kas_kecil`) or with `cash_flow_tag = cash`. 5.3: the rule is `Contracts\ReconcilableAccountPolicy`
+(`accountIds(): array`, default `Support\Subledger\DefaultReconcilableAccountPolicy`); bind your own to change it:
+
+```php
+$this->app->bind(\ESolution\LaravelAccounting\Contracts\ReconcilableAccountPolicy::class, MyReconcilableAccounts::class);
+```
+
+Applies to new sessions only; existing sessions of an account the policy no longer lists keep working.
 
 ## Flow
 
@@ -102,7 +109,36 @@ With `outstanding_book_lines` and `unmatched_statement_lines`. Outstanding book 
 session (`period_start` of the earliest session is the cut-over: older lines are taken as reconciled) and count
 only matches of sessions ending on or before this one. `close()` requires `difference = 0`, freezes the report
 (`report_snapshot`) and locks the session: import, match, unmatch, adjust and close then answer 409
-`ACCOUNTING_SUBLEDGER_STATE`. There is no reopen in 5.1.
+`ACCOUNTING_SUBLEDGER_STATE`.
+
+### Reopen (5.3)
+
+```php
+$rec->reopen($session->id, 'Mutasi bank terlambat diterima', $userId = null); // $userId default: the acting user
+$rec->reopenHistory($session->id);                                          // newest first
+```
+
+Puts a closed session back to `open`: matches are kept (unmatch, match, adjust and close work again), `closed_at` /
+`closed_by` / `report_snapshot` are cleared and the report is live again. One row goes to
+`acc_bank_reconciliation_reopen_histories` (`Subledger\BankReconciliationReopenHistory`, per tenant, append-only, same
+transaction): `reconciliation_id`, `account_id`, period, `closed_at` / `closed_by` of the close it undid,
+`reopened_at`, `reopened_by`, `reason`, and the frozen `report_snapshot`. Event `BankReconciliationReopened`
+(`reconciliation`, `history`, `userId`, `tenantId`; after commit).
+
+Refused (409, a `SubledgerStateException` subclass `BankReconciliationReopenException` with its own `code`; nothing
+written):
+
+| `code` | When |
+|---|---|
+| `ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED` | the session is open |
+| `ACCOUNTING_BANK_RECONCILIATION_NOT_LATEST` | the account has a later session (open or closed): only the latest closed session can be reopened, because later sessions' outstanding items build on its matches |
+| `ACCOUNTING_BANK_RECONCILIATION_PERIOD_CLOSED` | the session's `period_end` lies in a closed (hard-closed) fiscal month: reopen the month first (soft-closed months do not block) |
+
+`reason` is **required** (1 to 1000 characters, 422 on `reason`), unlike the optional reason of a month reopen: a
+closed Laporan Rekonsiliasi Bank is evidence an auditor may already hold, and the history row is its only trace.
+If the history table is not migrated in the tenant the reopen is refused (409 `ACCOUNTING_SUBLEDGER_STATE`) rather
+than losing the frozen report. Posted journals are not touched, so `JournalGuard`s, the doctor and combined reports
+are unaffected.
 
 ## HTTP
 
@@ -113,6 +149,7 @@ only matches of sessions ending on or before this one. `close()` requires `diffe
 | POST / DELETE | `bank-reconciliations/{id}/auto-match`, `.../matches`, DELETE `.../matches/{matchId}` | `Accounting.BankReconciliations.Match` |
 | POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` |
 | POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` |
+| POST | `bank-reconciliations/{id}/reopen` (`reason` required, max 1000) | `Accounting.BankReconciliations.Reopen` (5.3) |
 
 ## Migrating toko-bengkel off its reconciliation columns
 
@@ -130,6 +167,7 @@ so those columns can no longer be written on posted lines; 5.1 keeps the same fa
 | `reconciliation_match_groups` + `reconciliation_match_lines` (line_type book/external) | `match($sessionId, $statementLineIds, $journalEntryDetailIds)` per group (book lines = `acc_journal_entry_details_id`, external = mapped statement line ids) |
 | `acc_journal_entry_details.is_reconciled` | the line exists in `acc_bank_match_lines` |
 | `.is_locked` | its match belongs to a `closed` session |
+| reopening a completed session | `reopen($sessionId, $reason)` (5.3): latest closed session of the account only, history in `acc_bank_reconciliation_reopen_histories` |
 | `.reconciliation_session_id` / `.reconciliation_match_group_id` | `acc_bank_match_lines.reconciliation_id` / `.match_id` |
 | `.reconciliation_category` / `.reconciliation_notes`, statement `category` / `contra_account_id` | adjustment `type` (config `adjustments`, add the shop's categories with their roles) and the adjusting journal; free-text notes stay in an app table keyed by `match_id` |
 | kas sessions with `cash_denominations` | the kas account is reconcilable (role `kas`); the physical count stays app-side, entered as the session's `statement_closing_balance` |

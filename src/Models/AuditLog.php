@@ -63,7 +63,7 @@ class AuditLog extends TransactionDataModel
             'auditable_type' => $model->getMorphClass(),
             'auditable_id' => (string) $model->getKey(),
             'event' => $event,
-            'user_id' => ($id = auth()->id()) === null ? null : (string) $id,
+            'user_id' => \ESolution\LaravelAccounting\Support\ActingUser::key(),
             'before' => $before,
             'after' => $after,
         ]);

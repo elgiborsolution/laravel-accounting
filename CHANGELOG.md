@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.3.0
+
+### Added
+- Buka kembali rekonsiliasi bank: `BankReconciliationService::reopen($id, ?string $reason, $userId = null)` and
+  `POST bank-reconciliations/{id}/reopen` (permission `Accounting.BankReconciliations.Reopen`, `reason` required, max
+  1000). Only the latest closed session of its account, and only while its period end is not in a closed fiscal month;
+  refusals answer 409 with `ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED`, `..._NOT_LATEST` or `..._PERIOD_CLOSED`
+  (`BankReconciliationReopenException`, a `SubledgerStateException`). Matches are kept; the frozen report,
+  `closed_at` / `closed_by`, who, when and why go to the new per-tenant, append-only
+  `acc_bank_reconciliation_reopen_histories` (`Subledger\BankReconciliationReopenHistory`, `reopenHistory($id)`);
+  event `BankReconciliationReopened`. Upstreams toko-bengkel's reopen of completed reconciliation sessions.
+- `Contracts\ReconcilableAccountPolicy` (`accountIds()`): bind to decide which accounts can be reconciled; the default
+  `Support\Subledger\DefaultReconcilableAccountPolicy` keeps the 5.1 rule (roles or `cash` tag).
+- `Accounting::actingAs($userKey, Closure)`: acting user for queued and system jobs, stored in `posted_by` (journal
+  post, reverse, mapped and manual journals, closing journals), subledger `created_by` / `closed_by` and audit
+  `user_id` instead of `auth()->id()`; max 36 characters; nested calls restore the outer key.
+- Strings `subledger.bank.reopen_*`, `subledger.messages.reopened` (id/en).
+
+### Changed
+- Index `acc_bank_match_lines_detail_index` on `acc_bank_match_lines.journal_entry_detail_id` (reconciliation reads
+  look match lines up by journal line). Skipped when any index already starts with that column (an app's own, e.g.
+  toko-bengkel's); rerun-safe, prefix-safe.
+
 ## [5.2.2] - 2026-12-31
 
 ### Fixed

@@ -2,19 +2,24 @@
 
 namespace ESolution\LaravelAccounting\Services\Subledger;
 
+use ESolution\LaravelAccounting\Contracts\ReconcilableAccountPolicy;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
+use ESolution\LaravelAccounting\Events\BankReconciliationReopened;
+use ESolution\LaravelAccounting\Exceptions\BankReconciliationReopenException;
 use ESolution\LaravelAccounting\Exceptions\SubledgerStateException;
 use ESolution\LaravelAccounting\Models\Account;
-use ESolution\LaravelAccounting\Models\AccountRole;
+use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
 use ESolution\LaravelAccounting\Models\Subledger\BankMatch;
 use ESolution\LaravelAccounting\Models\Subledger\BankMatchLine;
 use ESolution\LaravelAccounting\Models\Subledger\BankReconciliation;
+use ESolution\LaravelAccounting\Models\Subledger\BankReconciliationReopenHistory;
 use ESolution\LaravelAccounting\Models\Subledger\BankStatementLine;
 use ESolution\LaravelAccounting\Services\AccountRoleService;
 use ESolution\LaravelAccounting\Services\JournalService;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
+use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Csv;
 use ESolution\LaravelAccounting\Support\Money;
 use ESolution\LaravelAccounting\Support\Subledger\BankStatementParser;
@@ -23,25 +28,22 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Rekonsiliasi bank (5.1 G5b, gap S4): sessions per bank/cash account x statement period, statement import (CSV
  * profiles, deduplicated by line hash), matching statement lines to posted bank-account journal lines (auto by
  * amount + date window + reference, manual 1:1 / 1:n / n:1), adjusting journals through roles, Laporan Rekonsiliasi
- * Bank and close (matches locked). Posted journal lines are only referenced, never changed.
+ * Bank, close (matches locked) and reopen of the latest closed session (5.3). Posted journal lines are only referenced, never changed.
  * Facade: Accounting::bankReconciliation().
  */
 class BankReconciliationService
 {
-    /** @return list<string> account ids that can be reconciled: mapped to accounting.bank_reconciliation.roles or tagged cash */
+    /** @return list<string> account ids that can be reconciled (Contracts\ReconcilableAccountPolicy; default: roles or cash tag) */
     public function accounts(): array
     {
-        $roles = (array) config('accounting.bank_reconciliation.roles', ['bank', 'kas', 'kas_kecil']);
-        $mapped = AccountRole::query()->whereIn('role_key', $roles)->whereNotNull('account_id')->pluck('account_id')->map(fn ($id) => (string) $id);
-        $tagged = Account::query()->where('cash_flow_tag', 'cash')->pluck('id')->map(fn ($id) => (string) $id);
-
-        return $mapped->merge($tagged)->unique()->values()->all();
+        return array_map('strval', app(ReconcilableAccountPolicy::class)->accountIds());
     }
 
     /** New session. $data: account_id, period_start, period_end, statement_closing_balance, statement_opening_balance?, notes? */
@@ -260,6 +262,73 @@ class BankReconciliationService
 
             return $session;
         });
+    }
+
+    /**
+     * Reopen the latest closed session of its account (5.3): back to open with its matches kept; the frozen report,
+     * closed_at/closed_by, who, when and why go to acc_bank_reconciliation_reopen_histories. Refused (409, codes in
+     * BankReconciliationReopenException) when the session is not closed, a later session of the account exists, or
+     * its period end lies in a closed fiscal month. $reason is required (max 1000): a closed report may already have
+     * been handed to the auditor. $userId defaults to the acting user.
+     */
+    public function reopen(string $reconciliationId, ?string $reason, $userId = null): BankReconciliation
+    {
+        $reason = trim((string) $reason);
+        if ($reason === '' || mb_strlen($reason) > 1000) {
+            throw ValidationException::withMessages(['reason' => [Trans::get('subledger.bank.reopen_reason_required')]]);
+        }
+        $userId = $userId === null ? $this->userKey() : (string) $userId;
+
+        return $this->transaction(function () use ($reconciliationId, $reason, $userId) {
+            $session = BankReconciliation::query()->lockForUpdate()->findOrFail($reconciliationId);
+            if ($session->status !== BankReconciliation::CLOSED) {
+                throw new BankReconciliationReopenException(BankReconciliationReopenException::NOT_CLOSED, Trans::get('subledger.bank.reopen_not_closed'));
+            }
+            $later = BankReconciliation::query()->where('account_id', $session->account_id)->whereKeyNot($session->id)
+                ->where('period_start', '>', $session->period_end->toDateString())->exists();
+            if ($later) {
+                throw new BankReconciliationReopenException(BankReconciliationReopenException::NOT_LATEST, Trans::get('subledger.bank.reopen_not_latest'));
+            }
+            // Locks the month row closeMonth() locks too, so a concurrent month close cannot slip in between.
+            $end = $session->period_end;
+            if (FiscalPeriod::query()->where('year', $end->year)->where('month', $end->month)->lockForUpdate()->first()?->is_closed) {
+                throw new BankReconciliationReopenException(BankReconciliationReopenException::PERIOD_CLOSED, Trans::get('subledger.bank.reopen_period_closed', ['period' => $end->format('m/Y')]));
+            }
+
+            $history = new BankReconciliationReopenHistory;
+            // The frozen report would be lost without its history row: refuse instead of reopening unrecorded.
+            if (! Schema::connection($history->getConnectionName())->hasTable($history->getTable())) {
+                throw new SubledgerStateException(Trans::get('subledger.errors.not_migrated'));
+            }
+            $history = BankReconciliationReopenHistory::create([
+                'reconciliation_id' => $session->id,
+                'account_id' => $session->account_id,
+                'period_start' => $session->period_start->toDateString(),
+                'period_end' => $end->toDateString(),
+                'closed_at' => $session->closed_at,
+                'closed_by' => $session->getAttribute('closed_by'),
+                'reopened_at' => now(),
+                'reopened_by' => $userId,
+                'reason' => $reason,
+                'report_snapshot' => $session->report_snapshot,
+            ]);
+            $session->update(['status' => BankReconciliation::OPEN, 'closed_at' => null, 'closed_by' => null, 'report_snapshot' => null]);
+
+            event(new BankReconciliationReopened($session, $history, $userId, AccountingTenancy::current()));
+
+            return $session;
+        });
+    }
+
+    /**
+     * Reopen history of a session (newest first).
+     *
+     * @return Collection<int, BankReconciliationReopenHistory>
+     */
+    public function reopenHistory(string $reconciliationId): Collection
+    {
+        return BankReconciliationReopenHistory::query()->where('reconciliation_id', $reconciliationId)
+            ->orderByDesc('reopened_at')->orderByDesc('created_at')->get();
     }
 
     /**
@@ -517,9 +586,7 @@ class BankReconciliationService
 
     protected function userKey(): ?string
     {
-        $id = auth()->id();
-
-        return $id === null ? null : (string) $id;
+        return \ESolution\LaravelAccounting\Support\ActingUser::key();
     }
 
     protected function transaction(\Closure $callback): mixed

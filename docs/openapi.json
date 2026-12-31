@@ -3903,6 +3903,84 @@
                 "x-permission": "Accounting.BankReconciliations.Match"
             }
         },
+        "/api/accounting/bank-reconciliations/{id}/reopen": {
+            "post": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Reopen`.",
+                "operationId": "bank-reconciliations.reopen",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "reason": {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "reason"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankReconciliation"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Reopen the latest closed session of its account (5.3): `reason` required; matches are kept, the frozen report\nmoves to the reopen history. 409 ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED / _NOT_LATEST / _PERIOD_CLOSED",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Reopen"
+            }
+        },
         "/api/accounting/bank-reconciliations/{id}/report": {
             "get": {
                 "description": "Requires permission: `Accounting.BankReconciliations.View`.",
@@ -16719,7 +16797,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_125",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_126",
                 "parameters": [
                     {
                         "in": "path",
@@ -17805,6 +17883,92 @@
                     "BankReconciliation"
                 ],
                 "x-permission": "Accounting.BankReconciliations.Match"
+            }
+        },
+        "/api/accounting/{tenantId}/bank-reconciliations/{id}/reopen": {
+            "post": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Reopen`.",
+                "operationId": "tenant.bank-reconciliations.reopen",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "reason": {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "reason"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankReconciliation"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Reopen the latest closed session of its account (5.3): `reason` required; matches are kept, the frozen report\nmoves to the reopen history. 409 ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED / _NOT_LATEST / _PERIOD_CLOSED",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Reopen"
             }
         },
         "/api/accounting/{tenantId}/bank-reconciliations/{id}/report": {
@@ -19812,7 +19976,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_119",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_120",
                 "parameters": [
                     {
                         "in": "path",
@@ -25767,7 +25931,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_131",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_132",
                 "parameters": [
                     {
                         "in": "path",

@@ -143,6 +143,18 @@ class BankReconciliationController extends BaseController
         return $this->successResponse(Trans::get('subledger.messages.closed'), $this->reconciliations->close($this->routeId($request, 'id')));
     }
 
+    /**
+     * Reopen the latest closed session of its account (5.3): `reason` required; matches are kept, the frozen report
+     * moves to the reopen history. 409 ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED / _NOT_LATEST / _PERIOD_CLOSED.
+     */
+    public function reopen(Request $request)
+    {
+        $id = $this->routeId($request, 'id');
+        $data = $request->validate(['reason' => 'required|string|max:1000']);
+
+        return $this->successResponse(Trans::get('subledger.messages.reopened'), $this->reconciliations->reopen($id, $data['reason']));
+    }
+
     /** Laporan Rekonsiliasi Bank (live for open sessions, frozen for closed ones). */
     #[Response(200, type: 'array{status: int, message: string, data: array{report: string, title: string, statement_balance: string, deposits_in_transit: string, outstanding_payments: string, adjusted_bank_balance: string, book_balance: string, unrecorded_credits: string, unrecorded_debits: string, adjusted_book_balance: string, difference: string, outstanding_book_lines: list<array<string, mixed>>, unmatched_statement_lines: list<array<string, mixed>>}}')]
     public function report(Request $request)

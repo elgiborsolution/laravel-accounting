@@ -728,8 +728,7 @@ class ClosingService
             JournalEntryDetail::create($line + ['journal_entry_id' => $journal->id]);
         }
 
-        $userId = auth()->id();
-        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => $userId === null ? null : (string) $userId]);
+        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => \ESolution\LaravelAccounting\Support\ActingUser::key()]);
 
         $types = $this->categories->allOrdered()->pluck('type', 'id')->map(fn ($type) => strtoupper((string) $type));
         $accounts = Account::query()->whereIn('id', array_column($lines, 'account_id'))->get()->keyBy('id');

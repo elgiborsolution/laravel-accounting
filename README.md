@@ -186,6 +186,7 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST, DELETE | `.../{id}/auto-match`, `.../{id}/matches`, DELETE `.../{id}/matches/{matchId}` | `Accounting.BankReconciliations.Match` | Match / unmatch |
 | POST | `.../{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Jurnal penyesuaian bank (through roles) |
 | POST | `.../{id}/close` | `Accounting.BankReconciliations.Close` | Close a reconciled session |
+| POST | `.../{id}/reopen` | `Accounting.BankReconciliations.Reopen` | Reopen the latest closed session (`reason` required, 5.3) |
 | GET | `fixed-asset-categories`, `fixed-asset-categories/{id}`, `fixed-assets`, `fixed-assets/{id}` (Kartu Aset), `fixed-assets/register` (Daftar Aset Tetap) | `Accounting.FixedAssets.View` | Aset tetap (5.1) |
 | POST | `fixed-asset-categories`, `fixed-assets` | `Accounting.FixedAssets.Create` | Create |
 | PUT/PATCH | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Edit` | Update |
@@ -298,6 +299,9 @@ codes.
 
 ### Lifecycle, approval and source types
 
+- Acting user (5.3): `posted_by` (and `created_by` / `closed_by` of subledger rows, audit `user_id`) is `auth()->id()`;
+  queued and system jobs set it with `Accounting::actingAs($userKey, fn () => ...)` (max 36 characters, nested calls
+  restore the outer key, outside the callback `auth()->id()` again).
 - Approval hook: bind `Contracts\JournalApprovalGate` (`allows(JournalEntry): bool`); `false` keeps new journals as
   drafts and `post` answers 409 `ACCOUNTING_JOURNAL_APPROVAL_PENDING`.
 - `source_type` `YEAR_END_CLOSING`, `MANUAL_JOURNAL`, `OPENING_BALANCE` and `LEGACY_IMPORT` are reserved for the
@@ -521,7 +525,7 @@ Domain errors render as `{"status", "message", "code", "errors": null, "data": n
 | HTTP | `code` |
 |---|---|
 | 403 | `ACCOUNTING_TENANT_REQUIRED` |
-| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE`, `ACCOUNTING_CLOSING_RUN_CONFLICT`, `ACCOUNTING_JOURNAL_GUARDED` |
+| 409 | `ACCOUNTING_PERIOD_LOCKED`, `ACCOUNTING_PERIOD_STATE`, `JOURNAL_ALREADY_REVERSED`, `JOURNAL_NOT_REVERSIBLE`, `JOURNAL_DUPLICATE_IDEMPOTENCY_KEY`, `IDEMPOTENCY_KEY_REUSED`, `JOURNAL_IMMUTABLE`, `ACCOUNTING_JOURNAL_NOT_DRAFT`, `ACCOUNTING_JOURNAL_APPROVAL_PENDING`, `ACCOUNTING_STRUCTURE_LOCKED`, `ACCOUNTING_OPENING_BALANCE_CONFLICT`, `FISCAL_YEAR_CLOSED`, `FISCAL_YEAR_NOT_CLOSABLE`, `TAX_CODE_IN_USE`, `TAX_NETTING_OUTDATED`, `TAX_LINES_REQUIRED`, `FX_REVALUATION_OUTDATED`, `BUDGET_STATUS_INVALID`, `BUDGET_VERSION_CONFLICT`, `ACCOUNTING_SUBLEDGER_STATE`, `ACCOUNTING_BANK_RECONCILIATION_NOT_CLOSED`, `ACCOUNTING_BANK_RECONCILIATION_NOT_LATEST`, `ACCOUNTING_BANK_RECONCILIATION_PERIOD_CLOSED`, `ACCOUNTING_CLOSING_RUN_CONFLICT`, `ACCOUNTING_JOURNAL_GUARDED` |
 | 422 | `JOURNAL_UNBALANCED`, `JOURNAL_INVALID_LINE`, `ACCOUNTING_INVALID_HIERARCHY`, `TAX_CODE_NOT_EFFECTIVE`, `EXCHANGE_RATE_NOT_FOUND`; validation errors keyed by field |
 | 500 | `ACCOUNTING_MISCONFIGURED` (e.g. an unmapped role) |
 | 501 | `EXPORT_LIBRARY_MISSING` (XLSX/PDF without phpoffice/phpspreadsheet or dompdf/dompdf) |
@@ -546,6 +550,7 @@ Dispatched after the transaction commits (never on rollback), namespace `ESoluti
 | `PeriodReopened` | `period`, `previousStatus`, `userId`, `tenantId` |
 | `YearClosed` | `closing`, `tenantId` |
 | `YearReopened` | `fiscalYear`, `reversal`, `tenantId` |
+| `BankReconciliationReopened` | `reconciliation`, `history`, `userId`, `tenantId` (5.3) |
 | `ClosingRunStarted`, `ClosingRunCompleted` | `run` (5.2, central) |
 | `ClosingRunItemFailed` | `item`, `error` (5.2, central) |
 
