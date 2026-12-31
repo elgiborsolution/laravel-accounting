@@ -27,6 +27,7 @@ return [
         'nothing_to_retry' => 'This closing run has no failed tenants to retry.',
         'no_run' => 'There is no closing run for period :period.',
         'tenant_not_found' => 'Tenant :tenant not found.',
+        'tenant_unavailable' => 'Tenant :tenant is unavailable: it could not be identified or its database could not be reached (:error). Check the tenant and its database connection, then retry the failed tenants.',
         'tenant_invalid' => 'A tenant key must be text of at most 64 characters.',
         'no_tenants' => 'There are no tenants to close.',
         'period_invalid' => 'Invalid period. Use YYYY-MM.',

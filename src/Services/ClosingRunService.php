@@ -15,11 +15,13 @@ use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\FiscalYearClosing;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
 use ESolution\LaravelAccounting\Support\Trans;
+use Illuminate\Database\DetectsLostConnections;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use PDOException;
 use Throwable;
 
 /**
@@ -30,6 +32,8 @@ use Throwable;
  */
 class ClosingRunService
 {
+    use DetectsLostConnections;
+
     public function __construct(protected ClosingService $closing) {}
 
     /**
@@ -203,9 +207,11 @@ class ClosingRunService
             if (! $e instanceof AccountingException && ! $e instanceof ValidationException) {
                 report($e);
             }
-            $error = $e instanceof AccountingException || $e instanceof ValidationException
-                ? $e->getMessage()
-                : Trans::persisted('closing_runs.item.unexpected', ['error' => class_basename($e)]);
+            $error = match (true) {
+                $e instanceof AccountingException || $e instanceof ValidationException => $e->getMessage(),
+                $this->tenantUnavailable($e) => Trans::persisted('closing_runs.errors.tenant_unavailable', ['tenant' => $item->tenant_key, 'error' => class_basename($e)]),
+                default => Trans::persisted('closing_runs.item.unexpected', ['error' => class_basename($e)]),
+            };
         }
 
         // Only this attempt's claim: a stale worker finishing after a retry re-claimed the item must not overwrite it.
@@ -347,6 +353,26 @@ class ClosingRunService
                 ->onQueue(config('accounting.closing_runs.queue'))
                 ->afterCommit();
         }
+    }
+
+    /**
+     * The tenant could not be entered: stancl/tenancy could not identify it or find its database, or its database
+     * connection failed (SQLSTATE 08xxx, MySQL access denied / unknown database / server gone, lost connection).
+     * The driver message stays in the log only: it can name hosts and users.
+     */
+    protected function tenantUnavailable(Throwable $e): bool
+    {
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            if (str_starts_with($current::class, 'Stancl\\Tenancy\\') && str_contains(class_basename($current), 'Tenant')) {
+                return true;
+            }
+            if ($current instanceof PDOException && ($this->causedByLostConnection($current)
+                || preg_match('/SQLSTATE\[08\w{3}\]|SQLSTATE\[HY000\] \[(1044|1045|1049|2002|2005|2006)\]/', $current->getMessage()))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function find(ClosingRun|string $run): ClosingRun

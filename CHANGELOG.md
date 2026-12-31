@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [5.2.2] - 2026-12-31
+
+### Fixed
+- Migration `2026_12_25_000012` no longer fails (pgsql, strict MySQL) or truncates (non-strict MySQL) `posted_by` /
+  `closed_by` holding values longer than 36 characters (legacy installs that stored user names): such a column is
+  left wide with a warning (log + console); rerun the migration after shortening the values to narrow it. Rerunnable,
+  prefix-safe.
+- Migration `2027_01_02_700001` refuses an existing `acc_closing_runs` / `acc_closing_run_items` table that lacks the
+  package's columns (e.g. a fork's own table) with an exception telling the operator to rename or drop it, instead of
+  skipping it silently. Compatible existing tables are still kept.
+- Closing runs: a tenant that cannot be identified (stancl/tenancy) or whose database connection fails is recorded as
+  `closing_runs.errors.tenant_unavailable` ("Tenant :tenant is unavailable: ...", en/id) instead of
+  "Unexpected error (ClassName)"; the driver message stays in the application log only.
+
 ## [5.2.1] - 2026-12-31
 
 ### Fixed
