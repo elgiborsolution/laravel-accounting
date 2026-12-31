@@ -3453,6 +3453,44 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_SUBLEDGER_STATE",
+                                                "ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Period overlaps another session of the account, or an earlier session of it was reopened and is still open."
+                    },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
                     }
@@ -17497,6 +17535,44 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_SUBLEDGER_STATE",
+                                                "ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Period overlaps another session of the account, or an earlier session of it was reopened and is still open."
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"

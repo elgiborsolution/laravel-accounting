@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format is based on
   `user_id` instead of `auth()->id()`; max 36 characters; nested calls restore the outer key. `ClosingService`
   soft-close/close/reopen month and close year called with `$userId = null`, and closing runs without
   `requested_by` (API, `accounting:close-run` without `--user`), record the `actingAs()` key (null outside it, as before).
+  `ClosingService::reopenYear()` now stamps its `$userId` (default: acting user) as `posted_by` of the reversals, and
+  `BudgetService::approve()` without `$userId` records the acting user as `approved_by`.
 - Strings `subledger.bank.reopen_*`, `subledger.messages.reopened` (id/en).
 
 ### Changed

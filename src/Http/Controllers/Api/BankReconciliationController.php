@@ -41,6 +41,7 @@ class BankReconciliationController extends BaseController
     }
 
     /** Open a session for a bank/cash account and statement period (no overlap per account). */
+    #[Response(409, 'Period overlaps another session of the account, or an earlier session of it was reopened and is still open.', type: "array{status: int, message: string, code: 'ACCOUNTING_SUBLEDGER_STATE'|'ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED', errors: null, data: null}")]
     public function store(Request $request)
     {
         $this->initializeTenantIfNeeded($request->route('tenantId'));
