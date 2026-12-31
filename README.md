@@ -169,7 +169,7 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `periods/{year}/reopen-year` | `Accounting.Periods.ReopenYear` | Reverse the year-end close |
 | (none) | posting into a soft-closed month | `Accounting.Periods.PostSoftClosed` | Adjusting entries |
 | GET | `audit-logs` | `Accounting.AuditLogs.View` | Audit trail |
-| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal}` | `Accounting.Reports.View` | Laporan keuangan SAK |
+| GET | `statements`, `statements/{financial-position,profit-or-loss,changes-in-equity,cash-flow,trial-balance,general-ledger,general-journal,category-tree}` | `Accounting.Reports.View` | Laporan keuangan SAK, saldo per kategori akun (5.4) |
 | GET | `statements/*?format=csv` | `Accounting.Reports.View` + `Accounting.Reports.Export` | CSV export |
 | GET | `reports/{general-ledger,trial-balance,profit-loss,balance-sheet,cash-flow}` | `Accounting.Reports.View` | 4.x reports (deprecated) |
 | GET | `account-roles` | `Accounting.Roles.View` | Roles, mappings, `missing_required` |
@@ -187,6 +187,7 @@ Paths are under `api/accounting/` and each one also exists under `api/accounting
 | POST | `.../{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` | Jurnal penyesuaian bank (through roles) |
 | POST | `.../{id}/close` | `Accounting.BankReconciliations.Close` | Close a reconciled session |
 | POST | `.../{id}/reopen` | `Accounting.BankReconciliations.Reopen` | Reopen the latest closed session (`reason` required, 5.3) |
+| PATCH, PUT, DELETE | PATCH `.../{id}` (statement balance), PUT / DELETE `.../{id}/statement-lines/{lineId}` | `Accounting.BankReconciliations.Update` | Correct unmatched statement lines and saldo menurut bank of an open session (5.4) |
 | GET | `fixed-asset-categories`, `fixed-asset-categories/{id}`, `fixed-assets`, `fixed-assets/{id}` (Kartu Aset), `fixed-assets/register` (Daftar Aset Tetap) | `Accounting.FixedAssets.View` | Aset tetap (5.1) |
 | POST | `fixed-asset-categories`, `fixed-assets` | `Accounting.FixedAssets.Create` | Create |
 | PUT/PATCH | `fixed-asset-categories/{id}`, `fixed-assets/{id}` | `Accounting.FixedAssets.Edit` | Update |
@@ -414,6 +415,7 @@ $s->cashFlow('2026-01-01', '2026-12-31', 'direct');   // Laporan Arus Kas (indir
 $s->trialBalance('2026-01-01', '2026-12-31');         // Neraca Saldo
 $s->generalLedger($accountId, '2026-01-01', '2026-12-31', page: 1, perPage: 100); // Buku Besar
 $s->generalJournal('2026-01-01', '2026-01-31');       // Jurnal Umum
+$s->categoryTree('2026-01-01', '2026-12-31');         // Saldo per Kategori Akun (5.4): category tree, rolled-up totals
 ```
 
 Filters `entity_id`, `branch_id`, `project_id`, `cost_center_id`; JSON, CSV, XLSX or PDF over `GET statements/*`.

@@ -522,6 +522,86 @@
                 "title": "BankReconciliation",
                 "type": "object"
             },
+            "BankStatementLine": {
+                "properties": {
+                    "account_id": {
+                        "type": "string"
+                    },
+                    "amount": {
+                        "type": "string"
+                    },
+                    "balance": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "journal_entry_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "line_date": {
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "match_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reconciliation_id": {
+                        "type": "string"
+                    },
+                    "reference": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "updated_at": {
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "reconciliation_id",
+                    "account_id",
+                    "line_date",
+                    "description",
+                    "reference",
+                    "amount",
+                    "balance",
+                    "match_id",
+                    "journal_entry_id",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "BankStatementLine",
+                "type": "object"
+            },
             "Budget": {
                 "properties": {
                     "approved_at": {
@@ -3560,6 +3640,136 @@
                     "BankReconciliation"
                 ],
                 "x-permission": "Accounting.BankReconciliations.View"
+            },
+            "patch": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "bank-reconciliations.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "statement_closing_balance": {
+                                        "type": "number"
+                                    },
+                                    "statement_opening_balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankReconciliation"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "const": "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change saldo menurut bank of an open session (5.4): statement_closing_balance and/or statement_opening_balance (null clears it)",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
             }
         },
         "/api/accounting/bank-reconciliations/{id}/adjustments": {
@@ -4433,6 +4643,287 @@
                     "BankReconciliation"
                 ],
                 "x-permission": "Accounting.BankReconciliations.Create"
+            }
+        },
+        "/api/accounting/bank-reconciliations/{id}/statement-lines/{lineId}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "bank-reconciliations.lines.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "lineId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_MATCHED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
+                    }
+                },
+                "summary": "Delete an unmatched statement line of an open session (5.4)",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "bank-reconciliations.lines.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "lineId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "maxLength": 500,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankStatementLine"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_MATCHED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference, balance",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
             }
         },
         "/api/accounting/budgets": {
@@ -13197,6 +13688,180 @@
                 "x-permission": "Accounting.Reports.View"
             }
         },
+        "/api/accounting/statements/category-tree": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "statements.category-tree",
+                "parameters": [
+                    {
+                        "in": "query",
+                        "name": "include_zero",
+                        "schema": {
+                            "default": false,
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "sections": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "categories": {
+                                                                "items": {
+                                                                    "additionalProperties": {},
+                                                                    "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                            },
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            },
+                                                            "total": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "type",
+                                                            "label",
+                                                            "total",
+                                                            "categories"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks",
+                                                "sections"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Validation error, or a dimension filter on a column the journal schema does not have."
+                    }
+                },
+                "summary": "Saldo per Kategori Akun (5.4): SAK sections -> account categories -> subcategories -> accounts with rolled-up totals.\nBalance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start)",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
         "/api/accounting/statements/changes-in-equity": {
             "get": {
                 "description": "Requires permission: `Accounting.Reports.View`.",
@@ -16946,7 +17611,7 @@
         "/api/accounting/{tenantId}/accounts/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Accounts.Edit`.",
-                "operationId": "eSolution.laravelAccounting.account.toggleStatus_126",
+                "operationId": "eSolution.laravelAccounting.account.toggleStatus_130",
                 "parameters": [
                     {
                         "in": "path",
@@ -17651,6 +18316,144 @@
                     "BankReconciliation"
                 ],
                 "x-permission": "Accounting.BankReconciliations.View"
+            },
+            "patch": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "tenant.bank-reconciliations.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "statement_closing_balance": {
+                                        "type": "number"
+                                    },
+                                    "statement_opening_balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankReconciliation"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "const": "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Change saldo menurut bank of an open session (5.4): statement_closing_balance and/or statement_opening_balance (null clears it)",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
             }
         },
         "/api/accounting/{tenantId}/bank-reconciliations/{id}/adjustments": {
@@ -18588,6 +19391,303 @@
                     "BankReconciliation"
                 ],
                 "x-permission": "Accounting.BankReconciliations.Create"
+            }
+        },
+        "/api/accounting/{tenantId}/bank-reconciliations/{id}/statement-lines/{lineId}": {
+            "delete": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "tenant.bank-reconciliations.lines.destroy",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "lineId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_MATCHED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
+                    }
+                },
+                "summary": "Delete an unmatched statement line of an open session (5.4)",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
+            },
+            "put": {
+                "description": "Requires permission: `Accounting.BankReconciliations.Update`.",
+                "operationId": "tenant.bank-reconciliations.lines.update",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "path",
+                        "name": "lineId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "amount": {
+                                        "type": "number"
+                                    },
+                                    "balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
+                                    },
+                                    "date": {
+                                        "format": "date",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "maxLength": 500,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "reference": {
+                                        "maxLength": 100,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BankStatementLine"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "const": 200,
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "code": {
+                                            "enum": [
+                                                "ACCOUNTING_BANK_RECONCILIATION_CLOSED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_MATCHED",
+                                                "ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED"
+                                            ],
+                                            "type": "string"
+                                        },
+                                        "data": {
+                                            "type": "null"
+                                        },
+                                        "errors": {
+                                            "type": "null"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "code",
+                                        "errors",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                },
+                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference, balance",
+                "tags": [
+                    "BankReconciliation"
+                ],
+                "x-permission": "Accounting.BankReconciliations.Update"
             }
         },
         "/api/accounting/{tenantId}/budgets": {
@@ -20274,7 +21374,7 @@
         "/api/accounting/{tenantId}/categories/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Categories.Edit`.",
-                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_120",
+                "operationId": "eSolution.laravelAccounting.accountCategory.toggleStatus_124",
                 "parameters": [
                     {
                         "in": "path",
@@ -26229,7 +27329,7 @@
         "/api/accounting/{tenantId}/services/{id}/toggle-status": {
             "patch": {
                 "description": "Requires permission: `Accounting.Services.Edit`.",
-                "operationId": "eSolution.laravelAccounting.service.toggleStatus_132",
+                "operationId": "eSolution.laravelAccounting.service.toggleStatus_136",
                 "parameters": [
                     {
                         "in": "path",
@@ -26892,6 +27992,180 @@
                     }
                 },
                 "summary": "Laporan Arus Kas, indirect (default) or direct method, classified from account cash-flow tags",
+                "tags": [
+                    "Statement"
+                ],
+                "x-permission": "Accounting.Reports.View"
+            }
+        },
+        "/api/accounting/{tenantId}/statements/category-tree": {
+            "get": {
+                "description": "Requires permission: `Accounting.Reports.View`.",
+                "operationId": "tenant.statements.category-tree",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "tenantId",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "checks": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "columns": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                },
+                                                "rows": {
+                                                    "items": {
+                                                        "additionalProperties": {},
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "sections": {
+                                                    "items": {
+                                                        "properties": {
+                                                            "categories": {
+                                                                "items": {
+                                                                    "additionalProperties": {},
+                                                                    "type": "object"
+                                                                },
+                                                                "type": "array"
+                                                            },
+                                                            "key": {
+                                                                "type": "string"
+                                                            },
+                                                            "label": {
+                                                                "type": "string"
+                                                            },
+                                                            "total": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "key",
+                                                            "type",
+                                                            "label",
+                                                            "total",
+                                                            "categories"
+                                                        ],
+                                                        "type": "object"
+                                                    },
+                                                    "type": "array"
+                                                },
+                                                "statement": {
+                                                    "type": "string"
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "totals": {
+                                                    "additionalProperties": {},
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "required": [
+                                                "statement",
+                                                "title",
+                                                "columns",
+                                                "rows",
+                                                "totals",
+                                                "checks",
+                                                "sections"
+                                            ],
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "status": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "status",
+                                        "message",
+                                        "data"
+                                    ],
+                                    "type": "object"
+                                }
+                            },
+                            "text/csv; charset=UTF-8": {
+                                "schema": {
+                                    "format": "binary",
+                                    "type": "string"
+                                }
+                            },
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "",
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "schema": {
+                                    "enum": [
+                                        "chunked"
+                                    ],
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Validation error, or a dimension filter on a column the journal schema does not have."
+                    }
+                },
+                "summary": "Saldo per Kategori Akun (5.4): SAK sections -> account categories -> subcategories -> accounts with rolled-up totals.\nBalance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start)",
                 "tags": [
                     "Statement"
                 ],

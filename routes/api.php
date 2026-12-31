@@ -127,6 +127,7 @@ $defineRoutes = function (bool $tenant) use ($can) {
         Route::get('trial-balance', [StatementController::class, 'trialBalance'])->name($name('statements.trial-balance'));
         Route::get('general-ledger', [StatementController::class, 'generalLedger'])->name($name('statements.general-ledger'));
         Route::get('general-journal', [StatementController::class, 'generalJournal'])->name($name('statements.general-journal'));
+        Route::get('category-tree', [StatementController::class, 'categoryTree'])->name($name('statements.category-tree')); // 5.4
     });
 
     // Account roles (Pemetaan Akun)
@@ -162,6 +163,9 @@ $defineRoutes = function (bool $tenant) use ($can) {
     Route::post($prefix.'bank-reconciliations', [BankReconciliationController::class, 'store'])->name($name('bank-reconciliations.store'))->middleware($can('bank_reconciliations.create'));
     Route::get($prefix.'bank-reconciliations/{id}', [BankReconciliationController::class, 'show'])->name($name('bank-reconciliations.show'))->middleware($can('bank_reconciliations.view'));
     Route::get($prefix.'bank-reconciliations/{id}/report', [BankReconciliationController::class, 'report'])->name($name('bank-reconciliations.report'))->middleware($can('bank_reconciliations.view'));
+    Route::patch($prefix.'bank-reconciliations/{id}', [BankReconciliationController::class, 'update'])->name($name('bank-reconciliations.update'))->middleware($can('bank_reconciliations.update')); // 5.4
+    Route::put($prefix.'bank-reconciliations/{id}/statement-lines/{lineId}', [BankReconciliationController::class, 'updateLine'])->name($name('bank-reconciliations.lines.update'))->middleware($can('bank_reconciliations.update')); // 5.4
+    Route::delete($prefix.'bank-reconciliations/{id}/statement-lines/{lineId}', [BankReconciliationController::class, 'deleteLine'])->name($name('bank-reconciliations.lines.destroy'))->middleware($can('bank_reconciliations.update')); // 5.4
     Route::post($prefix.'bank-reconciliations/{id}/statement-lines', [BankReconciliationController::class, 'import'])->name($name('bank-reconciliations.import'))->middleware($can('bank_reconciliations.create'));
     Route::post($prefix.'bank-reconciliations/{id}/auto-match', [BankReconciliationController::class, 'autoMatch'])->name($name('bank-reconciliations.auto-match'))->middleware($can('bank_reconciliations.match'));
     Route::post($prefix.'bank-reconciliations/{id}/matches', [BankReconciliationController::class, 'match'])->name($name('bank-reconciliations.match'))->middleware($can('bank_reconciliations.match'));

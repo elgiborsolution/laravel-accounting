@@ -16,7 +16,7 @@ php artisan accounting:export profit-or-loss --format=pdf --param=start_date=202
 - `format=xlsx|pdf` memakai parameter yang sama dengan JSON/CSV; izin sama dengan CSV (`Accounting.Reports.Export` /
   `Accounting.TaxReports.Export`). Perintah `accounting:export {report}` memanggil controller yang sama (laporan:
   `financial-position`, `profit-or-loss`, `changes-in-equity`, `cash-flow`, `trial-balance`, `general-ledger`,
-  `general-journal`, `ppn-masa`, `pph-masa`, `bupot`, `fiscal-reconciliation`, `calendar`; `--format=xlsx|pdf|csv`).
+  `general-journal`, `category-tree` (5.4), `ppn-masa`, `pph-masa`, `bupot`, `fiscal-reconciliation`, `calendar`; `--format=xlsx|pdf|csv`).
 - **Pustaka opsional** (`suggest` di composer.json): `composer require phpoffice/phpspreadsheet` (XLSX) dan
   `composer require dompdf/dompdf` (PDF). Tanpa pustaka: 501 `EXPORT_LIBRARY_MISSING` dengan pesan terlokalisasi
   berisi perintah pemasangannya.

@@ -1,5 +1,24 @@
 # Upgrade guide
 
+## From 5.3 to 5.4
+
+No breaking change to the PHP API or the routes. Steps:
+
+1. `composer require elgibor-solution/laravel-accounting:^5.4`.
+2. `php artisan migrate` and, per tenant, `tenants:migrate` / `--tenant=`: nullable
+   `acc_bank_statement_lines.original_hash` (rerun-safe, prefix-safe). Until a tenant is migrated, statement line
+   corrections work but do not keep the original import hash (re-importing the original row would add it again).
+3. `php artisan accounting:install` (rerunnable) syncs `Accounting.BankReconciliations.Update`. A published
+   `config/accounting.php` replaces the `permissions` block as a whole: add `'update' =>
+   'Accounting.BankReconciliations.Update'` under `permissions.bank_reconciliations` or the new statement line /
+   balance routes deny (fail closed). `GET statements/category-tree` uses the existing `Accounting.Reports.View`
+   (+ `Accounting.Reports.Export` for csv/xlsx/pdf).
+
+Behaviour notes:
+- New only: existing reconciliation calls, statement shapes and refusals are unchanged. From toko-bengkel: editing
+  or deleting a `reconciliation_bank_statements` row of a draft session -> `updateLine()` / `deleteLine()` (unmatch
+  first); its `end_external_balance` -> `updateStatementBalance()`; category balance screens -> `categoryTree()`.
+
 ## From 5.2 to 5.3
 
 No breaking change to the PHP API or the routes. Steps:

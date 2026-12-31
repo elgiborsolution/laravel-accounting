@@ -11,6 +11,7 @@ return [
         'trial_balance' => 'Neraca Saldo',
         'general_ledger' => 'Buku Besar',
         'general_journal' => 'Jurnal Umum',
+        'category_tree' => 'Saldo per Kategori Akun',
     ],
     'columns' => [
         'current' => 'Periode Berjalan',
@@ -38,6 +39,7 @@ return [
         'key' => 'Kunci Baris',
         'level' => 'Tingkat',
         'account_id' => 'ID Akun',
+        'category_id' => 'ID Kategori',
         'is_header' => 'Akun Induk',
         'journal_entry_id' => 'ID Jurnal',
         'source_type' => 'Sumber',
@@ -45,6 +47,19 @@ return [
         'line' => 'Baris',
         'amounts' => '',
         'total' => 'Jumlah',
+    ],
+    'category_tree' => [
+        'aset' => 'ASET',
+        'liabilitas' => 'LIABILITAS',
+        'ekuitas' => 'EKUITAS',
+        'pendapatan' => 'PENDAPATAN',
+        'beban' => 'BEBAN',
+        'total_aset' => 'JUMLAH ASET',
+        'total_liabilitas' => 'JUMLAH LIABILITAS',
+        'total_ekuitas' => 'JUMLAH EKUITAS',
+        'total_pendapatan' => 'JUMLAH PENDAPATAN',
+        'total_beban' => 'JUMLAH BEBAN',
+        'laba_periode_berjalan' => 'Laba (Rugi) Periode Berjalan',
     ],
     'financial_position' => [
         'aset' => 'ASET',
@@ -188,6 +203,7 @@ return [
     // Koperasi (SAK EP/ETAP for cooperatives): the year's result is Sisa Hasil Usaha.
     'koperasi' => [
         'laba_tahun_berjalan' => 'Sisa Hasil Usaha Tahun Berjalan',
+        'laba_periode_berjalan' => 'Sisa Hasil Usaha Periode Berjalan',
     ],
     'general_ledger' => [
         'saldo_awal' => 'Saldo Awal',

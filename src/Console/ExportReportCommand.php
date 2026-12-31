@@ -27,6 +27,7 @@ class ExportReportCommand extends Command
         'trial-balance' => [StatementController::class, 'trialBalance'],
         'general-ledger' => [StatementController::class, 'generalLedger'],
         'general-journal' => [StatementController::class, 'generalJournal'],
+        'category-tree' => [StatementController::class, 'categoryTree'],
         'ppn-masa' => [TaxReportController::class, 'ppnMasa'],
         'pph-masa' => [TaxReportController::class, 'pphMasa'],
         'bupot' => [TaxReportController::class, 'bupotRegister'],
@@ -35,7 +36,7 @@ class ExportReportCommand extends Command
     ];
 
     protected $signature = 'accounting:export
-        {report : financial-position | profit-or-loss | changes-in-equity | cash-flow | trial-balance | general-ledger | general-journal | ppn-masa | pph-masa | bupot | fiscal-reconciliation | calendar}
+        {report : financial-position | profit-or-loss | changes-in-equity | cash-flow | trial-balance | general-ledger | general-journal | category-tree | ppn-masa | pph-masa | bupot | fiscal-reconciliation | calendar}
         {--format=xlsx : xlsx | pdf | csv}
         {--param=* : Endpoint parameter as key=value, e.g. --param=as_of=2026-12-31 --param=entity_id=PT1}
         {--output= : File to write (default <report>-<timestamp>.<format> in the current directory)}
