@@ -42,6 +42,9 @@ return [
         'adjusted' => 'Bank adjusting journal posted.',
         'closed' => 'Bank reconciliation closed.',
         'reopened' => 'Bank reconciliation reopened.',
+        'line_updated' => 'Statement line updated.',
+        'line_deleted' => 'Statement line deleted.',
+        'balance_updated' => 'Statement balance updated.',
     ],
     'errors' => [
         'state' => 'The subledger state does not allow this action.',
@@ -105,6 +108,11 @@ return [
         ],
         'difference_not_zero' => 'The reconciliation does not balance (difference :difference); it cannot be closed.',
         'closed' => 'The reconciliation session is closed.',
+        'line_date_invalid' => 'The date must be YYYY-MM-DD inside the statement period.',
+        'line_amount_zero' => 'The amount must not be zero: a statement line without a movement has nothing to reconcile.',
+        'line_text_too_long' => 'At most :max characters.',
+        'line_matched' => 'This statement line is matched: remove the match first.',
+        'line_adjusted' => 'This statement line has an adjusting journal: reverse that journal instead of changing the line.',
         'line_outside_period' => 'Row :line: date :date is outside the statement period.',
         'report' => [
             'statement_balance' => 'Balance per bank',

@@ -6,6 +6,7 @@ use ESolution\LaravelAccounting\Enums\AccountType;
 use ESolution\LaravelAccounting\Enums\CashFlowTag;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AccountCategory;
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use ESolution\LaravelAccounting\Support\Coa\CoaTemplate;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
@@ -383,6 +384,114 @@ class StatementService
                     && Money::cmp($sums['opening_debit'], $sums['opening_credit']) === 0,
             ],
         ];
+    }
+
+    // ------------------------------------------------------------------ Saldo per Kategori Akun (5.4)
+
+    /** category type => [section key, sign (debit-positive 1 / credit-positive -1), source] */
+    public const CATEGORY_SECTIONS = [
+        'ASSET' => ['aset', 1, 'balances'],
+        'LIABILITY' => ['liabilitas', -1, 'balances'],
+        'EQUITY' => ['ekuitas', -1, 'balances'],
+        'REVENUE' => ['pendapatan', -1, 'movements'],
+        'EXPENSE' => ['beban', 1, 'movements'],
+    ];
+
+    /**
+     * Account-category balance tree (5.4): SAK sections -> categories -> subcategories -> accounts, every category with
+     * its rolled-up total (`sections`), plus the flattened statement `rows` (exports). aset/liabilitas/ekuitas are
+     * balances at the end of $end (ekuitas adds the unclosed earnings, as the Laporan Posisi Keuangan); pendapatan/beban
+     * are movements in [$start, $end] without year-end closing journals, as the Laporan Laba Rugi ($start default:
+     * fiscal year start). Same source (totals(): daily balances or posted + reversed lines) and filters as the
+     * statements. Sections follow the category type; amounts are signed to the section's normal side. Zero accounts
+     * and empty categories are left out unless $includeZero.
+     */
+    public function categoryTree(string|Carbon|null $start, string|Carbon $end, array $filters = [], bool $includeZero = false): array
+    {
+        $end = Carbon::parse($end)->startOfDay();
+        $start = $start ? Carbon::parse($start)->startOfDay() : $this->fiscalYearStart($end);
+        $position = $this->positionColumn($end, $filters);
+        $sources = ['balances' => $position['balances'], 'movements' => $this->totals($start, $end, $filters, true)];
+        $accounts = $this->accounts()->groupBy(fn (Account $a) => (string) $a->category_id);
+        $categories = AccountCategory::query()->orderBy('sequence_no')->orderBy('category_code')->get();
+        $byParent = $categories->groupBy(fn (AccountCategory $c) => (string) $c->parent_id);
+        $rows = [];
+
+        // Returns the node or null (pruned); appends its rows (category, subcategories, accounts) to $rows.
+        $node = function (AccountCategory $category, int $level, int $sign, array $source) use (&$node, &$rows, $byParent, $accounts, $includeZero): ?array {
+            $at = count($rows);
+            $rows[] = null; // placeholder keeps the category before its children
+            $children = [];
+            $lines = [];
+            $total = Money::of(0);
+            foreach ($byParent->get((string) $category->id, collect()) as $child) {
+                if (($built = $node($child, $level + 1, $sign, $source)) !== null) {
+                    $children[] = $built;
+                    $total = Money::add($total, $built['total']);
+                }
+            }
+            foreach ($accounts->get((string) $category->id, collect()) as $account) {
+                $balance = $this->signed($source[(string) $account->id] ?? '0', $sign);
+                if (! $includeZero && Money::isZero($balance)) {
+                    continue;
+                }
+                $lines[] = ['account_id' => (string) $account->id, 'code' => $account->code, 'name' => $account->name, 'is_header' => ! $account->is_postable, 'balance' => $balance];
+                $rows[] = ['type' => 'account', 'account_id' => (string) $account->id, 'code' => $account->code, 'label' => $account->name, 'level' => $level + 1, 'amounts' => ['current' => $balance]];
+                $total = Money::add($total, $balance);
+            }
+            if (! $includeZero && $children === [] && $lines === []) {
+                array_splice($rows, $at);
+
+                return null;
+            }
+            $rows[$at] = ['type' => 'category', 'category_id' => (string) $category->id, 'code' => $category->category_code, 'label' => $category->category_name, 'level' => $level, 'amounts' => ['current' => $total]];
+
+            return ['category_id' => (string) $category->id, 'code' => $category->category_code, 'name' => $category->category_name,
+                'level' => $level, 'total' => $total, 'children' => $children, 'accounts' => $lines];
+        };
+
+        $sections = [];
+        $totals = [];
+        foreach (self::CATEGORY_SECTIONS as $type => [$key, $sign, $source]) {
+            $rows[] = $this->heading($key, $this->label("category_tree.{$key}"));
+            $nodes = [];
+            $total = Money::of(0);
+            foreach ($byParent->get('', collect())->filter(fn (AccountCategory $c) => strtoupper((string) $c->type) === $type) as $root) {
+                if (($built = $node($root, 1, $sign, $sources[$source])) !== null) {
+                    $nodes[] = $built;
+                    $total = Money::add($total, $built['total']);
+                }
+            }
+            $section = ['key' => $key, 'type' => $type, 'label' => $this->label("category_tree.{$key}"), 'categories' => $nodes];
+            if ($key === 'ekuitas') {
+                $section['earnings'] = [];
+                foreach (['saldo_laba_belum_ditutup' => 'prior_earnings', 'laba_tahun_berjalan' => 'current_earnings'] as $earningsKey => $field) {
+                    if ($includeZero || ! Money::isZero($position[$field])) {
+                        $section['earnings'][] = ['key' => $earningsKey, 'label' => $this->label("financial_position.{$earningsKey}"), 'balance' => $position[$field]];
+                        $rows[] = ['type' => 'account', 'key' => $earningsKey, 'label' => $this->label("financial_position.{$earningsKey}"), 'level' => 1, 'amounts' => ['current' => $position[$field]]];
+                    }
+                    $total = Money::add($total, $position[$field]);
+                }
+            }
+            $sections[] = $section + ['total' => $total];
+            $totals["total_{$key}"] = ['current' => $total];
+            $rows[] = $this->total("total_{$key}", $this->label("category_tree.total_{$key}"), ['current' => $total]);
+            if ($key === 'ekuitas') {
+                $totals['total_liabilitas_dan_ekuitas'] = ['current' => Money::add($totals['total_liabilitas']['current'], $total)];
+                $rows[] = $this->total('total_liabilitas_dan_ekuitas', $this->label('financial_position.total_liabilitas_dan_ekuitas'), $totals['total_liabilitas_dan_ekuitas']);
+            }
+        }
+        $totals['laba_tahun_berjalan'] = ['current' => Money::sub($totals['total_pendapatan']['current'], $totals['total_beban']['current'])];
+        $rows[] = ['type' => 'subtotal', 'key' => 'laba_tahun_berjalan', 'label' => $this->label('category_tree.laba_tahun_berjalan'), 'level' => 0, 'amounts' => $totals['laba_tahun_berjalan']];
+
+        $statement = $this->statement('category_tree', null, [
+            'current' => ['label' => $this->label('columns.current'), 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()],
+        ], $filters, $rows, $totals, [
+            'is_balanced' => ['current' => Money::cmp($totals['total_aset']['current'], $totals['total_liabilitas_dan_ekuitas']['current']) === 0],
+        ]);
+        $statement['sections'] = $sections;
+
+        return $statement;
     }
 
     // ------------------------------------------------------------------ Buku Besar

@@ -146,6 +146,36 @@ If the history table is not migrated in the tenant the reopen is refused (409 `A
 than losing the frozen report. Posted journals are not touched, so `JournalGuard`s, the doctor and combined reports
 are unaffected.
 
+### Correcting statement lines and the statement balance (5.4)
+
+```php
+$rec->updateLine($session->id, $lineId, ['date' => '2026-01-08', 'amount' => '-5000', 'description' => 'Biaya admin', 'reference' => 'ADM']);
+$rec->deleteLine($session->id, $lineId);
+$rec->updateStatementBalance($session->id, ['statement_closing_balance' => '11334000.00']); // and/or statement_opening_balance (null clears)
+```
+
+For a mistyped manual import, a wrong file row or a corrected saldo menurut bank while the session is **open**
+(including a reopened one). `updateLine()` takes any of `date` (Y-m-d inside the period), `description` (max 500),
+`amount` (signed, non-zero) and `reference` (max 100); empty text becomes null; `balance` (running balance) is kept.
+The dedupe hash is recomputed as if the corrected row had been imported (the next free occurrence number), so
+re-importing the corrected row is caught as a duplicate and a correction into a copy of another line keeps both.
+
+Refused (409, `BankStatementLineException`, a `SubledgerStateException`; nothing written):
+
+| `code` | When |
+|---|---|
+| `ACCOUNTING_BANK_RECONCILIATION_CLOSED` | the session is closed (reopen it first); also for `updateStatementBalance()` |
+| `ACCOUNTING_BANK_STATEMENT_LINE_MATCHED` | the line is matched: `unmatch()` first |
+| `ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED` | the line has an adjusting journal (even after unmatching it): the posted journal points at the line; reverse the journal instead |
+
+**Zero amounts stay refused** (422 `amount`), as on import: a statement line without a movement changes neither
+saldo menurut bank nor the books and has nothing to match, so it would only sit in the unmatched list. Banks'
+zero-value information rows (balance notices) are dropped at import for the same reason.
+
+Audit: corrections and deletions write `acc_audit_logs` (`updated` with the changed fields before/after, `deleted`
+with the row), `user_id` = `Accounting::actingAs()` key or `auth()->id()`; statement lines are not otherwise audited
+(imports would write a row per line). The session balance change is audited by the session model.
+
 ## HTTP
 
 | Method | Path | Permission |
@@ -156,6 +186,8 @@ are unaffected.
 | POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` |
 | POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` |
 | POST | `bank-reconciliations/{id}/reopen` (`reason` required, max 1000) | `Accounting.BankReconciliations.Reopen` (5.3) |
+| PATCH | `bank-reconciliations/{id}` (`statement_closing_balance`, `statement_opening_balance`) | `Accounting.BankReconciliations.Update` (5.4) |
+| PUT / DELETE | `bank-reconciliations/{id}/statement-lines/{lineId}` (PUT: any of `date`, `amount`, `description`, `reference`) | `Accounting.BankReconciliations.Update` (5.4) |
 
 ## Migrating toko-bengkel off its reconciliation columns
 
@@ -174,6 +206,7 @@ so those columns can no longer be written on posted lines; 5.1 keeps the same fa
 | `acc_journal_entry_details.is_reconciled` | the line exists in `acc_bank_match_lines` |
 | `.is_locked` | its match belongs to a `closed` session |
 | reopening a completed session | `reopen($sessionId, $reason)` (5.3): latest closed session of the account only, history in `acc_bank_reconciliation_reopen_histories` |
+| editing / deleting a statement row, changing `end_external_balance` of a draft session | `updateLine()` / `deleteLine()` (unmatched lines) and `updateStatementBalance()` (5.4), open sessions only |
 | `.reconciliation_session_id` / `.reconciliation_match_group_id` | `acc_bank_match_lines.reconciliation_id` / `.match_id` |
 | `.reconciliation_category` / `.reconciliation_notes`, statement `category` / `contra_account_id` | adjustment `type` (config `adjustments`, add the shop's categories with their roles) and the adjusting journal; free-text notes stay in an app table keyed by `match_id` |
 | kas sessions with `cash_denominations` | the kas account is reconcilable (role `kas`); the physical count stays app-side, entered as the session's `statement_closing_balance` |

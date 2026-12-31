@@ -265,4 +265,66 @@ class StatementsTest extends TestCase
         $pl = app(StatementService::class)->profitOrLoss('2026-01-01', '2026-01-31');
         $this->assertSame('30001.00', $this->row($pl, '4101')['amounts']['current']);
     }
+
+    /** 5.4: every category total is its subcategories plus its accounts. */
+    private function assertRolledUp(array $nodes): void
+    {
+        foreach ($nodes as $node) {
+            $this->assertRolledUp($node['children']);
+            $sum = \ESolution\LaravelAccounting\Support\Money::sum([...array_column($node['children'], 'total'), ...array_column($node['accounts'], 'balance')]);
+            $this->assertSame($sum, $node['total'], $node['code']);
+        }
+    }
+
+    public function test_category_tree_totals_equal_the_statements(): void
+    {
+        $statements = app(StatementService::class);
+        $journal = app(JournalService::class);
+        $wrong = $journal->journalManual(['trx_date' => '2026-03-15', 'details' => [
+            ['account_id' => $this->id('110103'), 'type' => 'D', 'amount' => 777], ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => 777]]]);
+        $journal->reverse($wrong->id, 'salah input'); // reversed original + reversal net to zero, as in the statements
+        $journal->journalManual(['trx_date' => '2026-08-10', 'branch_id' => 'JKT', 'details' => [
+            ['account_id' => $this->id('110103'), 'type' => 'D', 'amount' => 700], ['account_id' => $this->id('4101'), 'type' => 'K', 'amount' => 700]]]);
+
+        foreach ([['2026-01-01', '2026-12-31', []], [null, '2026-03-31', []], ['2026-01-01', '2026-12-31', ['branch_id' => 'JKT']], ['2025-01-01', '2025-12-31', []]] as [$start, $end, $filters]) {
+            $tree = $statements->categoryTree($start, $end, $filters);
+            $position = $statements->financialPosition($end, null, $filters);
+            $pl = $statements->profitOrLoss($start ?? substr($end, 0, 4).'-01-01', $end, filters: $filters);
+            foreach (['total_aset', 'total_liabilitas', 'total_ekuitas', 'total_liabilitas_dan_ekuitas'] as $key) {
+                $this->assertSame($position['totals'][$key]['current'], $tree['totals'][$key]['current'], "{$key} {$end}");
+            }
+            $this->assertSame($pl['totals']['laba_tahun_berjalan']['current'], $tree['totals']['laba_tahun_berjalan']['current'], "laba {$end}");
+            $this->assertTrue($tree['checks']['is_balanced']['current']);
+            $this->assertSame(array_column($tree['sections'], 'total'), array_map(fn ($k) => $tree['totals']["total_{$k}"]['current'], array_column($tree['sections'], 'key')));
+            foreach ($tree['sections'] as $section) {
+                $this->assertRolledUp($section['categories']);
+            }
+            $this->assertSame($filters, $tree['filters']);
+        }
+
+        $tree = $statements->categoryTree('2026-01-01', '2026-12-31');
+        $this->assertSame(['aset', 'liabilitas', 'ekuitas', 'pendapatan', 'beban'], array_column($tree['sections'], 'key'));
+        $this->assertSame(['ASET', 'Saldo per Kategori Akun'], [$tree['sections'][0]['label'], $tree['title']]);
+        $this->assertSame('30700.00', $this->row($tree, '4101')['amounts']['current']); // credit sale + JKT sale; the reversed 777 nets out
+        $this->assertSame('2026-01-01', $statements->categoryTree(null, '2026-12-31')['columns']['current']['start_date']);
+        // Zero accounts and empty categories are left out unless include_zero.
+        $this->assertGreaterThan(count($tree['rows']), count($statements->categoryTree('2026-01-01', '2026-12-31', [], true)['rows']));
+    }
+
+    public function test_category_tree_reads_the_daily_balance_table_and_http_exports(): void
+    {
+        $this->getJson('/api/accounting/statements/category-tree?end_date=2026-12-31')->assertOk()
+            ->assertJsonPath('data.statement', 'category_tree')->assertJsonPath('data.sections.0.key', 'aset')
+            ->assertJsonPath('data.checks.is_balanced.current', true);
+        $this->getJson('/api/accounting/statements/category-tree?start_date=2027-01-01&end_date=2026-12-31')->assertStatus(422)->assertJsonValidationErrors('start_date');
+
+        $csv = $this->get('/api/accounting/statements/category-tree?start_date=2026-01-01&end_date=2026-12-31&format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Periode Berjalan', strtok($csv, "\n"));
+        $this->assertStringContainsString('JUMLAH ASET', $csv);
+
+        // Last: tampering unbalances the ledger. The tree reads the daily table like the statements.
+        \Illuminate\Support\Facades\DB::table('acc_daily_balances')->where('account_id', $this->id('4101'))
+            ->where('balance_date', '2026-01-10')->update(['credit' => 30001]);
+        $this->assertSame('30001.00', $this->row(app(StatementService::class)->categoryTree('2026-01-01', '2026-01-31'), '4101')['amounts']['current']);
+    }
 }

@@ -6,8 +6,10 @@ use ESolution\LaravelAccounting\Contracts\ReconcilableAccountPolicy;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\BankReconciliationReopened;
 use ESolution\LaravelAccounting\Exceptions\BankReconciliationReopenException;
+use ESolution\LaravelAccounting\Exceptions\BankStatementLineException;
 use ESolution\LaravelAccounting\Exceptions\SubledgerStateException;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -341,6 +343,109 @@ class BankReconciliationService
     }
 
     /**
+     * Correct an unmatched statement line of an open session (5.4): any of date (Y-m-d, inside the period), description
+     * (max 500), amount (signed, non-zero) and reference (max 100). The dedupe hash is recomputed as if the corrected
+     * line were imported (next free occurrence number), so re-importing the corrected row is caught as a duplicate.
+     * 409 BankStatementLineException: session closed, line matched (unmatch first) or adjusted. Audited (who/when).
+     */
+    public function updateLine(string $reconciliationId, string $lineId, array $data): BankStatementLine
+    {
+        return $this->transaction(function () use ($reconciliationId, $lineId, $data) {
+            [$session, $line] = $this->editableLine($reconciliationId, $lineId);
+            $row = [
+                'date' => $line->line_date->toDateString(),
+                'description' => $line->description,
+                'reference' => $line->reference,
+                'amount' => Money::of($line->getRawOriginal('amount')),
+                'balance' => $line->getRawOriginal('balance') === null ? null : Money::of($line->getRawOriginal('balance')),
+            ];
+            $errors = [];
+            if (array_key_exists('date', $data)) {
+                $row['date'] = (string) Csv::date($this->scalar($data['date']));
+                if ($row['date'] < $session->period_start->toDateString() || $row['date'] > $session->period_end->toDateString()) {
+                    $errors['date'][] = Trans::get('subledger.bank.line_date_invalid');
+                }
+            }
+            if (array_key_exists('amount', $data)) {
+                $row['amount'] = $this->money($data['amount'], 'amount', $errors);
+                if (! isset($errors['amount']) && Money::isZero($row['amount'])) {
+                    $errors['amount'][] = Trans::get('subledger.bank.line_amount_zero');
+                }
+            }
+            foreach (['description' => 500, 'reference' => 100] as $field => $max) {
+                if (array_key_exists($field, $data)) {
+                    $value = $data[$field] === null ? null : $this->scalar($data[$field]);
+                    $value = $value === null || trim($value) === '' ? null : trim($value);
+                    if ($value !== null && mb_strlen($value) > $max) {
+                        $errors[$field][] = Trans::get('subledger.bank.line_text_too_long', ['max' => $max]);
+                    }
+                    $row[$field] = $value;
+                }
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            $tuple = $this->hashTuple($session->account_id, $row);
+            for ($occurrence = 1; ; $occurrence++) {
+                $hash = hash('sha256', json_encode([...$tuple, $occurrence]));
+                if (! BankStatementLine::query()->where('account_id', $session->account_id)->where('line_hash', $hash)->whereKeyNot($line->id)->exists()) {
+                    break;
+                }
+            }
+
+            $before = $line->getRawOriginal();
+            $line->update(['line_date' => $row['date'], 'description' => $row['description'], 'reference' => $row['reference'], 'amount' => $row['amount'], 'line_hash' => $hash]);
+            // Statement lines are not Audited (imports would write one row per line): corrections are logged here.
+            $after = array_diff_key($line->getChanges(), ['updated_at' => true]);
+            if ($after !== []) {
+                AuditLog::record($line, 'updated', array_intersect_key($before, $after), $after);
+            }
+
+            return $line;
+        });
+    }
+
+    /** Delete an unmatched statement line of an open session (5.4); same refusals as updateLine(). Audited. */
+    public function deleteLine(string $reconciliationId, string $lineId): void
+    {
+        $this->transaction(function () use ($reconciliationId, $lineId) {
+            [, $line] = $this->editableLine($reconciliationId, $lineId);
+            $line->delete();
+            AuditLog::record($line, 'deleted', array_diff_key($line->getRawOriginal(), ['created_at' => true, 'updated_at' => true]), null);
+        });
+    }
+
+    /**
+     * Change saldo menurut bank of an open session (5.4): statement_closing_balance and/or statement_opening_balance
+     * (null clears the opening balance). 409 ACCOUNTING_BANK_RECONCILIATION_CLOSED on a closed session. Audited.
+     */
+    public function updateStatementBalance(string $reconciliationId, array $data): BankReconciliation
+    {
+        $values = [];
+        $errors = [];
+        if (array_key_exists('statement_closing_balance', $data)) {
+            $values['statement_closing_balance'] = $this->money($data['statement_closing_balance'], 'statement_closing_balance', $errors);
+        }
+        if (array_key_exists('statement_opening_balance', $data)) {
+            $values['statement_opening_balance'] = $data['statement_opening_balance'] === null ? null : $this->money($data['statement_opening_balance'], 'statement_opening_balance', $errors);
+        }
+        if ($values === []) {
+            $errors['statement_closing_balance'][] = Trans::get('subledger.errors.amount_invalid');
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $this->transaction(function () use ($reconciliationId, $values) {
+            $session = $this->editableSession($reconciliationId);
+            $session->update($values);
+
+            return $session;
+        });
+    }
+
+    /**
      * Laporan Rekonsiliasi Bank: saldo menurut bank + setoran dalam perjalanan - pembayaran (cek/transfer) beredar =
      * saldo bank setelah penyesuaian; saldo menurut buku + penerimaan / - pengeluaran di bank yang belum dicatat =
      * saldo buku setelah penyesuaian; selisih = 0 when reconciled. Closed sessions return their frozen snapshot.
@@ -472,7 +577,7 @@ class BankReconciliationService
             $duplicates = 0;
             $possible = [];
             foreach ($rows as $line => $row) {
-                $tuple = [$session->account_id, $row['date'], $row['amount'], mb_strtolower((string) $row['description']), (string) $row['reference'], (string) $row['balance']];
+                $tuple = $this->hashTuple($session->account_id, $row);
                 $key = json_encode($tuple);
                 $occurrences[$key] = ($occurrences[$key] ?? 0) + 1;
                 // Identical lines in one file (two equal fees on a day) stay distinct by their occurrence number.
@@ -588,6 +693,38 @@ class BankReconciliationService
         return BankReconciliation::query()->where('account_id', $accountId)->where('status', BankReconciliation::OPEN)
             ->where('period_end', '<', $start)
             ->whereIn('id', BankReconciliationReopenHistory::query()->select('reconciliation_id'))->lockForUpdate()->exists();
+    }
+
+    /** Session row for a 5.4 correction: locked, open (409 ACCOUNTING_BANK_RECONCILIATION_CLOSED otherwise). */
+    protected function editableSession(string $id): BankReconciliation
+    {
+        $session = BankReconciliation::query()->lockForUpdate()->findOrFail($id);
+        if ($session->status !== BankReconciliation::OPEN) {
+            throw new BankStatementLineException(BankStatementLineException::SESSION_CLOSED, Trans::get('subledger.bank.closed'));
+        }
+
+        return $session;
+    }
+
+    /** @return array{0: BankReconciliation, 1: BankStatementLine} open session and its unmatched, unadjusted line (locked) */
+    protected function editableLine(string $reconciliationId, string $lineId): array
+    {
+        $session = $this->editableSession($reconciliationId);
+        $line = BankStatementLine::query()->where('reconciliation_id', $session->id)->lockForUpdate()->findOrFail($lineId);
+        if ($line->match_id !== null) {
+            throw new BankStatementLineException(BankStatementLineException::LINE_MATCHED, Trans::get('subledger.bank.line_matched'));
+        }
+        if ($line->journal_entry_id !== null) {
+            throw new BankStatementLineException(BankStatementLineException::LINE_ADJUSTED, Trans::get('subledger.bank.line_adjusted'));
+        }
+
+        return [$session, $line];
+    }
+
+    /** Dedupe tuple of a statement line (the hash adds the occurrence number). */
+    protected function hashTuple(string $accountId, array $row): array
+    {
+        return [$accountId, $row['date'], $row['amount'], mb_strtolower((string) $row['description']), (string) $row['reference'], (string) $row['balance']];
     }
 
     protected function openSession(string $id): BankReconciliation
