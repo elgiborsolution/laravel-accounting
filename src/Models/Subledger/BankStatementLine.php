@@ -16,6 +16,7 @@ use ESolution\LaravelAccounting\Models\TransactionDataModel;
  * @property string $amount
  * @property string|null $balance
  * @property string $line_hash
+ * @property string|null $original_hash 5.4: import hash of a corrected line (dedupe tombstone)
  * @property string|null $match_id
  * @property string|null $journal_entry_id
  */
@@ -23,7 +24,7 @@ class BankStatementLine extends TransactionDataModel
 {
     protected string $baseTable = 'bank_statement_lines';
 
-    protected $hidden = ['tenant_id', 'line_hash'];
+    protected $hidden = ['tenant_id', 'line_hash', 'original_hash'];
 
     protected $fillable = ['reconciliation_id', 'account_id', 'line_date', 'description', 'reference', 'amount', 'balance', 'line_hash', 'match_id', 'journal_entry_id'];
 

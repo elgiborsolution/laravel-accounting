@@ -403,8 +403,12 @@ class StatementService
      * balances at the end of $end (ekuitas adds the unclosed earnings, as the Laporan Posisi Keuangan); pendapatan/beban
      * are movements in [$start, $end] without year-end closing journals, as the Laporan Laba Rugi ($start default:
      * fiscal year start). Same source (totals(): daily balances or posted + reversed lines) and filters as the
-     * statements. Sections follow the category type; amounts are signed to the section's normal side. Zero accounts
-     * and empty categories are left out unless $includeZero.
+     * statements. An account sits in the section of its account_type element, the statements' rule (no type = aset),
+     * under its own category; a category holding accounts of another element (a legacy chart) also shows, pruned, in
+     * that section. Amounts are signed to the section's normal side. Zero accounts and empty categories are left out
+     * unless $includeZero (then only in the section of the category type). The P&L subtotal is `laba_periode_berjalan`
+     * (pendapatan - beban of [$start, $end]); `laba_tahun_berjalan` is the equity row, fiscal year to date as in the
+     * Laporan Posisi Keuangan.
      */
     public function categoryTree(string|Carbon|null $start, string|Carbon $end, array $filters = [], bool $includeZero = false): array
     {
@@ -418,28 +422,28 @@ class StatementService
         $rows = [];
 
         // Returns the node or null (pruned); appends its rows (category, subcategories, accounts) to $rows.
-        $node = function (AccountCategory $category, int $level, int $sign, array $source) use (&$node, &$rows, $byParent, $accounts, $includeZero): ?array {
+        $node = function (AccountCategory $category, int $level, int $sign, array $source, string $element, bool $keepEmpty) use (&$node, &$rows, $byParent, $accounts): ?array {
             $at = count($rows);
             $rows[] = null; // placeholder keeps the category before its children
             $children = [];
             $lines = [];
             $total = Money::of(0);
             foreach ($byParent->get((string) $category->id, collect()) as $child) {
-                if (($built = $node($child, $level + 1, $sign, $source)) !== null) {
+                if (($built = $node($child, $level + 1, $sign, $source, $element, $keepEmpty)) !== null) {
                     $children[] = $built;
                     $total = Money::add($total, $built['total']);
                 }
             }
-            foreach ($accounts->get((string) $category->id, collect()) as $account) {
+            foreach ($accounts->get((string) $category->id, collect())->filter(fn (Account $a) => $this->element($a) === $element) as $account) {
                 $balance = $this->signed($source[(string) $account->id] ?? '0', $sign);
-                if (! $includeZero && Money::isZero($balance)) {
+                if (! $keepEmpty && Money::isZero($balance)) {
                     continue;
                 }
                 $lines[] = ['account_id' => (string) $account->id, 'code' => $account->code, 'name' => $account->name, 'is_header' => ! $account->is_postable, 'balance' => $balance];
                 $rows[] = ['type' => 'account', 'account_id' => (string) $account->id, 'code' => $account->code, 'label' => $account->name, 'level' => $level + 1, 'amounts' => ['current' => $balance]];
                 $total = Money::add($total, $balance);
             }
-            if (! $includeZero && $children === [] && $lines === []) {
+            if (! $keepEmpty && $children === [] && $lines === []) {
                 array_splice($rows, $at);
 
                 return null;
@@ -456,8 +460,9 @@ class StatementService
             $rows[] = $this->heading($key, $this->label("category_tree.{$key}"));
             $nodes = [];
             $total = Money::of(0);
-            foreach ($byParent->get('', collect())->filter(fn (AccountCategory $c) => strtoupper((string) $c->type) === $type) as $root) {
-                if (($built = $node($root, 1, $sign, $sources[$source])) !== null) {
+            foreach ($byParent->get('', collect()) as $root) {
+                $keepEmpty = $includeZero && strtoupper((string) $root->type) === $type;
+                if (($built = $node($root, 1, $sign, $sources[$source], strtolower($type), $keepEmpty)) !== null) {
                     $nodes[] = $built;
                     $total = Money::add($total, $built['total']);
                 }
@@ -481,8 +486,8 @@ class StatementService
                 $rows[] = $this->total('total_liabilitas_dan_ekuitas', $this->label('financial_position.total_liabilitas_dan_ekuitas'), $totals['total_liabilitas_dan_ekuitas']);
             }
         }
-        $totals['laba_tahun_berjalan'] = ['current' => Money::sub($totals['total_pendapatan']['current'], $totals['total_beban']['current'])];
-        $rows[] = ['type' => 'subtotal', 'key' => 'laba_tahun_berjalan', 'label' => $this->label('category_tree.laba_tahun_berjalan'), 'level' => 0, 'amounts' => $totals['laba_tahun_berjalan']];
+        $totals['laba_periode_berjalan'] = ['current' => Money::sub($totals['total_pendapatan']['current'], $totals['total_beban']['current'])];
+        $rows[] = ['type' => 'subtotal', 'key' => 'laba_periode_berjalan', 'label' => $this->label('category_tree.laba_periode_berjalan'), 'level' => 0, 'amounts' => $totals['laba_periode_berjalan']];
 
         $statement = $this->statement('category_tree', null, [
             'current' => ['label' => $this->label('columns.current'), 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString()],
@@ -970,8 +975,8 @@ class StatementService
     protected function label(string $key, array $replace = []): string
     {
         // Koperasi: the year's result is Sisa Hasil Usaha, not laba.
-        if (str_ends_with($key, '.laba_tahun_berjalan') && $this->isKoperasi()) {
-            $key = 'koperasi.laba_tahun_berjalan';
+        if ((str_ends_with($key, '.laba_tahun_berjalan') || str_ends_with($key, '.laba_periode_berjalan')) && $this->isKoperasi()) {
+            $key = 'koperasi.'.substr($key, strrpos($key, '.') + 1);
         }
 
         // Captions follow accounting.default_language (Indonesian SAK terms by default), not the request locale.

@@ -59,7 +59,7 @@ return [
         'total_ekuitas' => 'TOTAL EQUITY',
         'total_pendapatan' => 'TOTAL INCOME',
         'total_beban' => 'TOTAL EXPENSES',
-        'laba_tahun_berjalan' => 'Profit (Loss) for the Period',
+        'laba_periode_berjalan' => 'Profit (Loss) for the Period',
     ],
     'financial_position' => [
         'aset' => 'ASSETS',
@@ -203,6 +203,7 @@ return [
     // Koperasi (SAK EP/ETAP for cooperatives): the year's result is Sisa Hasil Usaha.
     'koperasi' => [
         'laba_tahun_berjalan' => 'Residual Income (SHU) for the Year',
+        'laba_periode_berjalan' => 'Residual Income (SHU) for the Period',
     ],
     'general_ledger' => [
         'saldo_awal' => 'Opening Balance',

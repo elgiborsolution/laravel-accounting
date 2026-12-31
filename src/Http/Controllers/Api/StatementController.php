@@ -102,6 +102,7 @@ class StatementController extends BaseController
      * Balance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start).
      */
     #[Response(200, type: 'array{status: int, message: string, data: array{statement: string, title: string, columns: array<string, mixed>, rows: list<array<string, mixed>>, totals: array<string, mixed>, checks: array<string, mixed>, sections: list<array{key: string, type: string, label: string, total: string, categories: list<array<string, mixed>>}>}}')]
+    #[Response(422, 'Validation error, or a dimension filter on a column the journal schema does not have.', type: 'array{message: string, errors: array<string, list<string>>}')]
     public function categoryTree(Request $request)
     {
         $data = $this->input($request, ['start_date' => 'nullable|date|before_or_equal:end_date', 'end_date' => 'required|date', 'include_zero' => 'nullable|boolean']);

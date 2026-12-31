@@ -112,7 +112,7 @@ return [
         'line_amount_zero' => 'Jumlah tidak boleh nol: baris rekening koran tanpa mutasi tidak ada yang perlu direkonsiliasi.',
         'line_text_too_long' => 'Paling banyak :max karakter.',
         'line_matched' => 'Baris rekening koran ini sudah dicocokkan: batalkan pencocokannya dulu.',
-        'line_adjusted' => 'Baris rekening koran ini sudah memiliki jurnal penyesuaian: balik jurnal itu, jangan mengubah barisnya.',
+        'line_adjusted' => 'Baris rekening koran ini sudah memiliki jurnal penyesuaian: balik dulu jurnal itu, lalu perbaiki atau hapus barisnya.',
         'line_outside_period' => 'Baris :line: tanggal :date di luar periode rekening koran.',
         'report' => [
             'statement_balance' => 'Saldo menurut bank',

@@ -278,8 +278,14 @@ instead of the SAK statement layout.
 - aset / liabilitas / ekuitas: balances at the end of `end_date`; ekuitas also lists `earnings[]` (saldo laba tahun
   sebelumnya belum ditutup, laba (rugi) tahun berjalan) exactly as the Laporan Posisi Keuangan, so `total_ekuitas`
   and `total_liabilitas_dan_ekuitas` equal that statement's. pendapatan / beban: movements in `start_date..end_date`
-  without year-end closing journals, as the Laporan Laba Rugi; `totals.laba_tahun_berjalan` = pendapatan - beban
-  (other comprehensive income sits in equity accounts, as in the Laporan Laba Rugi it is not part of it).
+  without year-end closing journals, as the Laporan Laba Rugi; the subtotal `laba_periode_berjalan` (row and
+  `totals`) = pendapatan - beban of that range, equal to the Laporan Laba Rugi's `laba_tahun_berjalan` for the same
+  range (other comprehensive income sits in equity accounts and is not part of it). The equity row
+  `laba_tahun_berjalan` is the fiscal-year-to-date profit of the Laporan Posisi Keuangan; the two differ when
+  `start_date` is not the fiscal year start.
+- Sections follow the statements' classification: an account is placed by its `account_type` element (no type =
+  aset, as in the statements), under its own category. A category of one type holding an account of another element
+  (legacy charts) appears, pruned, in that element's section too, so the section totals always equal the statements.
 - Same source of truth and rules as the statements: `acc_daily_balances` when the filters are tracked dimensions,
   else posted journal lines; reversed originals counted with their reversals (net zero); filters `entity_id`,
   `branch_id`, `project_id`, `cost_center_id` (422 when the column is missing). `checks.is_balanced`.

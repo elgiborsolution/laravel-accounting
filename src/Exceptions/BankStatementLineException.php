@@ -14,7 +14,7 @@ class BankStatementLineException extends SubledgerStateException
     /** The statement line is matched: unmatch it first. */
     public const LINE_MATCHED = 'ACCOUNTING_BANK_STATEMENT_LINE_MATCHED';
 
-    /** The statement line has an adjusting journal (source of a posted journal): reverse that journal instead. */
+    /** The statement line has an adjusting journal that is not reversed: reverse it first (then the line is editable). */
     public const LINE_ADJUSTED = 'ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED';
 
     public function __construct(private string $lineCode, string $message)

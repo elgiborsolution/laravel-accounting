@@ -293,7 +293,7 @@ class StatementsTest extends TestCase
             foreach (['total_aset', 'total_liabilitas', 'total_ekuitas', 'total_liabilitas_dan_ekuitas'] as $key) {
                 $this->assertSame($position['totals'][$key]['current'], $tree['totals'][$key]['current'], "{$key} {$end}");
             }
-            $this->assertSame($pl['totals']['laba_tahun_berjalan']['current'], $tree['totals']['laba_tahun_berjalan']['current'], "laba {$end}");
+            $this->assertSame($pl['totals']['laba_tahun_berjalan']['current'], $tree['totals']['laba_periode_berjalan']['current'], "laba {$end}");
             $this->assertTrue($tree['checks']['is_balanced']['current']);
             $this->assertSame(array_column($tree['sections'], 'total'), array_map(fn ($k) => $tree['totals']["total_{$k}"]['current'], array_column($tree['sections'], 'key')));
             foreach ($tree['sections'] as $section) {
@@ -307,6 +307,11 @@ class StatementsTest extends TestCase
         $this->assertSame(['ASET', 'Saldo per Kategori Akun'], [$tree['sections'][0]['label'], $tree['title']]);
         $this->assertSame('30700.00', $this->row($tree, '4101')['amounts']['current']); // credit sale + JKT sale; the reversed 777 nets out
         $this->assertSame('2026-01-01', $statements->categoryTree(null, '2026-12-31')['columns']['current']['start_date']);
+        // Mid-year start: the P&L subtotal is the range, the equity row stays fiscal year to date (distinct keys).
+        $half = $statements->categoryTree('2026-07-01', '2026-12-31');
+        $this->assertSame($statements->profitOrLoss('2026-07-01', '2026-12-31')['totals']['laba_tahun_berjalan']['current'], $this->row($half, 'laba_periode_berjalan')['amounts']['current']);
+        $this->assertSame($statements->financialPosition('2026-12-31')['totals']['total_ekuitas']['current'], $half['totals']['total_ekuitas']['current']);
+        $this->assertCount(1, array_filter($half['rows'], fn ($row) => ($row['key'] ?? null) === 'laba_tahun_berjalan'));
         // Zero accounts and empty categories are left out unless include_zero.
         $this->assertGreaterThan(count($tree['rows']), count($statements->categoryTree('2026-01-01', '2026-12-31', [], true)['rows']));
     }
@@ -326,5 +331,22 @@ class StatementsTest extends TestCase
         \Illuminate\Support\Facades\DB::table('acc_daily_balances')->where('account_id', $this->id('4101'))
             ->where('balance_date', '2026-01-10')->update(['credit' => 30001]);
         $this->assertSame('30001.00', $this->row(app(StatementService::class)->categoryTree('2026-01-01', '2026-01-31'), '4101')['amounts']['current']);
+    }
+
+    public function test_category_tree_classifies_accounts_like_the_statements(): void
+    {
+        // A legacy account without account_type is an asset in the statements, whatever its category says.
+        \Illuminate\Support\Facades\DB::table('acc_accounts')->where('id', $this->id('7101'))->update(['account_type' => null]);
+        $statements = app(StatementService::class);
+        $tree = $statements->categoryTree('2026-01-01', '2026-12-31');
+        $position = $statements->financialPosition('2026-12-31');
+
+        foreach (['total_aset', 'total_liabilitas', 'total_ekuitas'] as $key) {
+            $this->assertSame($position['totals'][$key]['current'], $tree['totals'][$key]['current'], $key);
+        }
+        $this->assertSame($statements->profitOrLoss('2026-01-01', '2026-12-31')['totals']['laba_tahun_berjalan']['current'], $tree['totals']['laba_periode_berjalan']['current']);
+        $aset = json_encode($tree['sections'][0]);
+        $this->assertStringContainsString($this->id('7101'), $aset); // under its (revenue) category, inside the aset section
+        $this->assertStringNotContainsString($this->id('7101'), json_encode($tree['sections'][3]));
     }
 }

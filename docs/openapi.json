@@ -3708,6 +3708,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -4683,6 +4701,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -4720,7 +4756,7 @@
                                 }
                             }
                         },
-                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal."
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
                     }
                 },
                 "summary": "Delete an unmatched statement line of an open session (5.4)",
@@ -4757,6 +4793,12 @@
                                 "properties": {
                                     "amount": {
                                         "type": "number"
+                                    },
+                                    "balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
                                     },
                                     "date": {
                                         "format": "date",
@@ -4816,6 +4858,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -4853,13 +4913,13 @@
                                 }
                             }
                         },
-                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal."
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference",
+                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference, balance",
                 "tags": [
                     "BankReconciliation"
                 ],
@@ -13765,6 +13825,34 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Validation error, or a dimension filter on a column the journal schema does not have."
                     }
                 },
                 "summary": "Saldo per Kategori Akun (5.4): SAK sections -> account categories -> subcategories -> accounts with rolled-up totals.\nBalance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start)",
@@ -18304,6 +18392,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -19351,6 +19457,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -19388,7 +19512,7 @@
                                 }
                             }
                         },
-                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal."
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
                     }
                 },
                 "summary": "Delete an unmatched statement line of an open session (5.4)",
@@ -19433,6 +19557,12 @@
                                 "properties": {
                                     "amount": {
                                         "type": "number"
+                                    },
+                                    "balance": {
+                                        "type": [
+                                            "number",
+                                            "null"
+                                        ]
                                     },
                                     "date": {
                                         "format": "date",
@@ -19492,6 +19622,24 @@
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
                     },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Session or statement line not found (or not a UUID)."
+                    },
                     "409": {
                         "content": {
                             "application/json": {
@@ -19529,13 +19677,13 @@
                                 }
                             }
                         },
-                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal."
+                        "description": "Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed."
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
                     }
                 },
-                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference",
+                "summary": "Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference, balance",
                 "tags": [
                     "BankReconciliation"
                 ],
@@ -27987,6 +28135,34 @@
                     },
                     "403": {
                         "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "errors": {
+                                            "additionalProperties": {
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "type": "array"
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "message",
+                                        "errors"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "Validation error, or a dimension filter on a column the journal schema does not have."
                     }
                 },
                 "summary": "Saldo per Kategori Akun (5.4): SAK sections -> account categories -> subcategories -> accounts with rolled-up totals.\nBalance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start)",

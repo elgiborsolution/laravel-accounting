@@ -59,7 +59,7 @@ return [
         'total_ekuitas' => 'JUMLAH EKUITAS',
         'total_pendapatan' => 'JUMLAH PENDAPATAN',
         'total_beban' => 'JUMLAH BEBAN',
-        'laba_tahun_berjalan' => 'Laba (Rugi) Periode Berjalan',
+        'laba_periode_berjalan' => 'Laba (Rugi) Periode Berjalan',
     ],
     'financial_position' => [
         'aset' => 'ASET',
@@ -203,6 +203,7 @@ return [
     // Koperasi (SAK EP/ETAP for cooperatives): the year's result is Sisa Hasil Usaha.
     'koperasi' => [
         'laba_tahun_berjalan' => 'Sisa Hasil Usaha Tahun Berjalan',
+        'laba_periode_berjalan' => 'Sisa Hasil Usaha Periode Berjalan',
     ],
     'general_ledger' => [
         'saldo_awal' => 'Saldo Awal',

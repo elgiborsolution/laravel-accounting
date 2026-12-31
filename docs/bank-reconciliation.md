@@ -156,9 +156,18 @@ $rec->updateStatementBalance($session->id, ['statement_closing_balance' => '1133
 
 For a mistyped manual import, a wrong file row or a corrected saldo menurut bank while the session is **open**
 (including a reopened one). `updateLine()` takes any of `date` (Y-m-d inside the period), `description` (max 500),
-`amount` (signed, non-zero) and `reference` (max 100); empty text becomes null; `balance` (running balance) is kept.
+`amount` (signed, non-zero), `reference` (max 100) and `balance` (the running balance printed by the bank; null
+clears it); empty text becomes null. Fix `balance` together with `amount` when the bank's running balance was
+mistyped too: it is part of the dedupe key (a line with a balance is a certain duplicate on re-import, one without
+only a probable one), so a stale balance would stop the corrected file row from being recognised.
+
 The dedupe hash is recomputed as if the corrected row had been imported (the next free occurrence number), so
 re-importing the corrected row is caught as a duplicate and a correction into a copy of another line keeps both.
+The line's first import hash is kept in `original_hash` (5.4 migration, rerun-safe) and checked on import too, so
+re-importing the **original** file still skips the row that was corrected instead of adding the uncorrected copy
+back. Before that migration runs, corrections work but keep no such tombstone. `deleteLine()` keeps no tombstone:
+deleting is for lines that should not exist in this session (a manual typo, a row of another account); re-importing
+the same file row adds it again.
 
 Refused (409, `BankStatementLineException`, a `SubledgerStateException`; nothing written):
 
@@ -166,7 +175,7 @@ Refused (409, `BankStatementLineException`, a `SubledgerStateException`; nothing
 |---|---|
 | `ACCOUNTING_BANK_RECONCILIATION_CLOSED` | the session is closed (reopen it first); also for `updateStatementBalance()` |
 | `ACCOUNTING_BANK_STATEMENT_LINE_MATCHED` | the line is matched: `unmatch()` first |
-| `ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED` | the line has an adjusting journal (even after unmatching it): the posted journal points at the line; reverse the journal instead |
+| `ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED` | the line has an adjusting journal that is not reversed (even after unmatching it): unmatch, `Accounting::journal()->reverse()` the adjusting journal, then correct or delete the line (a correction clears the link to the reversed journal) |
 
 **Zero amounts stay refused** (422 `amount`), as on import: a statement line without a movement changes neither
 saldo menurut bank nor the books and has nothing to match, so it would only sit in the unmatched list. Banks'
@@ -187,7 +196,7 @@ with the row), `user_id` = `Accounting::actingAs()` key or `auth()->id()`; state
 | POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` |
 | POST | `bank-reconciliations/{id}/reopen` (`reason` required, max 1000) | `Accounting.BankReconciliations.Reopen` (5.3) |
 | PATCH | `bank-reconciliations/{id}` (`statement_closing_balance`, `statement_opening_balance`) | `Accounting.BankReconciliations.Update` (5.4) |
-| PUT / DELETE | `bank-reconciliations/{id}/statement-lines/{lineId}` (PUT: any of `date`, `amount`, `description`, `reference`) | `Accounting.BankReconciliations.Update` (5.4) |
+| PUT / DELETE | `bank-reconciliations/{id}/statement-lines/{lineId}` (PUT: any of `date`, `amount`, `description`, `reference`, `balance`) | `Accounting.BankReconciliations.Update` (5.4) |
 
 ## Migrating toko-bengkel off its reconciliation columns
 

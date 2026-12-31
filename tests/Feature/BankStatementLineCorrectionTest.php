@@ -196,4 +196,43 @@ class BankStatementLineCorrectionTest extends TestCase
         $this->expectException(ModelNotFoundException::class); // t1's session and line are invisible to t2
         $as('t2', fn () => Accounting::bankReconciliation()->deleteLine(...$ids['t1']));
     }
+
+    public function test_reimporting_the_original_row_after_a_correction_is_still_skipped(): void
+    {
+        $this->install();
+        [$session] = $this->openSession();
+        $service = Accounting::bankReconciliation();
+        $file = [['date' => '2026-01-09', 'amount' => '-7000', 'description' => 'ATM', 'balance' => '243000']];
+        $line = $service->importLines($session->id, $file)['lines'][0];
+
+        $fixed = $service->updateLine($session->id, $line->id, ['amount' => '-700', 'balance' => '249300']);
+        $this->assertSame(['-700.00', '249300.00'], [$fixed->amount, $fixed->balance]);
+        $this->assertSame($line->getRawOriginal('line_hash'), $fixed->fresh()->getRawOriginal('original_hash'));
+
+        $again = $service->importLines($session->id, $file); // the original (uncorrected) row
+        $this->assertSame([0, 1], [$again['imported'], $again['duplicates']]);
+        $corrected = $service->importLines($session->id, [['date' => '2026-01-09', 'amount' => '-700', 'description' => 'ATM', 'balance' => '249300']]);
+        $this->assertSame([0, 1], [$corrected['imported'], $corrected['duplicates']]);
+
+        // A second correction keeps the first import hash.
+        $service->updateLine($session->id, $line->id, ['description' => 'Tarik tunai']);
+        $this->assertSame($line->getRawOriginal('line_hash'), $fixed->fresh()->getRawOriginal('original_hash'));
+        $this->assertSame(0, $service->importLines($session->id, $file)['imported']);
+    }
+
+    public function test_a_line_whose_adjusting_journal_is_reversed_is_editable_again(): void
+    {
+        $this->install();
+        [$session] = $this->openSession();
+        $service = Accounting::bankReconciliation();
+        $fee = $service->importLines($session->id, [['date' => '2026-01-31', 'amount' => '-6500', 'description' => 'BIAYA ADM']])['lines'][0];
+        $journal = $service->adjust($session->id, $fee->id, 'bank_charge');
+        $service->unmatch($session->id, (string) $fee->fresh()->match_id);
+        Accounting::journal()->reverse($journal->id, 'biaya salah');
+
+        $fixed = $service->updateLine($session->id, $fee->id, ['amount' => '-5000']);
+        $this->assertSame(['-5000.00', null], [$fixed->amount, $fixed->journal_entry_id]);
+        $service->deleteLine($session->id, $fee->id);
+        $this->assertNull(BankStatementLine::query()->find($fee->id));
+    }
 }

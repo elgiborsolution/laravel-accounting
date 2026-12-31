@@ -344,9 +344,11 @@ class BankReconciliationService
 
     /**
      * Correct an unmatched statement line of an open session (5.4): any of date (Y-m-d, inside the period), description
-     * (max 500), amount (signed, non-zero) and reference (max 100). The dedupe hash is recomputed as if the corrected
-     * line were imported (next free occurrence number), so re-importing the corrected row is caught as a duplicate.
-     * 409 BankStatementLineException: session closed, line matched (unmatch first) or adjusted. Audited (who/when).
+     * (max 500), amount (signed, non-zero), reference (max 100) and balance (running balance, null clears). The dedupe
+     * hash is recomputed as if the corrected line were imported (next free occurrence number), so re-importing the
+     * corrected row is caught as a duplicate; the first import hash stays in original_hash, so re-importing the
+     * original row is still skipped. 409 BankStatementLineException: session closed, line matched (unmatch first) or
+     * adjusted by a journal that is not reversed. Audited (who/when).
      */
     public function updateLine(string $reconciliationId, string $lineId, array $data): BankStatementLine
     {
@@ -365,6 +367,9 @@ class BankReconciliationService
                 if ($row['date'] < $session->period_start->toDateString() || $row['date'] > $session->period_end->toDateString()) {
                     $errors['date'][] = Trans::get('subledger.bank.line_date_invalid');
                 }
+            }
+            if (array_key_exists('balance', $data)) {
+                $row['balance'] = $data['balance'] === null ? null : $this->money($data['balance'], 'balance', $errors);
             }
             if (array_key_exists('amount', $data)) {
                 $row['amount'] = $this->money($data['amount'], 'amount', $errors);
@@ -386,16 +391,24 @@ class BankReconciliationService
                 throw ValidationException::withMessages($errors);
             }
 
+            $tombstones = $this->hasOriginalHash();
             $tuple = $this->hashTuple($session->account_id, $row);
             for ($occurrence = 1; ; $occurrence++) {
                 $hash = hash('sha256', json_encode([...$tuple, $occurrence]));
-                if (! BankStatementLine::query()->where('account_id', $session->account_id)->where('line_hash', $hash)->whereKeyNot($line->id)->exists()) {
+                if (! $this->hashTaken($session->account_id, $hash, $tombstones, $line->id)) {
                     break;
                 }
             }
 
             $before = $line->getRawOriginal();
-            $line->update(['line_date' => $row['date'], 'description' => $row['description'], 'reference' => $row['reference'], 'amount' => $row['amount'], 'line_hash' => $hash]);
+            $values = ['line_date' => $row['date'], 'description' => $row['description'], 'reference' => $row['reference'], 'amount' => $row['amount'], 'balance' => $row['balance'], 'line_hash' => $hash];
+            if ($tombstones && $line->getRawOriginal('original_hash') === null && $hash !== $line->getRawOriginal('line_hash')) {
+                $values['original_hash'] = $line->getRawOriginal('line_hash'); // first import hash: later re-imports of that row stay skipped
+            }
+            if ($line->journal_entry_id !== null) {
+                $values['journal_entry_id'] = null; // its adjusting journal was reversed (editableLine): no adjustment left
+            }
+            $line->forceFill($values)->save();
             // Statement lines are not Audited (imports would write one row per line): corrections are logged here.
             $after = array_diff_key($line->getChanges(), ['updated_at' => true]);
             if ($after !== []) {
@@ -572,6 +585,7 @@ class BankReconciliationService
                 throw ValidationException::withMessages($errors);
             }
 
+            $tombstones = $this->hasOriginalHash();
             $occurrences = [];
             $imported = [];
             $duplicates = 0;
@@ -582,7 +596,7 @@ class BankReconciliationService
                 $occurrences[$key] = ($occurrences[$key] ?? 0) + 1;
                 // Identical lines in one file (two equal fees on a day) stay distinct by their occurrence number.
                 $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key]]));
-                if (BankStatementLine::query()->where('account_id', $session->account_id)->where('line_hash', $hash)->exists()) {
+                if ($this->hashTaken($session->account_id, $hash, $tombstones)) {
                     if (in_array((string) $line, $allow, true)) {
                         // Confirmed new transaction that looks like an earlier one: its own hash.
                         $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key], (string) \Illuminate\Support\Str::uuid()]));
@@ -714,11 +728,29 @@ class BankReconciliationService
         if ($line->match_id !== null) {
             throw new BankStatementLineException(BankStatementLineException::LINE_MATCHED, Trans::get('subledger.bank.line_matched'));
         }
-        if ($line->journal_entry_id !== null) {
+        // A reversed (or deleted draft) adjusting journal no longer adjusts anything: the line is editable again.
+        $journal = $line->journal_entry_id === null ? null : JournalEntry::query()->find($line->journal_entry_id);
+        if ($journal !== null && $journal->status !== JournalStatus::REVERSED) {
             throw new BankStatementLineException(BankStatementLineException::LINE_ADJUSTED, Trans::get('subledger.bank.line_adjusted'));
         }
 
         return [$session, $line];
+    }
+
+    /** A line of the account already carries $hash, as its current hash or (5.4) as the import hash of a corrected line. */
+    protected function hashTaken(string $accountId, string $hash, bool $tombstones, ?string $exceptId = null): bool
+    {
+        return BankStatementLine::query()->where('account_id', $accountId)
+            ->where(fn ($q) => $tombstones ? $q->where('line_hash', $hash)->orWhere('original_hash', $hash) : $q->where('line_hash', $hash))
+            ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))->exists();
+    }
+
+    /** original_hash exists (5.4 migration); without it corrections simply do not keep a tombstone. */
+    protected function hasOriginalHash(): bool
+    {
+        $line = new BankStatementLine;
+
+        return Schema::connection($line->getConnectionName())->hasColumn($line->getTable(), 'original_hash');
     }
 
     /** Dedupe tuple of a statement line (the hash adds the occurrence number). */

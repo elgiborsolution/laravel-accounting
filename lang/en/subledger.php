@@ -112,7 +112,7 @@ return [
         'line_amount_zero' => 'The amount must not be zero: a statement line without a movement has nothing to reconcile.',
         'line_text_too_long' => 'At most :max characters.',
         'line_matched' => 'This statement line is matched: remove the match first.',
-        'line_adjusted' => 'This statement line has an adjusting journal: reverse that journal instead of changing the line.',
+        'line_adjusted' => 'This statement line has an adjusting journal: reverse that journal first, then correct or delete the line.',
         'line_outside_period' => 'Row :line: date :date is outside the statement period.',
         'report' => [
             'statement_balance' => 'Balance per bank',
