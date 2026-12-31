@@ -62,8 +62,9 @@ return new class extends Migration
         if (! $connection->pretending() && Schema::getColumnType($table, $column) !== 'uuid'
             && $connection->table($table)->whereNotNull($column)->whereRaw("{$length} > 36")->exists()) {
             $message = "laravel-accounting: kept {$table}.{$column} wide: it holds values longer than 36 characters "
-                .'(legacy user names?). New rows store the user key; shorten or map the old values, then rerun '
-                .'migration 2026_12_25_000012 to narrow the column to string(36). See UPGRADE.md (5.2.2).';
+                .'(legacy user names?). New rows store the user key. To narrow it to string(36): shorten or map the old '
+                .'values, delete the 2026_12_25_000012_harden_acc_ledger_constraints row from the migrations table '
+                .'(per tenant under tenants:migrate), then migrate again. See UPGRADE.md (5.2.2).';
             Log::warning($message);
             if (app()->runningInConsole() && ! app()->runningUnitTests() && defined('STDERR')) {
                 fwrite(STDERR, "WARN  {$message}\n");
