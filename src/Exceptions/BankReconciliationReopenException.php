@@ -17,6 +17,9 @@ class BankReconciliationReopenException extends SubledgerStateException
     /** The session's period end lies in a closed fiscal month: reopen the month first. */
     public const PERIOD_CLOSED = 'ACCOUNTING_BANK_RECONCILIATION_PERIOD_CLOSED';
 
+    /** create(): an earlier session of the account was reopened and is still open; close it before starting a later one. */
+    public const EARLIER_REOPENED = 'ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED';
+
     public function __construct(private string $reopenCode, string $message)
     {
         parent::__construct($message);

@@ -26,6 +26,12 @@ final class ActingUser
         return $id === null ? null : (string) $id;
     }
 
+    /** Only the Accounting::actingAs() key (null outside it): for APIs whose explicit $userId defaulted to null before 5.3. */
+    public static function override(): ?string
+    {
+        return self::$key;
+    }
+
     /**
      * @template T
      *

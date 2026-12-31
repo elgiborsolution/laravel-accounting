@@ -65,6 +65,10 @@ class BankReconciliationService
         }
 
         return $this->transaction(function () use ($data, $start, $end, $closing, $opening) {
+            $this->lockAccountSessions((string) $data['account_id']);
+            if ($this->hasEarlierReopenedSession((string) $data['account_id'], (string) $start)) {
+                throw new BankReconciliationReopenException(BankReconciliationReopenException::EARLIER_REOPENED, Trans::get('subledger.bank.earlier_reopened'));
+            }
             $overlap = BankReconciliation::query()->where('account_id', (string) $data['account_id'])
                 ->where('period_start', '<', Carbon::parse($end)->addDay()->toDateString())->where('period_end', '>=', $start)->lockForUpdate()->exists();
             if ($overlap) {
@@ -278,14 +282,19 @@ class BankReconciliationService
             throw ValidationException::withMessages(['reason' => [Trans::get('subledger.bank.reopen_reason_required')]]);
         }
         $userId = $userId === null ? $this->userKey() : (string) $userId;
+        if ($userId !== null && mb_strlen($userId) > 64) { // reopened_by is string(64)
+            throw ValidationException::withMessages(['user_id' => [Trans::get('subledger.bank.user_invalid')]]);
+        }
 
         return $this->transaction(function () use ($reconciliationId, $reason, $userId) {
+            $this->lockAccountSessions((string) BankReconciliation::query()->findOrFail($reconciliationId)->account_id);
+            // Locking reads from here on: MySQL's plain reads would use the snapshot taken before the lock wait.
             $session = BankReconciliation::query()->lockForUpdate()->findOrFail($reconciliationId);
             if ($session->status !== BankReconciliation::CLOSED) {
                 throw new BankReconciliationReopenException(BankReconciliationReopenException::NOT_CLOSED, Trans::get('subledger.bank.reopen_not_closed'));
             }
             $later = BankReconciliation::query()->where('account_id', $session->account_id)->whereKeyNot($session->id)
-                ->where('period_start', '>', $session->period_end->toDateString())->exists();
+                ->where('period_start', '>', $session->period_end->toDateString())->lockForUpdate()->exists();
             if ($later) {
                 throw new BankReconciliationReopenException(BankReconciliationReopenException::NOT_LATEST, Trans::get('subledger.bank.reopen_not_latest'));
             }
@@ -556,6 +565,29 @@ class BankReconciliationService
         }
 
         return false;
+    }
+
+    /**
+     * Serialises create() and reopen() per account: both lock every session row of the account first (the sessions
+     * live on the transaction connection; the account row may be on the master connection, where a lock would not
+     * hold for this transaction). Locking reads see the latest committed rows, so a concurrent create/reopen is seen.
+     */
+    protected function lockAccountSessions(string $accountId): void
+    {
+        BankReconciliation::query()->where('account_id', $accountId)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    /** An open session of the account ending before $start that was reopened: the account's history is being corrected. */
+    protected function hasEarlierReopenedSession(string $accountId, string $start): bool
+    {
+        $history = new BankReconciliationReopenHistory;
+        if (! Schema::connection($history->getConnectionName())->hasTable($history->getTable())) {
+            return false; // nothing can have been reopened without the table
+        }
+
+        return BankReconciliation::query()->where('account_id', $accountId)->where('status', BankReconciliation::OPEN)
+            ->where('period_end', '<', $start)
+            ->whereIn('id', BankReconciliationReopenHistory::query()->select('reconciliation_id'))->lockForUpdate()->exists();
     }
 
     protected function openSession(string $id): BankReconciliation

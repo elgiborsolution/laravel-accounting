@@ -63,7 +63,7 @@ class ClosingRunService
         }
 
         $keys = $this->tenantKeys($tenants);
-        $requestedBy = isset($options['requested_by']) && $options['requested_by'] !== '' ? Str::limit((string) $options['requested_by'], 36, '') : null;
+        $requestedBy = isset($options['requested_by']) && $options['requested_by'] !== '' ? Str::limit((string) $options['requested_by'], 36, '') : \ESolution\LaravelAccounting\Support\ActingUser::override();
 
         try {
             return $this->db()->transaction(function () use ($period, $closeYear, $cutoff, $keys, $requestedBy) {

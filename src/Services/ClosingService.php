@@ -14,6 +14,7 @@ use ESolution\LaravelAccounting\Events\YearReopened;
 use ESolution\LaravelAccounting\Exceptions\PeriodStateException;
 use ESolution\LaravelAccounting\Exceptions\UnbalancedJournalException;
 use ESolution\LaravelAccounting\Support\AccountingTenancy;
+use ESolution\LaravelAccounting\Support\ActingUser;
 use ESolution\LaravelAccounting\Support\Trans;
 use ESolution\LaravelAccounting\Exceptions\AccountingConfigurationException;
 use ESolution\LaravelAccounting\Exceptions\FiscalYearClosedException;
@@ -81,6 +82,7 @@ class ClosingService
      */
     public function softCloseMonth($year, $month, $userId = null): FiscalPeriod
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create((int) $year, (int) $month, 1));
             $period = $this->lockPeriod($year, $month);
@@ -140,6 +142,7 @@ class ClosingService
      */
     public function closeMonth($year, $month, $userId = null)
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId) {
             app(FiscalPeriodService::class)->ensureForDate(Carbon::create($year, $month, 1));
 
@@ -309,6 +312,7 @@ class ClosingService
 
     protected function reopenMonthRecording($year, $month, $userId, ?string $reason)
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($year, $month, $userId, $reason) {
             // Lock the period first; closeYear locks the same rows, so the year check below cannot race it.
             $period = $this->lockPeriod($year, $month);
@@ -423,6 +427,7 @@ class ClosingService
      */
     public function closeYear(int $fiscalYear, $userId = null): FiscalYearClosing
     {
+        $userId ??= ActingUser::override(); // 5.3: Accounting::actingAs(); otherwise unchanged
         return DB::connection($this->transactionConnection())->transaction(function () use ($fiscalYear, $userId) {
             [$start, $end] = $this->fiscalYearRange($fiscalYear);
 
@@ -728,7 +733,7 @@ class ClosingService
             JournalEntryDetail::create($line + ['journal_entry_id' => $journal->id]);
         }
 
-        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => \ESolution\LaravelAccounting\Support\ActingUser::key()]);
+        $journal->update(['status' => JournalStatus::POSTED, 'posted_at' => now(), 'posted_by' => ActingUser::key()]);
 
         $types = $this->categories->allOrdered()->pluck('type', 'id')->map(fn ($type) => strtoupper((string) $type));
         $accounts = Account::query()->whereIn('id', array_column($lines, 'account_id'))->get()->keyBy('id');

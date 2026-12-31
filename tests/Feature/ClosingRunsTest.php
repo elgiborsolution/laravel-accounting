@@ -86,6 +86,8 @@ class ClosingRunsTest extends TestCase
         $run = $this->runs()->create('2026-01', null, ['requested_by' => 7]);
         $this->assertSame(self::TENANTS, $run->items()->pluck('tenant_key')->all(), 'null = every tenant with a ledger');
         $this->assertSame('2026-01-31', $run->cutoff_date->toDateString());
+        // 5.3: without requested_by the Accounting::actingAs() key is recorded (system jobs, CLI without --user).
+        $this->assertSame('job:close', \ESolution\LaravelAccounting\Facades\Accounting::actingAs('job:close', fn () => $this->runs()->create('2026-02', null))->requested_by);
 
         $run = $this->runs()->start($run, true);
 

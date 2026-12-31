@@ -71,6 +71,8 @@ return [
         'not_migrated_hint' => 'Jalankan php artisan migrate.',
     ],
     'bank' => [
+        'earlier_reopened' => 'Sesi rekonsiliasi sebelumnya untuk akun ini sedang dibuka kembali: tutup dulu sesi itu sebelum membuat sesi berikutnya.',
+        'user_invalid' => 'Kunci pengguna paling banyak 64 karakter.',
         'reopen_reason_required' => 'Alasan buka kembali wajib diisi (paling banyak 1000 karakter).',
         'reopen_not_closed' => 'Hanya sesi rekonsiliasi yang sudah ditutup yang dapat dibuka kembali.',
         'reopen_not_latest' => 'Hanya sesi rekonsiliasi terakhir akun ini yang dapat dibuka kembali: sudah ada sesi setelahnya.',

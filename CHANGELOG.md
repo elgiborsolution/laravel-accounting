@@ -14,12 +14,16 @@ All notable changes to this project are documented here. The format is based on
   (`BankReconciliationReopenException`, a `SubledgerStateException`). Matches are kept; the frozen report,
   `closed_at` / `closed_by`, who, when and why go to the new per-tenant, append-only
   `acc_bank_reconciliation_reopen_histories` (`Subledger\BankReconciliationReopenHistory`, `reopenHistory($id)`);
-  event `BankReconciliationReopened`. Upstreams toko-bengkel's reopen of completed reconciliation sessions.
+  event `BankReconciliationReopened`. While a reopened session is open, `create()` refuses a later session of the
+  account (409 `ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED`; merely open, never reopened earlier sessions still
+  do not block); create and reopen lock the account's session rows. Upstreams toko-bengkel's reopen of completed reconciliation sessions.
 - `Contracts\ReconcilableAccountPolicy` (`accountIds()`): bind to decide which accounts can be reconciled; the default
   `Support\Subledger\DefaultReconcilableAccountPolicy` keeps the 5.1 rule (roles or `cash` tag).
 - `Accounting::actingAs($userKey, Closure)`: acting user for queued and system jobs, stored in `posted_by` (journal
   post, reverse, mapped and manual journals, closing journals), subledger `created_by` / `closed_by` and audit
-  `user_id` instead of `auth()->id()`; max 36 characters; nested calls restore the outer key.
+  `user_id` instead of `auth()->id()`; max 36 characters; nested calls restore the outer key. `ClosingService`
+  soft-close/close/reopen month and close year called with `$userId = null`, and closing runs without
+  `requested_by` (API, `accounting:close-run` without `--user`), record the `actingAs()` key (null outside it, as before).
 - Strings `subledger.bank.reopen_*`, `subledger.messages.reopened` (id/en).
 
 ### Changed

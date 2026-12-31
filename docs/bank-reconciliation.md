@@ -134,7 +134,13 @@ written):
 | `ACCOUNTING_BANK_RECONCILIATION_NOT_LATEST` | the account has a later session (open or closed): only the latest closed session can be reopened, because later sessions' outstanding items build on its matches |
 | `ACCOUNTING_BANK_RECONCILIATION_PERIOD_CLOSED` | the session's `period_end` lies in a closed (hard-closed) fiscal month: reopen the month first (soft-closed months do not block) |
 
-`reason` is **required** (1 to 1000 characters, 422 on `reason`), unlike the optional reason of a month reopen: a
+While a reopened session is open, `create()` refuses a later session of the same account (409
+`ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED`): close the reopened one first, so no later report is frozen on top of
+matches that may still change. An earlier session that is merely open (never reopened, e.g. a migrated historic
+session that does not balance) does not block, as in 5.1/5.2. `create()` and `reopen()` lock every session row of
+the account before checking, so a concurrent create and reopen cannot both pass.
+
+An explicit `$userId` longer than 64 characters answers 422 on `user_id`. `reason` is **required** (1 to 1000 characters, 422 on `reason`), unlike the optional reason of a month reopen: a
 closed Laporan Rekonsiliasi Bank is evidence an auditor may already hold, and the history row is its only trace.
 If the history table is not migrated in the tenant the reopen is refused (409 `ACCOUNTING_SUBLEDGER_STATE`) rather
 than losing the frozen report. Posted journals are not touched, so `JournalGuard`s, the doctor and combined reports

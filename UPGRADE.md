@@ -19,7 +19,10 @@ Behaviour notes:
 - `BankReconciliationService::accounts()` now asks `Contracts\ReconcilableAccountPolicy` (default: same rule as 5.1).
   A subclass overriding `accounts()` keeps working.
 - `posted_by`, subledger `created_by` / `closed_by` and audit `user_id` come from `Support\ActingUser::key()`: the
-  `Accounting::actingAs()` key inside its callback, else `auth()->id()` as before.
+  `Accounting::actingAs()` key inside its callback, else `auth()->id()` as before. Period close/reopen and closing
+  runs given no user record the `actingAs()` key; outside it they stay null as before.
+- New refusal: `create()` of a later session while an earlier session of the same account was reopened and is still
+  open (409 `ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED`). Merely open earlier sessions are not affected.
 - From toko-bengkel: reopening a completed `reconciliation_sessions` row -> `reopen($sessionId, $reason)`; its
   history -> `acc_bank_reconciliation_reopen_histories`. Jobs that set `posted_by` by hand -> `Accounting::actingAs()`.
 

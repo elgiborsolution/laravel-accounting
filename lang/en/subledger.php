@@ -71,6 +71,8 @@ return [
         'not_migrated_hint' => 'Run php artisan migrate.',
     ],
     'bank' => [
+        'earlier_reopened' => 'An earlier reconciliation session of this account has been reopened: close it before starting a later session.',
+        'user_invalid' => 'The user key may have at most 64 characters.',
         'reopen_reason_required' => 'A reopen reason is required (at most 1000 characters).',
         'reopen_not_closed' => 'Only a closed reconciliation session can be reopened.',
         'reopen_not_latest' => 'Only the latest reconciliation session of this account can be reopened: a later session exists.',
