@@ -160,6 +160,48 @@ class BankReconciliationController extends BaseController
         return $this->successResponse(Trans::get('subledger.messages.reopened'), $this->reconciliations->reopen($id, $data['reason']));
     }
 
+    /** Change saldo menurut bank of an open session (5.4): statement_closing_balance and/or statement_opening_balance (null clears it). */
+    #[Response(404, 'Session not found (or not a UUID).', type: 'array{message: string}')]
+    #[Response(409, 'Session closed.', type: "array{status: int, message: string, code: 'ACCOUNTING_BANK_RECONCILIATION_CLOSED', errors: null, data: null}")]
+    public function update(Request $request)
+    {
+        $id = $this->routeId($request, 'id');
+        $data = $request->validate([
+            'statement_closing_balance' => 'required_without:statement_opening_balance|numeric',
+            'statement_opening_balance' => 'nullable|numeric',
+        ]);
+
+        return $this->successResponse(Trans::get('subledger.messages.balance_updated'), $this->reconciliations->updateStatementBalance($id, $data));
+    }
+
+    /** Correct an unmatched statement line of an open session (5.4): date, description, amount (signed, non-zero), reference, balance. */
+    #[Response(404, 'Session or statement line not found (or not a UUID).', type: 'array{message: string}')]
+    #[Response(409, 'Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed.', type: "array{status: int, message: string, code: 'ACCOUNTING_BANK_RECONCILIATION_CLOSED'|'ACCOUNTING_BANK_STATEMENT_LINE_MATCHED'|'ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED', errors: null, data: null}")]
+    public function updateLine(Request $request)
+    {
+        $id = $this->routeId($request, 'id');
+        $data = $request->validate([
+            'date' => 'sometimes|required|date_format:Y-m-d',
+            'amount' => 'sometimes|required|numeric',
+            'description' => 'sometimes|nullable|string|max:500',
+            'reference' => 'sometimes|nullable|string|max:100',
+            'balance' => 'sometimes|nullable|numeric',
+        ]);
+
+        return $this->successResponse(Trans::get('subledger.messages.line_updated'), $this->reconciliations->updateLine($id, $this->uuid((string) $request->route('lineId')), $data));
+    }
+
+    /** Delete an unmatched statement line of an open session (5.4). */
+    #[Response(404, 'Session or statement line not found (or not a UUID).', type: 'array{message: string}')]
+    #[Response(409, 'Session closed, line matched (unmatch first) or line has an adjusting journal that is not reversed.', type: "array{status: int, message: string, code: 'ACCOUNTING_BANK_RECONCILIATION_CLOSED'|'ACCOUNTING_BANK_STATEMENT_LINE_MATCHED'|'ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED', errors: null, data: null}")]
+    public function deleteLine(Request $request)
+    {
+        $id = $this->routeId($request, 'id');
+        $this->reconciliations->deleteLine($id, $this->uuid((string) $request->route('lineId')));
+
+        return $this->successResponse(Trans::get('subledger.messages.line_deleted'));
+    }
+
     /** Laporan Rekonsiliasi Bank (live for open sessions, frozen for closed ones). */
     #[Response(200, type: 'array{status: int, message: string, data: array{report: string, title: string, statement_balance: string, deposits_in_transit: string, outstanding_payments: string, adjusted_bank_balance: string, book_balance: string, unrecorded_credits: string, unrecorded_debits: string, adjusted_book_balance: string, difference: string, outstanding_book_lines: list<array<string, mixed>>, unmatched_statement_lines: list<array<string, mixed>>}}')]
     public function report(Request $request)

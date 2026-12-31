@@ -98,6 +98,19 @@ class StatementController extends BaseController
     }
 
     /**
+     * Saldo per Kategori Akun (5.4): SAK sections -> account categories -> subcategories -> accounts with rolled-up totals.
+     * Balance-sheet sections as of end_date, pendapatan/beban for start_date..end_date (default start: fiscal year start).
+     */
+    #[Response(200, type: 'array{status: int, message: string, data: array{statement: string, title: string, columns: array<string, mixed>, rows: list<array<string, mixed>>, totals: array<string, mixed>, checks: array<string, mixed>, sections: list<array{key: string, type: string, label: string, total: string, categories: list<array<string, mixed>>}>}}')]
+    #[Response(422, 'Validation error, or a dimension filter on a column the journal schema does not have.', type: 'array{message: string, errors: array<string, list<string>>}')]
+    public function categoryTree(Request $request)
+    {
+        $data = $this->input($request, ['start_date' => 'nullable|date|before_or_equal:end_date', 'end_date' => 'required|date', 'include_zero' => 'nullable|boolean']);
+
+        return $this->respond($request, $this->statements->categoryTree($data['start_date'] ?? null, $data['end_date'], $data, $request->boolean('include_zero')));
+    }
+
+    /**
      * Buku Besar of one account (headers include their sub-accounts), paginated with a running balance.
      */
     #[Response(200, type: 'array{status: int, message: string, data: array{statement: string, account: array<string, mixed>, opening_balance: string, closing_balance: string, rows: list<array<string, mixed>>, meta: array{current_page: int, per_page: int, total: int, last_page: int}}}')]

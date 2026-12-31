@@ -42,6 +42,9 @@ return [
         'adjusted' => 'Jurnal penyesuaian bank diposting.',
         'closed' => 'Rekonsiliasi bank ditutup.',
         'reopened' => 'Rekonsiliasi bank dibuka kembali.',
+        'line_updated' => 'Baris rekening koran diperbarui.',
+        'line_deleted' => 'Baris rekening koran dihapus.',
+        'balance_updated' => 'Saldo rekening koran diperbarui.',
     ],
     'errors' => [
         'state' => 'Status subbuku besar tidak mengizinkan tindakan ini.',
@@ -105,6 +108,11 @@ return [
         ],
         'difference_not_zero' => 'Rekonsiliasi belum seimbang (selisih :difference); tidak dapat ditutup.',
         'closed' => 'Sesi rekonsiliasi sudah ditutup.',
+        'line_date_invalid' => 'Tanggal harus YYYY-MM-DD di dalam periode rekening koran.',
+        'line_amount_zero' => 'Jumlah tidak boleh nol: baris rekening koran tanpa mutasi tidak ada yang perlu direkonsiliasi.',
+        'line_text_too_long' => 'Paling banyak :max karakter.',
+        'line_matched' => 'Baris rekening koran ini sudah dicocokkan: batalkan pencocokannya dulu.',
+        'line_adjusted' => 'Baris rekening koran ini sudah memiliki jurnal penyesuaian: balik dulu jurnal itu, lalu perbaiki atau hapus barisnya.',
         'line_outside_period' => 'Baris :line: tanggal :date di luar periode rekening koran.',
         'report' => [
             'statement_balance' => 'Saldo menurut bank',

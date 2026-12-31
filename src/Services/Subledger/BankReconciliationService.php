@@ -6,8 +6,10 @@ use ESolution\LaravelAccounting\Contracts\ReconcilableAccountPolicy;
 use ESolution\LaravelAccounting\Enums\JournalStatus;
 use ESolution\LaravelAccounting\Events\BankReconciliationReopened;
 use ESolution\LaravelAccounting\Exceptions\BankReconciliationReopenException;
+use ESolution\LaravelAccounting\Exceptions\BankStatementLineException;
 use ESolution\LaravelAccounting\Exceptions\SubledgerStateException;
 use ESolution\LaravelAccounting\Models\Account;
+use ESolution\LaravelAccounting\Models\AuditLog;
 use ESolution\LaravelAccounting\Models\FiscalPeriod;
 use ESolution\LaravelAccounting\Models\JournalEntry;
 use ESolution\LaravelAccounting\Models\JournalEntryDetail;
@@ -199,7 +201,7 @@ class BankReconciliationService
      * Adjusting journal for a statement line the books do not have yet (biaya administrasi bank, pendapatan bunga /
      * jasa giro, PPh final atas bunga): posted through the adjustment type's role (accounting.bank_reconciliation.
      * adjustments) against the bank account, on the statement date (period close applies), then matched.
-     * $options: entity_id?, branch_id?, description?. Idempotent per statement line.
+     * $options: entity_id?, branch_id?, description?. Idempotent per statement line and attempt (5.4: a reversed adjustment starts a new attempt).
      */
     public function adjust(string $reconciliationId, string $statementLineId, string $type, array $options = []): JournalEntry
     {
@@ -211,9 +213,12 @@ class BankReconciliationService
         return $this->transaction(function () use ($reconciliationId, $statementLineId, $type, $config, $options) {
             $session = $this->openSession($reconciliationId);
             $line = BankStatementLine::query()->where('reconciliation_id', $session->id)->lockForUpdate()->findOrFail($statementLineId);
-            if ($line->match_id !== null || $line->journal_entry_id !== null) {
+            if ($line->match_id !== null || $this->hasLiveAdjustment($line)) {
                 throw new SubledgerStateException(Trans::get('subledger.bank.already_matched'));
             }
+            // 5.4: one key per attempt, so a fresh adjustment after a reversed one posts; a retry of the same attempt stays idempotent.
+            $attempt = JournalEntry::query()->where('source_type', 'bank_reconciliation')->where('source_id', $line->id)
+                ->where('status', JournalStatus::REVERSED->value)->count();
             $amount = Money::of($line->getRawOriginal('amount'));
             $in = Money::cmp($amount, '0') > 0;
             if ($in !== (($config['direction'] ?? 'out') === 'in')) {
@@ -228,7 +233,7 @@ class BankReconciliationService
                 'source_type' => 'bank_reconciliation',
                 'source_id' => $line->id,
                 'reference_no' => $line->reference,
-                'idempotency_key' => 'bank-reconciliation:'.$line->id,
+                'idempotency_key' => 'bank-reconciliation:'.$line->id.($attempt > 0 ? ':'.($attempt + 1) : ''),
                 'description' => isset($options['description']) && $options['description'] !== ''
                     ? mb_substr((string) $options['description'], 0, 255)
                     : Trans::persisted('subledger.bank.adjustment_description', ['type' => Trans::persisted('subledger.bank.adjustments.'.$type), 'date' => $line->line_date->toDateString()]),
@@ -338,6 +343,122 @@ class BankReconciliationService
     {
         return BankReconciliationReopenHistory::query()->where('reconciliation_id', $reconciliationId)
             ->orderByDesc('reopened_at')->orderByDesc('created_at')->get();
+    }
+
+    /**
+     * Correct an unmatched statement line of an open session (5.4): any of date (Y-m-d, inside the period), description
+     * (max 500), amount (signed, non-zero), reference (max 100) and balance (running balance, null clears). The dedupe
+     * hash is recomputed as if the corrected line were imported (next free occurrence number), so re-importing the
+     * corrected row is caught as a duplicate; the first import hash stays in original_hash, so re-importing the
+     * original row is still skipped. 409 BankStatementLineException: session closed, line matched (unmatch first) or
+     * adjusted by a journal that is not reversed. Audited (who/when).
+     */
+    public function updateLine(string $reconciliationId, string $lineId, array $data): BankStatementLine
+    {
+        return $this->transaction(function () use ($reconciliationId, $lineId, $data) {
+            [$session, $line] = $this->editableLine($reconciliationId, $lineId);
+            $row = [
+                'date' => $line->line_date->toDateString(),
+                'description' => $line->description,
+                'reference' => $line->reference,
+                'amount' => Money::of($line->getRawOriginal('amount')),
+                'balance' => $line->getRawOriginal('balance') === null ? null : Money::of($line->getRawOriginal('balance')),
+            ];
+            $errors = [];
+            if (array_key_exists('date', $data)) {
+                $row['date'] = (string) Csv::date($this->scalar($data['date']));
+                if ($row['date'] < $session->period_start->toDateString() || $row['date'] > $session->period_end->toDateString()) {
+                    $errors['date'][] = Trans::get('subledger.bank.line_date_invalid');
+                }
+            }
+            if (array_key_exists('balance', $data)) {
+                $row['balance'] = $data['balance'] === null ? null : $this->money($data['balance'], 'balance', $errors);
+            }
+            if (array_key_exists('amount', $data)) {
+                $row['amount'] = $this->money($data['amount'], 'amount', $errors);
+                if (! isset($errors['amount']) && Money::isZero($row['amount'])) {
+                    $errors['amount'][] = Trans::get('subledger.bank.line_amount_zero');
+                }
+            }
+            foreach (['description' => 500, 'reference' => 100] as $field => $max) {
+                if (array_key_exists($field, $data)) {
+                    $value = $data[$field] === null ? null : $this->scalar($data[$field]);
+                    $value = $value === null || trim($value) === '' ? null : trim($value);
+                    if ($value !== null && mb_strlen($value) > $max) {
+                        $errors[$field][] = Trans::get('subledger.bank.line_text_too_long', ['max' => $max]);
+                    }
+                    $row[$field] = $value;
+                }
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            $tombstones = $this->hasOriginalHash();
+            $tuple = $this->hashTuple($session->account_id, $row);
+            for ($occurrence = 1; ; $occurrence++) {
+                $hash = hash('sha256', json_encode([...$tuple, $occurrence]));
+                if (! $this->hashTaken($session->account_id, $hash, $tombstones, $line->id)) {
+                    break;
+                }
+            }
+
+            $before = $line->getRawOriginal();
+            $values = ['line_date' => $row['date'], 'description' => $row['description'], 'reference' => $row['reference'], 'amount' => $row['amount'], 'balance' => $row['balance'], 'line_hash' => $hash];
+            if ($tombstones && $line->getRawOriginal('original_hash') === null && $hash !== $line->getRawOriginal('line_hash')) {
+                $values['original_hash'] = $line->getRawOriginal('line_hash'); // first import hash: later re-imports of that row stay skipped
+            }
+            if ($line->journal_entry_id !== null) {
+                $values['journal_entry_id'] = null; // its adjusting journal was reversed (editableLine): no adjustment left
+            }
+            $line->forceFill($values)->save();
+            // Statement lines are not Audited (imports would write one row per line): corrections are logged here.
+            $after = array_diff_key($line->getChanges(), ['updated_at' => true]);
+            if ($after !== []) {
+                AuditLog::record($line, 'updated', array_intersect_key($before, $after), $after);
+            }
+
+            return $line;
+        });
+    }
+
+    /** Delete an unmatched statement line of an open session (5.4); same refusals as updateLine(). Audited. */
+    public function deleteLine(string $reconciliationId, string $lineId): void
+    {
+        $this->transaction(function () use ($reconciliationId, $lineId) {
+            [, $line] = $this->editableLine($reconciliationId, $lineId);
+            $line->delete();
+            AuditLog::record($line, 'deleted', array_diff_key($line->getRawOriginal(), ['created_at' => true, 'updated_at' => true]), null);
+        });
+    }
+
+    /**
+     * Change saldo menurut bank of an open session (5.4): statement_closing_balance and/or statement_opening_balance
+     * (null clears the opening balance). 409 ACCOUNTING_BANK_RECONCILIATION_CLOSED on a closed session. Audited.
+     */
+    public function updateStatementBalance(string $reconciliationId, array $data): BankReconciliation
+    {
+        $values = [];
+        $errors = [];
+        if (array_key_exists('statement_closing_balance', $data)) {
+            $values['statement_closing_balance'] = $this->money($data['statement_closing_balance'], 'statement_closing_balance', $errors);
+        }
+        if (array_key_exists('statement_opening_balance', $data)) {
+            $values['statement_opening_balance'] = $data['statement_opening_balance'] === null ? null : $this->money($data['statement_opening_balance'], 'statement_opening_balance', $errors);
+        }
+        if ($values === []) {
+            $errors['statement_closing_balance'][] = Trans::get('subledger.errors.amount_invalid');
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $this->transaction(function () use ($reconciliationId, $values) {
+            $session = $this->editableSession($reconciliationId);
+            $session->update($values);
+
+            return $session;
+        });
     }
 
     /**
@@ -467,17 +588,18 @@ class BankReconciliationService
                 throw ValidationException::withMessages($errors);
             }
 
+            $tombstones = $this->hasOriginalHash();
             $occurrences = [];
             $imported = [];
             $duplicates = 0;
             $possible = [];
             foreach ($rows as $line => $row) {
-                $tuple = [$session->account_id, $row['date'], $row['amount'], mb_strtolower((string) $row['description']), (string) $row['reference'], (string) $row['balance']];
+                $tuple = $this->hashTuple($session->account_id, $row);
                 $key = json_encode($tuple);
                 $occurrences[$key] = ($occurrences[$key] ?? 0) + 1;
                 // Identical lines in one file (two equal fees on a day) stay distinct by their occurrence number.
                 $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key]]));
-                if (BankStatementLine::query()->where('account_id', $session->account_id)->where('line_hash', $hash)->exists()) {
+                if ($this->hashTaken($session->account_id, $hash, $tombstones)) {
                     if (in_array((string) $line, $allow, true)) {
                         // Confirmed new transaction that looks like an earlier one: its own hash.
                         $hash = hash('sha256', json_encode([...$tuple, $occurrences[$key], (string) \Illuminate\Support\Str::uuid()]));
@@ -588,6 +710,62 @@ class BankReconciliationService
         return BankReconciliation::query()->where('account_id', $accountId)->where('status', BankReconciliation::OPEN)
             ->where('period_end', '<', $start)
             ->whereIn('id', BankReconciliationReopenHistory::query()->select('reconciliation_id'))->lockForUpdate()->exists();
+    }
+
+    /** Session row for a 5.4 correction: locked, open (409 ACCOUNTING_BANK_RECONCILIATION_CLOSED otherwise). */
+    protected function editableSession(string $id): BankReconciliation
+    {
+        $session = BankReconciliation::query()->lockForUpdate()->findOrFail($id);
+        if ($session->status !== BankReconciliation::OPEN) {
+            throw new BankStatementLineException(BankStatementLineException::SESSION_CLOSED, Trans::get('subledger.bank.closed'));
+        }
+
+        return $session;
+    }
+
+    /** @return array{0: BankReconciliation, 1: BankStatementLine} open session and its unmatched, unadjusted line (locked) */
+    protected function editableLine(string $reconciliationId, string $lineId): array
+    {
+        $session = $this->editableSession($reconciliationId);
+        $line = BankStatementLine::query()->where('reconciliation_id', $session->id)->lockForUpdate()->findOrFail($lineId);
+        if ($line->match_id !== null) {
+            throw new BankStatementLineException(BankStatementLineException::LINE_MATCHED, Trans::get('subledger.bank.line_matched'));
+        }
+        if ($this->hasLiveAdjustment($line)) {
+            throw new BankStatementLineException(BankStatementLineException::LINE_ADJUSTED, Trans::get('subledger.bank.line_adjusted'));
+        }
+
+        return [$session, $line];
+    }
+
+    /** A line of the account already carries $hash, as its current hash or (5.4) as the import hash of a corrected line. */
+    protected function hashTaken(string $accountId, string $hash, bool $tombstones, ?string $exceptId = null): bool
+    {
+        return BankStatementLine::query()->where('account_id', $accountId)
+            ->where(fn ($q) => $tombstones ? $q->where('line_hash', $hash)->orWhere('original_hash', $hash) : $q->where('line_hash', $hash))
+            ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))->exists();
+    }
+
+    /** original_hash exists (5.4 migration); without it corrections simply do not keep a tombstone. */
+    protected function hasOriginalHash(): bool
+    {
+        $line = new BankStatementLine;
+
+        return Schema::connection($line->getConnectionName())->hasColumn($line->getTable(), 'original_hash');
+    }
+
+    /** The line's adjusting journal still counts: a reversed (or deleted draft) one no longer adjusts anything. */
+    protected function hasLiveAdjustment(BankStatementLine $line): bool
+    {
+        $journal = $line->journal_entry_id === null ? null : JournalEntry::query()->find($line->journal_entry_id);
+
+        return $journal !== null && $journal->status !== JournalStatus::REVERSED;
+    }
+
+    /** Dedupe tuple of a statement line (the hash adds the occurrence number). */
+    protected function hashTuple(string $accountId, array $row): array
+    {
+        return [$accountId, $row['date'], $row['amount'], mb_strtolower((string) $row['description']), (string) $row['reference'], (string) $row['balance']];
     }
 
     protected function openSession(string $id): BankReconciliation

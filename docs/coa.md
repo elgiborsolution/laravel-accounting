@@ -254,6 +254,7 @@ no longer contain a rate.
 | `statements/trial-balance` | Neraca Saldo: saldo awal, mutasi debit, mutasi kredit, saldo akhir | `start_date`, `end_date` |
 | `statements/general-ledger` | Buku Besar, paginated, running balance (a header account covers its sub-accounts) | `account_id`, `start_date`, `end_date`, `page`, `per_page` (max `accounting.statements.max_per_page`) |
 | `statements/general-journal` | Jurnal Umum, paginated | `start_date`, `end_date`, `page`, `per_page` |
+| `statements/category-tree` (5.4) | Saldo per Kategori Akun: SAK sections -> account categories -> subcategories -> accounts, rolled-up totals | `end_date`, `start_date` (default: fiscal year start), `include_zero` |
 
 Every statement accepts `tier`, `format=json|csv` and the dimension filters `entity_id`, `branch_id` (journal
 header) and `project_id`, `cost_center_id` (journal line). A filter whose column does not exist in the journal
@@ -261,6 +262,36 @@ schema yet is rejected with 422, never ignored.
 
 Statements count posted journals (and reversed originals together with their reversals). Profit or loss, changes
 in equity and cash flow leave out `YEAR_END_CLOSING` journals. Captions follow `accounting.default_language`.
+
+### Saldo per Kategori Akun (category tree, 5.4)
+
+`Accounting::statements()->categoryTree($start, $end, $filters = [], $includeZero = false)` /
+`GET statements/category-tree?end_date=2026-12-31[&start_date=2026-01-01&include_zero=1]`: the account-category tree
+(`acc_account_categories`, `parent_id`) with balances, for screens and reports that follow the chart's own grouping
+instead of the SAK statement layout.
+
+- `sections[]`: `aset`, `liabilitas`, `ekuitas`, `pendapatan`, `beban` (by the root category's `type`; labels ASET,
+  LIABILITAS, EKUITAS, PENDAPATAN, BEBAN), each `{key, type, label, total, categories[]}`; a category is
+  `{category_id, code, name, level, total, children[], accounts[{account_id, code, name, is_header, balance}]}` and
+  its `total` is its subcategories plus its own accounts. Amounts are signed to the section's normal side (a contra
+  account such as akumulasi penyusutan is negative under ASET).
+- aset / liabilitas / ekuitas: balances at the end of `end_date`; ekuitas also lists `earnings[]` (saldo laba tahun
+  sebelumnya belum ditutup, laba (rugi) tahun berjalan) exactly as the Laporan Posisi Keuangan, so `total_ekuitas`
+  and `total_liabilitas_dan_ekuitas` equal that statement's. pendapatan / beban: movements in `start_date..end_date`
+  without year-end closing journals, as the Laporan Laba Rugi; the subtotal `laba_periode_berjalan` (row and
+  `totals`) = pendapatan - beban of that range, equal to the Laporan Laba Rugi's `laba_tahun_berjalan` for the same
+  range (other comprehensive income sits in equity accounts and is not part of it). The equity row
+  `laba_tahun_berjalan` is the fiscal-year-to-date profit of the Laporan Posisi Keuangan; the two differ when
+  `start_date` is not the fiscal year start.
+- Sections follow the statements' classification: an account is placed by its `account_type` element (no type =
+  aset, as in the statements), under its own category. A category of one type holding an account of another element
+  (legacy charts) appears, pruned, in that element's section too, so the section totals always equal the statements.
+- Same source of truth and rules as the statements: `acc_daily_balances` when the filters are tracked dimensions,
+  else posted journal lines; reversed originals counted with their reversals (net zero); filters `entity_id`,
+  `branch_id`, `project_id`, `cost_center_id` (422 when the column is missing). `checks.is_balanced`.
+- `rows[]` is the same tree flattened in the statement row shape (`heading`, `category`, `account`, `total`,
+  `subtotal`, `amounts.current`), used by `format=csv|xlsx|pdf` and `accounting:export category-tree`. Zero accounts
+  and empty categories are left out unless `include_zero`.
 
 Cash flow: cash and cash equivalents are the accounts tagged `cash`. Indirect: profit for the period, then each
 balance-sheet account's movement grouped by tag (non-cash adjustments `depreciation`, `amortisation`,

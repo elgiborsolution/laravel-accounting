@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] - 5.4.0
+
+### Added
+- Migration `2027_01_04_900001`: nullable `acc_bank_statement_lines.original_hash` + index (rerun-safe).
+- Bank reconciliation corrections in open (including reopened) sessions: `BankReconciliationService::updateLine($id,
+  $lineId, array)` (any of `date` inside the period, `description`, `amount` signed non-zero, `reference`, `balance`;
+  the dedupe hash is recomputed as for an import, next free occurrence, and the first import hash is kept in the new
+  `acc_bank_statement_lines.original_hash` so re-importing the original row stays skipped), `deleteLine($id, $lineId)` and
+  `updateStatementBalance($id, array)` (`statement_closing_balance`, `statement_opening_balance`). Routes PUT / DELETE
+  `bank-reconciliations/{id}/statement-lines/{lineId}` and PATCH `bank-reconciliations/{id}`, permission
+  `Accounting.BankReconciliations.Update` (`permissions.bank_reconciliations.update`). Refusals 409 with
+  `ACCOUNTING_BANK_RECONCILIATION_CLOSED`, `ACCOUNTING_BANK_STATEMENT_LINE_MATCHED` (unmatch first) or
+  `ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED` (adjusting journal not reversed; once reversed the line is editable and a
+  correction clears the link) (`BankStatementLineException`, a `SubledgerStateException`); zero amounts
+  stay refused (422). Line corrections and deletions are written to `acc_audit_logs` (acting user). Upstreams
+  toko-bengkel's editing of draft reconciliation rows.
+- Saldo per Kategori Akun: `StatementService::categoryTree($start, $end, $filters = [], $includeZero = false)` and
+  `GET statements/category-tree` (`end_date`, `start_date` default fiscal year start, `include_zero`, dimension filters,
+  `format=csv|xlsx|pdf`; `accounting:export category-tree`): SAK sections aset / liabilitas / ekuitas / pendapatan /
+  beban -> account categories -> subcategories -> accounts with rolled-up totals, from the statements' source
+  (daily balances or posted + reversed lines), accounts classified by `account_type` like the statements; totals
+  equal the Laporan Posisi Keuangan and the Laporan Laba Rugi (subtotal `laba_periode_berjalan`).
+  Upstreams toko-bengkel's category balance screens.
+- Strings `subledger.bank.line_*`, `subledger.messages.{line_updated,line_deleted,balance_updated}`,
+  `reports.titles.category_tree`, `reports.category_tree.*`, `reports.koperasi.laba_periode_berjalan`, `reports.columns.category_id` (id/en).
+
+### Changed
+- `adjust()` after the line's earlier adjusting journal was reversed: posts a fresh journal (idempotency key
+  `bank-reconciliation:<line id>:<n>` for the n-th attempt; the first keeps `bank-reconciliation:<line id>`) instead
+  of returning the reversed journal unmatched or answering `IDEMPOTENCY_KEY_REUSED`; a reversed adjusting journal no
+  longer blocks the line.
+
 ## [5.3.0] - 2026-12-31
 
 ### Added

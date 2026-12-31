@@ -87,7 +87,9 @@ the statement date against the bank account, with the contra account from the ty
 | `interest_tax` (PPh final Pasal 4 ayat 2 atas bunga, withheld by the bank) | out | `beban_pph_final` |
 
 Add types (e.g. `'interest_expense' => ['role' => 'beban_bunga', 'direction' => 'out']`). Journals carry
-`source_type = bank_reconciliation`, `source_id` = statement line, idempotency key `bank-reconciliation:<line id>`.
+`source_type = bank_reconciliation`, `source_id` = statement line, idempotency key `bank-reconciliation:<line id>`
+(5.4: `bank-reconciliation:<line id>:<n>` for the n-th attempt after earlier adjusting journals of the line were
+reversed, so a fresh adjustment posts while a retry of the same attempt stays idempotent).
 **Period close applies**: a closed month refuses the journal (422 `trx_date`, the soft-close permission rules of
 `JournalService`), and nothing is matched.
 
@@ -146,6 +148,45 @@ If the history table is not migrated in the tenant the reopen is refused (409 `A
 than losing the frozen report. Posted journals are not touched, so `JournalGuard`s, the doctor and combined reports
 are unaffected.
 
+### Correcting statement lines and the statement balance (5.4)
+
+```php
+$rec->updateLine($session->id, $lineId, ['date' => '2026-01-08', 'amount' => '-5000', 'description' => 'Biaya admin', 'reference' => 'ADM']);
+$rec->deleteLine($session->id, $lineId);
+$rec->updateStatementBalance($session->id, ['statement_closing_balance' => '11334000.00']); // and/or statement_opening_balance (null clears)
+```
+
+For a mistyped manual import, a wrong file row or a corrected saldo menurut bank while the session is **open**
+(including a reopened one). `updateLine()` takes any of `date` (Y-m-d inside the period), `description` (max 500),
+`amount` (signed, non-zero), `reference` (max 100) and `balance` (the running balance printed by the bank; null
+clears it); empty text becomes null. Fix `balance` together with `amount` when the bank's running balance was
+mistyped too: it is part of the dedupe key (a line with a balance is a certain duplicate on re-import, one without
+only a probable one), so a stale balance would stop the corrected file row from being recognised.
+
+The dedupe hash is recomputed as if the corrected row had been imported (the next free occurrence number), so
+re-importing the corrected row is caught as a duplicate and a correction into a copy of another line keeps both.
+The line's first import hash is kept in `original_hash` (5.4 migration, rerun-safe) and checked on import too, so
+re-importing the **original** file still skips the row that was corrected instead of adding the uncorrected copy
+back. Before that migration runs, corrections work but keep no such tombstone. `deleteLine()` keeps no tombstone:
+deleting is for lines that should not exist in this session (a manual typo, a row of another account); re-importing
+the same file row adds it again.
+
+Refused (409, `BankStatementLineException`, a `SubledgerStateException`; nothing written):
+
+| `code` | When |
+|---|---|
+| `ACCOUNTING_BANK_RECONCILIATION_CLOSED` | the session is closed (reopen it first); also for `updateStatementBalance()` |
+| `ACCOUNTING_BANK_STATEMENT_LINE_MATCHED` | the line is matched: `unmatch()` first |
+| `ACCOUNTING_BANK_STATEMENT_LINE_ADJUSTED` | the line has an adjusting journal that is not reversed (even after unmatching it): unmatch, `Accounting::journal()->reverse()` the adjusting journal, then correct or delete the line (a correction clears the link to the reversed journal) |
+
+**Zero amounts stay refused** (422 `amount`), as on import: a statement line without a movement changes neither
+saldo menurut bank nor the books and has nothing to match, so it would only sit in the unmatched list. Banks'
+zero-value information rows (balance notices) are dropped at import for the same reason.
+
+Audit: corrections and deletions write `acc_audit_logs` (`updated` with the changed fields before/after, `deleted`
+with the row), `user_id` = `Accounting::actingAs()` key or `auth()->id()`; statement lines are not otherwise audited
+(imports would write a row per line). The session balance change is audited by the session model.
+
 ## HTTP
 
 | Method | Path | Permission |
@@ -156,6 +197,8 @@ are unaffected.
 | POST | `bank-reconciliations/{id}/adjustments` | `Accounting.BankReconciliations.Match` + `Accounting.Journals.Create` |
 | POST | `bank-reconciliations/{id}/close` | `Accounting.BankReconciliations.Close` |
 | POST | `bank-reconciliations/{id}/reopen` (`reason` required, max 1000) | `Accounting.BankReconciliations.Reopen` (5.3) |
+| PATCH | `bank-reconciliations/{id}` (`statement_closing_balance`, `statement_opening_balance`) | `Accounting.BankReconciliations.Update` (5.4) |
+| PUT / DELETE | `bank-reconciliations/{id}/statement-lines/{lineId}` (PUT: any of `date`, `amount`, `description`, `reference`, `balance`) | `Accounting.BankReconciliations.Update` (5.4) |
 
 ## Migrating toko-bengkel off its reconciliation columns
 
@@ -174,6 +217,7 @@ so those columns can no longer be written on posted lines; 5.1 keeps the same fa
 | `acc_journal_entry_details.is_reconciled` | the line exists in `acc_bank_match_lines` |
 | `.is_locked` | its match belongs to a `closed` session |
 | reopening a completed session | `reopen($sessionId, $reason)` (5.3): latest closed session of the account only, history in `acc_bank_reconciliation_reopen_histories` |
+| editing / deleting a statement row, changing `end_external_balance` of a draft session | `updateLine()` / `deleteLine()` (unmatched lines) and `updateStatementBalance()` (5.4), open sessions only |
 | `.reconciliation_session_id` / `.reconciliation_match_group_id` | `acc_bank_match_lines.reconciliation_id` / `.match_id` |
 | `.reconciliation_category` / `.reconciliation_notes`, statement `category` / `contra_account_id` | adjustment `type` (config `adjustments`, add the shop's categories with their roles) and the adjusting journal; free-text notes stay in an app table keyed by `match_id` |
 | kas sessions with `cash_denominations` | the kas account is reconcilable (role `kas`); the physical count stays app-side, entered as the session's `statement_closing_balance` |
