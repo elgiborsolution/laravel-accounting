@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /** Columns the package reads and writes; an existing table missing any of them is an incompatible leftover. */
+    private const REQUIRED_COLUMNS = [
+        'closing_runs' => ['id', 'period', 'scope', 'cutoff_date', 'status', 'active_key', 'tenant_count', 'requested_by', 'started_at', 'finished_at', 'created_at', 'updated_at'],
+        'closing_run_items' => ['id', 'closing_run_id', 'tenant_key', 'status', 'attempts', 'last_error', 'started_at', 'finished_at', 'created_at', 'updated_at'],
+    ];
+
     public function up()
     {
         if ($this->inTenantRun()) {
@@ -21,6 +27,17 @@ return new class extends Migration
 
         $prefix = config('accounting.table_prefix', 'acc_');
         $schema = Schema::connection(ClosingRun::connectionName());
+
+        // A same-named table from an older fork is never reused or dropped silently: the operator decides.
+        foreach (self::REQUIRED_COLUMNS as $name => $columns) {
+            $missing = $schema->hasTable($prefix.$name) ? array_values(array_diff($columns, $schema->getColumnListing($prefix.$name))) : [];
+            if ($missing !== []) {
+                throw new \RuntimeException("Table {$prefix}{$name} already exists on connection [".ClosingRun::connectionName().'] '
+                    .'but is not the laravel-accounting closing-runs table (missing columns: '.implode(', ', $missing).'). '
+                    .'It is probably left over from an older fork: rename or drop it (back it up first), then rerun the migration. '
+                    .'See UPGRADE.md (5.2.2).');
+            }
+        }
 
         if (! $schema->hasTable($prefix.'closing_runs')) {
             $schema->create($prefix.'closing_runs', function (Blueprint $table) use ($prefix) {

@@ -3,6 +3,7 @@
 use ESolution\LaravelAccounting\Support\AccountingConnectionResolver;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -37,17 +38,43 @@ return new class extends Migration
         }
 
         // The ->change() calls below are idempotent and safe to repeat.
+        foreach (['journal_entries' => 'posted_by', 'fiscal_periods' => 'closed_by', 'monthly_balances' => 'closed_by'] as $table => $column) {
+            $this->narrowUserKey($prefix.$table, $column);
+        }
+    }
 
-        Schema::table($prefix.'journal_entries', function (Blueprint $blueprint) {
-            $blueprint->string('posted_by', 36)->nullable()->change();
-        });
+    /**
+     * Narrow a user-key column to string(36) only when every value fits: legacy/fork installs that stored user
+     * NAMES there would fail (pgsql, strict mysql) or silently truncate (non-strict mysql). Those keep the wide
+     * column and get a warning; rerunning after cleaning the values narrows it.
+     */
+    private function narrowUserKey(string $table, string $column): void
+    {
+        $connection = Schema::getConnection();
+        $length = match ($connection->getDriverName()) {
+            'pgsql' => "length({$column}::text)",
+            'mysql', 'mariadb' => "char_length({$column})",
+            'sqlsrv' => "len({$column})",
+            default => "length({$column})",
+        };
 
-        Schema::table($prefix.'fiscal_periods', function (Blueprint $blueprint) {
-            $blueprint->string('closed_by', 36)->nullable()->change();
-        });
+        // A uuid column only holds 36-char values; anything else is checked (not under --pretend: no data to read).
+        if (! $connection->pretending() && Schema::getColumnType($table, $column) !== 'uuid'
+            && $connection->table($table)->whereNotNull($column)->whereRaw("{$length} > 36")->exists()) {
+            $message = "laravel-accounting: kept {$table}.{$column} wide: it holds values longer than 36 characters "
+                .'(legacy user names?). New rows store the user key. To narrow it to string(36): shorten or map the old '
+                .'values, delete the 2026_12_25_000012_harden_acc_ledger_constraints row from the migrations table '
+                .'(per tenant under tenants:migrate), then migrate again. See UPGRADE.md (5.2.2).';
+            Log::warning($message);
+            if (app()->runningInConsole() && ! app()->runningUnitTests() && defined('STDERR')) {
+                fwrite(STDERR, "WARN  {$message}\n");
+            }
 
-        Schema::table($prefix.'monthly_balances', function (Blueprint $blueprint) {
-            $blueprint->string('closed_by', 36)->nullable()->change();
+            return;
+        }
+
+        Schema::table($table, function (Blueprint $blueprint) use ($column) {
+            $blueprint->string($column, 36)->nullable()->change();
         });
     }
 

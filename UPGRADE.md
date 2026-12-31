@@ -1,5 +1,23 @@
 # Upgrade guide
 
+## From 5.2.x to 5.2.2 (forks / legacy installs)
+
+No API change. `php artisan migrate` (and `tenants:migrate`) as usual; two upgrade cases now stop or warn instead of
+failing or losing data:
+
+- **`posted_by` / `closed_by` holding user names** (`acc_journal_entries`, `acc_fiscal_periods`, `acc_monthly_balances`):
+  migration `2026_12_25_000012` keeps such a column wide and logs `kept <table>.<column> wide`. New rows store the
+  user key. To narrow it to `string(36)`, map the old values to user keys (or shorten them), delete the
+  `2026_12_25_000012_harden_acc_ledger_constraints` row from `migrations` (per tenant database under
+  `tenants:migrate`), and migrate again. `migrate --pretend` skips this data check and shows the narrowing SQL.
+- **Already ran 000012 on 5.2.0 / 5.2.1?** It is recorded as ran, so 5.2.2 does not revisit it. On pgsql / strict
+  MySQL a long value made it fail (it reruns now with the fix). On **non-strict MySQL** it succeeded and silently
+  truncated `posted_by` / `closed_by` to 36 characters: if the full names matter, restore those columns from a
+  backup taken before the 5.2 upgrade (join on `id`).
+- **An existing `acc_closing_runs` / `acc_closing_run_items` table of a different shape** (a fork's own): migration
+  `2027_01_02_700001` throws `... already exists ... is not the laravel-accounting closing-runs table (missing
+  columns: ...)`. Back it up, rename or drop it, and migrate again. Nothing is dropped automatically.
+
 ## From 5.1 to 5.2
 
 No breaking change to the PHP API or the routes (existing signatures unchanged). Steps:

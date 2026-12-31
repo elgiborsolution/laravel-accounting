@@ -468,4 +468,32 @@ class ClosingRunsTest extends TestCase
         $this->assertSame(1, DB::connection('runs')->table('acc_closing_runs')->count());
         $this->assertSame(1, DB::connection('testbench')->table('acc_closing_runs')->count());
     }
+
+    public function test_tenant_database_connection_failure_is_stored_as_a_readable_message(): void
+    {
+        config(['accounting.default_language' => 'en']);
+        $this->seedLedgerAccounts();
+        app()->instance(TenantRunner::class, new class implements TenantRunner
+        {
+            public function keys(): array
+            {
+                return ['down', 'broken'];
+            }
+
+            public function run(string $tenantKey, Closure $callback): mixed
+            {
+                throw $tenantKey === 'down'
+                    ? new \Illuminate\Database\QueryException('tenant', 'select 1', [], new \PDOException('SQLSTATE[08006] [7] connection to server at "10.0.0.9" failed'))
+                    : new \RuntimeException('boom');
+            }
+        });
+
+        $run = $this->runs()->start($this->runs()->create('2026-01'), true);
+        $errors = $run->items()->pluck('last_error', 'tenant_key');
+
+        $this->assertStringStartsWith('Tenant down is unavailable:', $errors['down']);
+        $this->assertStringContainsString('(QueryException)', $errors['down']);
+        $this->assertStringNotContainsString('10.0.0.9', $errors['down'], 'driver detail stays in the log');
+        $this->assertSame('Unexpected error (RuntimeException). See the application log.', $errors['broken']);
+    }
 }

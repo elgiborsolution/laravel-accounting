@@ -27,6 +27,7 @@ return [
         'nothing_to_retry' => 'Tidak ada tenant yang gagal untuk diulang pada proses tutup buku ini.',
         'no_run' => 'Belum ada proses tutup buku untuk periode :period.',
         'tenant_not_found' => 'Tenant :tenant tidak ditemukan.',
+        'tenant_unavailable' => 'Tenant :tenant tidak tersedia: tenant tidak dikenali atau database-nya tidak dapat dihubungi (:error). Periksa tenant dan koneksi database-nya, lalu ulangi tenant yang gagal.',
         'tenant_invalid' => 'Kunci tenant wajib berupa teks, maksimal 64 karakter.',
         'no_tenants' => 'Tidak ada tenant yang dapat ditutup bukunya.',
         'period_invalid' => 'Periode tidak valid. Gunakan format YYYY-MM.',
