@@ -111,6 +111,20 @@ class AccountingService
         return app(FxRevaluationService::class);
     }
 
+    /**
+     * Run $callback with $userKey as the acting user (posted_by, created_by, closed_by, audit user_id) instead of
+     * auth()->id(): for queued and system jobs. Max 36 characters; nested calls restore the outer key (5.3).
+     *
+     * @template T
+     *
+     * @param  \Closure(): T  $callback
+     * @return T
+     */
+    public function actingAs(string|int $userKey, \Closure $callback): mixed
+    {
+        return \ESolution\LaravelAccounting\Support\ActingUser::run($userKey, $callback);
+    }
+
     public function service(string|AccountingServiceCode $service): ?Service
     {
         return $this->services->findByCode($this->serviceCatalog->normalizeCode($service));

@@ -40,6 +40,7 @@ The package uses Laravel container bindings. You can replace these in your appli
 - `ReportService`
 - `ServiceCatalog`
 - `Contracts\AccountRoleResolver` (account role resolution)
+- `Contracts\ReconcilableAccountPolicy` (which accounts can be bank-reconciled, 5.3; see docs/bank-reconciliation.md)
 
 ## Register Custom Account Resolvers
 

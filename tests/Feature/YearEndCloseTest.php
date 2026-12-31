@@ -100,9 +100,10 @@ class YearEndCloseTest extends TestCase
         $this->closeMonthsOf2025();
         $this->closing->closeYear(2025);
 
-        $reversal = $this->closing->reopenYear(2025);
+        $reversal = \ESolution\LaravelAccounting\Facades\Accounting::actingAs('job:year', fn () => $this->closing->reopenYear(2025));
 
         $this->assertTrue((bool) $reversal->is_reversal);
+        $this->assertSame('job:year', $reversal->fresh()->posted_by); // 5.3
         $this->getJson('/api/accounting/reports/balance-sheet?year=2026&month=2')
             ->assertJsonPath('data.data.retained_earnings', '200.00')
             ->assertJsonPath('data.data.current_year_earnings', '500.00')

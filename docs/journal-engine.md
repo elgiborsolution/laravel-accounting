@@ -30,7 +30,8 @@ With an optional `idempotency_key` in the payload, a repeated call with the same
 - checks fiscal period lock
 - marks the journal as `posted`
 - writes `posted_at`
-- writes `posted_by`
+- writes `posted_by` (`auth()->id()`, or the key set by `Accounting::actingAs($userKey, fn () => ...)` for queued and
+  system jobs, 5.3; max 36 characters)
 
 If the journal is already posted, the method returns it without creating duplicate state.
 

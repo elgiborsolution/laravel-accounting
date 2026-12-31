@@ -151,6 +151,9 @@ class BudgetTest extends TestCase
         $budgets = Accounting::budgets();
 
         $budgets->approve($budget->id, '7');
+        // 5.3: no explicit user -> the Accounting::actingAs() key.
+        $other = $this->budget(['name' => 'Anggaran B']);
+        $this->assertSame('job:budget', Accounting::actingAs('job:budget', fn () => $budgets->approve($other->id))->approved_by);
         try {
             $budgets->replaceLines($budget->id, []);
             $this->fail('approved budget edited');

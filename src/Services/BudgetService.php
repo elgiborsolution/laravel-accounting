@@ -89,6 +89,7 @@ class BudgetService
 
     public function approve(string $id, ?string $userId = null): Budget
     {
+        $userId ??= \ESolution\LaravelAccounting\Support\ActingUser::key(); // 5.3
         return $this->transaction(function () use ($id, $userId) {
             $budget = $this->locked($id);
             if ($budget->status !== BudgetStatus::DRAFT) {

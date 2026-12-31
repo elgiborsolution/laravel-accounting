@@ -165,6 +165,7 @@ class AccountingServiceProvider extends ServiceProvider
         $this->app->singleton(Services\Subledger\OpenItemService::class);
         $this->app->singleton(Services\Subledger\SubledgerReportService::class);
         $this->app->singleton(Services\Subledger\BankReconciliationService::class);
+        $this->app->bindIf(Contracts\ReconcilableAccountPolicy::class, Support\Subledger\DefaultReconcilableAccountPolicy::class);
 
         // 5.2 G7a combined reports: tenant runner (by tenancy mode, read when resolved) and who may see which tenants.
         $this->app->bindIf(Contracts\TenantRunner::class, fn () => Support\AccountingTenancy::columnMode()

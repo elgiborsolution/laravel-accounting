@@ -1,5 +1,33 @@
 # Upgrade guide
 
+## From 5.2 to 5.3
+
+No breaking change to the PHP API or the routes. Steps:
+
+1. `composer require elgibor-solution/laravel-accounting:^5.3`.
+2. `php artisan migrate` and, per tenant, `tenants:migrate` / `--tenant=`: `acc_bank_reconciliation_reopen_histories`
+   (per tenant, rerun-safe, honours `table_prefix` and the connection prefix). Until a tenant is migrated, reopening a
+   bank reconciliation there is refused (409 `ACCOUNTING_SUBLEDGER_STATE`); nothing else needs the table. Also
+   indexes `acc_bank_match_lines.journal_entry_detail_id` unless an index starting with that column exists already:
+   an app that created its own (toko-bengkel's `CREATE INDEX IF NOT EXISTS`) keeps it and may drop its migration.
+3. `php artisan accounting:install` (rerunnable) syncs `Accounting.BankReconciliations.Reopen`. A published
+   `config/accounting.php` replaces the `permissions` block as a whole: add `'reopen' =>
+   'Accounting.BankReconciliations.Reopen'` under `permissions.bank_reconciliations` or the reopen route denies (fail
+   closed).
+
+Behaviour notes:
+- `BankReconciliationService::accounts()` now asks `Contracts\ReconcilableAccountPolicy` (default: same rule as 5.1).
+  A subclass overriding `accounts()` keeps working.
+- `posted_by`, subledger `created_by` / `closed_by` and audit `user_id` come from `Support\ActingUser::key()`: the
+  `Accounting::actingAs()` key inside its callback, else `auth()->id()` as before. Period close/reopen and closing
+  runs given no user record the `actingAs()` key; outside it they stay null as before. `reopenYear($year, $userId)`
+  now uses `$userId` as `posted_by` of the reversal journals; `BudgetService::approve($id)` without a user records
+  the acting user (`auth()->id()`) as `approved_by` instead of null.
+- New refusal: `create()` of a later session while an earlier session of the same account was reopened and is still
+  open (409 `ACCOUNTING_BANK_RECONCILIATION_EARLIER_REOPENED`). Merely open earlier sessions are not affected.
+- From toko-bengkel: reopening a completed `reconciliation_sessions` row -> `reopen($sessionId, $reason)`; its
+  history -> `acc_bank_reconciliation_reopen_histories`. Jobs that set `posted_by` by hand -> `Accounting::actingAs()`.
+
 ## From 5.2.x to 5.2.2 (forks / legacy installs)
 
 No API change. `php artisan migrate` (and `tenants:migrate`) as usual; two upgrade cases now stop or warn instead of
