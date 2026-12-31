@@ -87,7 +87,9 @@ the statement date against the bank account, with the contra account from the ty
 | `interest_tax` (PPh final Pasal 4 ayat 2 atas bunga, withheld by the bank) | out | `beban_pph_final` |
 
 Add types (e.g. `'interest_expense' => ['role' => 'beban_bunga', 'direction' => 'out']`). Journals carry
-`source_type = bank_reconciliation`, `source_id` = statement line, idempotency key `bank-reconciliation:<line id>`.
+`source_type = bank_reconciliation`, `source_id` = statement line, idempotency key `bank-reconciliation:<line id>`
+(5.4: `bank-reconciliation:<line id>:<n>` for the n-th attempt after earlier adjusting journals of the line were
+reversed, so a fresh adjustment posts while a retry of the same attempt stays idempotent).
 **Period close applies**: a closed month refuses the journal (422 `trx_date`, the soft-close permission rules of
 `JournalService`), and nothing is matched.
 

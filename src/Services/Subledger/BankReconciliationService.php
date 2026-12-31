@@ -201,7 +201,7 @@ class BankReconciliationService
      * Adjusting journal for a statement line the books do not have yet (biaya administrasi bank, pendapatan bunga /
      * jasa giro, PPh final atas bunga): posted through the adjustment type's role (accounting.bank_reconciliation.
      * adjustments) against the bank account, on the statement date (period close applies), then matched.
-     * $options: entity_id?, branch_id?, description?. Idempotent per statement line.
+     * $options: entity_id?, branch_id?, description?. Idempotent per statement line and attempt (5.4: a reversed adjustment starts a new attempt).
      */
     public function adjust(string $reconciliationId, string $statementLineId, string $type, array $options = []): JournalEntry
     {
@@ -213,9 +213,12 @@ class BankReconciliationService
         return $this->transaction(function () use ($reconciliationId, $statementLineId, $type, $config, $options) {
             $session = $this->openSession($reconciliationId);
             $line = BankStatementLine::query()->where('reconciliation_id', $session->id)->lockForUpdate()->findOrFail($statementLineId);
-            if ($line->match_id !== null || $line->journal_entry_id !== null) {
+            if ($line->match_id !== null || $this->hasLiveAdjustment($line)) {
                 throw new SubledgerStateException(Trans::get('subledger.bank.already_matched'));
             }
+            // 5.4: one key per attempt, so a fresh adjustment after a reversed one posts; a retry of the same attempt stays idempotent.
+            $attempt = JournalEntry::query()->where('source_type', 'bank_reconciliation')->where('source_id', $line->id)
+                ->where('status', JournalStatus::REVERSED->value)->count();
             $amount = Money::of($line->getRawOriginal('amount'));
             $in = Money::cmp($amount, '0') > 0;
             if ($in !== (($config['direction'] ?? 'out') === 'in')) {
@@ -230,7 +233,7 @@ class BankReconciliationService
                 'source_type' => 'bank_reconciliation',
                 'source_id' => $line->id,
                 'reference_no' => $line->reference,
-                'idempotency_key' => 'bank-reconciliation:'.$line->id,
+                'idempotency_key' => 'bank-reconciliation:'.$line->id.($attempt > 0 ? ':'.($attempt + 1) : ''),
                 'description' => isset($options['description']) && $options['description'] !== ''
                     ? mb_substr((string) $options['description'], 0, 255)
                     : Trans::persisted('subledger.bank.adjustment_description', ['type' => Trans::persisted('subledger.bank.adjustments.'.$type), 'date' => $line->line_date->toDateString()]),
@@ -728,9 +731,7 @@ class BankReconciliationService
         if ($line->match_id !== null) {
             throw new BankStatementLineException(BankStatementLineException::LINE_MATCHED, Trans::get('subledger.bank.line_matched'));
         }
-        // A reversed (or deleted draft) adjusting journal no longer adjusts anything: the line is editable again.
-        $journal = $line->journal_entry_id === null ? null : JournalEntry::query()->find($line->journal_entry_id);
-        if ($journal !== null && $journal->status !== JournalStatus::REVERSED) {
+        if ($this->hasLiveAdjustment($line)) {
             throw new BankStatementLineException(BankStatementLineException::LINE_ADJUSTED, Trans::get('subledger.bank.line_adjusted'));
         }
 
@@ -751,6 +752,14 @@ class BankReconciliationService
         $line = new BankStatementLine;
 
         return Schema::connection($line->getConnectionName())->hasColumn($line->getTable(), 'original_hash');
+    }
+
+    /** The line's adjusting journal still counts: a reversed (or deleted draft) one no longer adjusts anything. */
+    protected function hasLiveAdjustment(BankStatementLine $line): bool
+    {
+        $journal = $line->journal_entry_id === null ? null : JournalEntry::query()->find($line->journal_entry_id);
+
+        return $journal !== null && $journal->status !== JournalStatus::REVERSED;
     }
 
     /** Dedupe tuple of a statement line (the hash adds the occurrence number). */

@@ -30,6 +30,12 @@ All notable changes to this project are documented here. The format is based on
 - Strings `subledger.bank.line_*`, `subledger.messages.{line_updated,line_deleted,balance_updated}`,
   `reports.titles.category_tree`, `reports.category_tree.*`, `reports.koperasi.laba_periode_berjalan`, `reports.columns.category_id` (id/en).
 
+### Changed
+- `adjust()` after the line's earlier adjusting journal was reversed: posts a fresh journal (idempotency key
+  `bank-reconciliation:<line id>:<n>` for the n-th attempt; the first keeps `bank-reconciliation:<line id>`) instead
+  of returning the reversed journal unmatched or answering `IDEMPOTENCY_KEY_REUSED`; a reversed adjusting journal no
+  longer blocks the line.
+
 ## [5.3.0] - 2026-12-31
 
 ### Added

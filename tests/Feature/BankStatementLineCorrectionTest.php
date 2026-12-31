@@ -235,4 +235,41 @@ class BankStatementLineCorrectionTest extends TestCase
         $service->deleteLine($session->id, $fee->id);
         $this->assertNull(BankStatementLine::query()->find($fee->id));
     }
+
+    public function test_readjusting_after_a_reversed_adjustment_posts_a_fresh_journal(): void
+    {
+        $this->install();
+        [$session] = $this->openSession();
+        $service = Accounting::bankReconciliation();
+        $fee = $service->importLines($session->id, [['date' => '2026-01-31', 'amount' => '-6500', 'description' => 'BIAYA ADM']])['lines'][0];
+        $journals = fn () => \ESolution\LaravelAccounting\Models\JournalEntry::query()->where('source_id', $fee->id)->count();
+        $reverseAdjustment = function () use ($service, $session, $fee) {
+            $journalId = (string) $fee->fresh()->journal_entry_id;
+            $service->unmatch($session->id, (string) $fee->fresh()->match_id);
+            Accounting::journal()->reverse($journalId, 'salah');
+        };
+
+        $first = $service->adjust($session->id, $fee->id, 'bank_charge');
+        $reverseAdjustment();
+        // Same amount, no correction: a new posted, matched journal (not the reversed one).
+        $second = $service->adjust($session->id, $fee->id, 'bank_charge');
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame([\ESolution\LaravelAccounting\Enums\JournalStatus::POSTED, 'bank-reconciliation:'.$fee->id.':2'], [$second->fresh()->status, $second->idempotency_key]);
+        $this->assertSame($second->id, $fee->fresh()->journal_entry_id);
+        $this->assertNotNull($fee->fresh()->match_id);
+        // A repeat within the same attempt posts nothing.
+        $count = $journals();
+        try {
+            $service->adjust($session->id, $fee->id, 'bank_charge');
+            $this->fail('Adjusted twice in one attempt.');
+        } catch (\ESolution\LaravelAccounting\Exceptions\SubledgerStateException) {
+            $this->assertSame($count, $journals());
+        }
+
+        // Reversed again, corrected to another amount: the third attempt posts with that amount.
+        $reverseAdjustment();
+        $service->updateLine($session->id, $fee->id, ['amount' => '-5000']);
+        $third = $service->adjust($session->id, $fee->id, 'bank_charge');
+        $this->assertSame(['bank-reconciliation:'.$fee->id.':3', '5000.00'], [$third->idempotency_key, $third->details()->where('debit', '>', 0)->value('debit')]);
+    }
 }
